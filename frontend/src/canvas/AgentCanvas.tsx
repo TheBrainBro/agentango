@@ -28,6 +28,7 @@ type CanvasContextMenu = {
 type AgentCanvasProps = {
   agents: AgentNodeType[];
   edges: AgentEdge[];
+  theme: 'dark' | 'light';
   defaultViewport: Viewport;
   onAgentsChange: (agents: AgentNodeType[]) => void;
   onEdgesChange: (changes: EdgeChangeset<AgentEdge>) => void;
@@ -47,6 +48,7 @@ const nodeTypes = {
 export function AgentCanvas({
   agents,
   edges,
+  theme,
   defaultViewport,
   onAgentsChange,
   onEdgesChange,
@@ -101,10 +103,12 @@ export function AgentCanvas({
     >
       <Background
         variant={BackgroundVariant.Dots}
-        bgColor="#f8f9fc"
+        bgColor={theme === 'dark' ? '#111318' : '#f8f9fc'}
         gap={28}
         size={0.75}
-        color="rgba(96, 106, 128, 0.22)"
+        color={
+          theme === 'dark' ? 'rgba(154, 164, 188, 0.16)' : 'rgba(96, 106, 128, 0.22)'
+        }
       />
       <Controls position="bottom-right" showInteractive={false} />
       <MiniMap
@@ -116,7 +120,9 @@ export function AgentCanvas({
           if (node.type === 'projectGroup') return '#eef0f6';
           return node.data.provider === 'Claude' ? '#d97757' : '#5b6ee1';
         }}
-        maskColor="rgba(248, 249, 252, 0.72)"
+        maskColor={
+          theme === 'dark' ? 'rgba(17, 19, 24, 0.76)' : 'rgba(248, 249, 252, 0.72)'
+        }
       />
     </ReactFlow>
   );
