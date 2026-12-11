@@ -4,6 +4,7 @@ import {
   useReactFlow,
   type Connection,
   type EdgeChangeset,
+  type XYPosition,
 } from '@xyflow/react';
 import {
   Activity,
@@ -15,6 +16,8 @@ import {
   Plus,
   Send,
   Settings,
+  Moon,
+  Sun,
   X,
 } from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
@@ -25,9 +28,17 @@ import './style.css';
 
 import { AgentCanvas } from './canvas/AgentCanvas';
 import { defaultViewport, loadCanvasState, saveCanvasState } from './canvas/storage';
+import { AgentCreationDialog } from './agents/AgentCreationDialog';
+import { CanvasContextMenu } from './agents/CanvasContextMenu';
+import {
+  createAgentNode,
+  emptyAgentDraft,
+  type AgentDraft,
+} from './agents/creation';
 import { demoAgents, demoEdges } from './data/demo';
 import { loadStoredValue } from './storage';
-import type { AgentData, AgentEdge, AgentNode } from './types/canvas';
+import { normalizeTheme, type Theme } from './theme';
+import type { AgentEdge, AgentNode } from './types/canvas';
 
 type ContextMenu = {
   clientX: number;
@@ -53,13 +64,14 @@ function App() {
   const [project, setProject] = useState('All projects');
   const [menu, setMenu] = useState<ContextMenu | null>(null);
   const [creating, setCreating] = useState(false);
+  const [creationDraft, setCreationDraft] = useState<AgentDraft>(emptyAgentDraft);
+  const [creationPosition, setCreationPosition] = useState<XYPosition | null>(null);
+  const [creationMode, setCreationMode] = useState<'toolbar' | 'canvas'>('toolbar');
   const [settings, setSettings] = useState(false);
   const [sound, setSound] = useState(loadStoredValue('agentango.sound', false));
-  const [name, setName] = useState('');
-  const [provider, setProvider] = useState<AgentData['provider']>('Claude');
-  const [newProject, setNewProject] = useState('Project Alpha');
-  const [repository, setRepository] = useState('campaign-service');
-  const [definition, setDefinition] = useState('');
+  const [theme, setTheme] = useState<Theme>(() =>
+    normalizeTheme(loadStoredValue<unknown>('agentango.theme', 'dark')),
+  );
   const [message, setMessage] = useState('');
   const [edgeInfo, setEdgeInfo] = useState<AgentEdge | null>(null);
   const [handoffTarget, setHandoffTarget] = useState('');
@@ -68,6 +80,16 @@ function App() {
 
   const agent = nodes.find((node) => node.id === selected);
   const projects = Array.from(new Set(nodes.map((node) => node.data.project))).sort();
+  const repositories = Array.from(
+    new Set(
+      nodes
+        .filter(
+          (node) =>
+            !creationDraft.project || node.data.project === creationDraft.project.trim(),
+        )
+        .map((node) => node.data.repository),
+    ),
+  ).sort();
   const filteredNodes =
     project === 'All projects'
       ? nodes
@@ -82,6 +104,11 @@ function App() {
     localStorage.setItem('agentango.sound', JSON.stringify(sound));
   }, [nodes, edges, viewport, sound]);
 
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('agentango.theme', JSON.stringify(theme));
+  }, [theme]);
+
   const openAgent = (id: string) => {
     setSelected(id);
     setTab('Activity');
@@ -90,40 +117,36 @@ function App() {
     setHandoffText('');
   };
 
-  const addAgent = () => {
-    if (!name.trim() || !newProject.trim() || !repository.trim()) return;
-
+  const addAgent = (draft: AgentDraft) => {
     const id = crypto.randomUUID();
-    const center = flow.screenToFlowPosition({
+    const position = creationPosition ?? flow.screenToFlowPosition({
       x: window.innerWidth / 2,
       y: window.innerHeight / 2,
     });
-    const position = menu ? { x: menu.flowX, y: menu.flowY } : center;
-    const newAgent: AgentNode = {
-      id,
-      type: 'agent',
-      position,
-      ariaRole: 'button',
-      data: {
-        name: name.trim(),
-        provider,
-        project: newProject.trim(),
-        repository: repository.trim(),
-        definition: definition.trim(),
-        status: 'Idle',
-        task: 'Awaiting instruction',
-        events: ['Demo agent created'],
-      },
-    };
+    const newAgent = createAgentNode(draft, position, id);
 
     setNodes((current) => [...current, newAgent]);
     setCreating(false);
     setMenu(null);
-    setName('');
-    setDefinition('');
+    setCreationDraft(emptyAgentDraft);
+    setCreationPosition(null);
     setProject('All projects');
     openAgent(id);
   };
+
+  const openCreation = (mode: 'toolbar' | 'canvas', position: XYPosition) => {
+    setCreationMode(mode);
+    setCreationPosition(position);
+    setMenu(null);
+    setCreating(true);
+  };
+
+  const closeCreation = useCallback(() => {
+    setCreating(false);
+    setCreationPosition(null);
+  }, []);
+
+  const closeContextMenu = useCallback(() => setMenu(null), []);
 
   const addEvent = (id: string, text: string) => {
     setNodes((current) =>
@@ -314,8 +337,13 @@ function App() {
           <button
             className="primary"
             onClick={() => {
-              setMenu(null);
-              setCreating(true);
+              openCreation(
+                'toolbar',
+                flow.screenToFlowPosition({
+                  x: window.innerWidth / 2,
+                  y: window.innerHeight / 2,
+                }),
+              );
             }}
           >
             <Plus size={17} /> New agent
@@ -348,6 +376,7 @@ function App() {
           <AgentCanvas
             agents={filteredNodes}
             edges={filteredEdges}
+            theme={theme}
             defaultViewport={viewport ?? defaultViewport}
             onAgentsChange={(changedAgents) => {
               const changedById = new Map(changedAgents.map((changed) => [changed.id, changed]));
@@ -382,75 +411,25 @@ function App() {
         )}
       </main>
       {menu && !creating && (
-        <button
-          className="context"
-          style={{
-            left: Math.min(menu.clientX, window.innerWidth - 180),
-            top: Math.min(menu.clientY, window.innerHeight - 45),
-          }}
-          onClick={() => setCreating(true)}
-        >
-          <Plus size={16} /> Create agent here
-        </button>
+        <CanvasContextMenu
+          clientX={menu.clientX}
+          clientY={menu.clientY}
+          onClose={closeContextMenu}
+          onCreate={() => openCreation('canvas', { x: menu.flowX, y: menu.flowY })}
+        />
       )}
       {agent && !dock && <div className="backdrop" onClick={() => setSelected(null)} />}
       {inspector}
       {creating && (
-        <div className="overlay">
-          <section className="dialog" role="dialog" aria-label="Create demo agent">
-            <header>
-              <strong>New agent</strong>
-              <button
-                aria-label="Close"
-                onClick={() => {
-                  setCreating(false);
-                  setMenu(null);
-                }}
-              >
-                <X size={18} />
-              </button>
-            </header>
-            <div className="body">
-              <label htmlFor="agent-name">Name</label>
-              <input
-                id="agent-name"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                autoFocus
-              />
-              <label htmlFor="agent-provider">Provider</label>
-              <select
-                id="agent-provider"
-                value={provider}
-                onChange={(event) => setProvider(event.target.value as AgentData['provider'])}
-              >
-                <option>Claude</option>
-                <option>Codex</option>
-              </select>
-              <label htmlFor="agent-project">Project</label>
-              <input
-                id="agent-project"
-                value={newProject}
-                onChange={(event) => setNewProject(event.target.value)}
-              />
-              <label htmlFor="agent-repository">Repository</label>
-              <input
-                id="agent-repository"
-                value={repository}
-                onChange={(event) => setRepository(event.target.value)}
-              />
-              <label htmlFor="agent-definition">Definition</label>
-              <textarea
-                id="agent-definition"
-                value={definition}
-                onChange={(event) => setDefinition(event.target.value)}
-              />
-              <button className="primary" onClick={addAgent}>
-                Create demo agent
-              </button>
-            </div>
-          </section>
-        </div>
+        <AgentCreationDialog
+          draft={creationDraft}
+          projects={projects}
+          repositories={repositories}
+          creationMode={creationMode}
+          onChange={setCreationDraft}
+          onCancel={closeCreation}
+          onCreate={addAgent}
+        />
       )}
       {settings && (
         <div className="overlay">
@@ -462,7 +441,28 @@ function App() {
               </button>
             </header>
             <div className="body">
-              <label>
+              <fieldset className="theme-setting">
+                <legend>Appearance</legend>
+                <div className="theme-options">
+                  <button
+                    type="button"
+                    className={theme === 'dark' ? 'active' : ''}
+                    aria-pressed={theme === 'dark'}
+                    onClick={() => setTheme('dark')}
+                  >
+                    <Moon size={16} /> Dark
+                  </button>
+                  <button
+                    type="button"
+                    className={theme === 'light' ? 'active' : ''}
+                    aria-pressed={theme === 'light'}
+                    onClick={() => setTheme('light')}
+                  >
+                    <Sun size={16} /> Light
+                  </button>
+                </div>
+              </fieldset>
+              <label className="preference-toggle">
                 <input
                   type="checkbox"
                   checked={sound}

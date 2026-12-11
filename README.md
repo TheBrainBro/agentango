@@ -19,6 +19,10 @@ The demo canvas provides project and repository context, independently draggable
 
 Provider marks remain Agentango-specific placeholders while redistribution terms for official assets and the project license are undecided.
 
+Agents can be created from the toolbar at the center of the current view or from the canvas context menu at an exact position. The demo requires a descriptive name, project, repository and initial instruction, but does not launch a provider session or worktree.
+
+The interface uses dark mode by default. Dark and light preferences can be changed in Settings and are stored locally in the browser.
+
 ## Requirements
 
 - Node.js 20.19 or newer.
