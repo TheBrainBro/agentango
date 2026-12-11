@@ -1,0 +1,25 @@
+.PHONY: install dev-frontend dev-backend lint test build check
+
+install:
+	cd frontend && npm ci
+	test -x backend/.venv/bin/python || python3 -m venv backend/.venv
+	backend/.venv/bin/python -m pip install -r backend/requirements.lock
+
+dev-frontend:
+	cd frontend && npm run dev
+
+dev-backend:
+	cd backend && .venv/bin/python -m uvicorn config.asgi:application --host 127.0.0.1 --port 8000
+
+lint:
+	cd frontend && npm run lint
+	cd backend && .venv/bin/ruff check .
+
+test:
+	cd frontend && npm test
+	cd backend && .venv/bin/python manage.py test
+
+build:
+	cd frontend && npm run build
+
+check: lint test build
