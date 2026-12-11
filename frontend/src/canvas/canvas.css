@@ -1,0 +1,323 @@
+.react-flow {
+  background: #f8f9fc;
+}
+
+.canvas-agent {
+  width: 248px;
+  height: 164px;
+  border: 1px solid rgba(92, 102, 124, 0.2);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 12px 34px rgba(38, 43, 58, 0.08);
+  color: #20232b;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.canvas-agent:hover,
+.canvas-agent.is-selected {
+  border-color: rgba(91, 77, 189, 0.46);
+  box-shadow: 0 16px 42px rgba(45, 40, 86, 0.14);
+}
+
+.canvas-agent-content {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  padding: 16px;
+}
+
+.canvas-agent-content header {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 5px;
+}
+
+.provider-mark,
+.canvas-agent-far span {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 11px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.provider-mark {
+  grid-row: 1 / span 2;
+}
+
+.provider-claude .provider-mark,
+.provider-claude .canvas-agent-far span {
+  background: #fff0e9;
+  color: #a95031;
+}
+
+.provider-codex .provider-mark,
+.provider-codex .canvas-agent-far span {
+  background: #edf0ff;
+  color: #4454bd;
+}
+
+.agent-heading {
+  min-width: 0;
+  flex: 1;
+}
+
+.agent-heading strong,
+.agent-heading small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-heading strong {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.agent-heading small {
+  margin-top: 2px;
+  color: #777d8b;
+  font-size: 10px;
+}
+
+.agent-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  background: #f1f2f5;
+  padding: 5px 7px;
+  color: #646b79;
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+  grid-column: 2;
+  justify-self: start;
+}
+
+.status-working .agent-status {
+  background: #e6f7f0;
+  color: #147451;
+}
+
+.status-needs-attention .agent-status {
+  background: #fff0dd;
+  color: #9b5b0e;
+}
+
+.agent-task {
+  margin-top: 12px;
+  min-width: 0;
+}
+
+.agent-task span,
+.agent-task small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-task span {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.agent-task small {
+  margin-top: 4px;
+  color: #838896;
+  font-size: 10px;
+}
+
+.canvas-agent-content footer {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: auto;
+  color: #777d8b;
+  font-size: 10px;
+}
+
+.canvas-agent-far {
+  display: none;
+  height: 100%;
+  place-items: center;
+}
+
+.canvas-agent[data-zoom-level='middle'] .agent-task small,
+.canvas-agent[data-zoom-level='middle'] footer {
+  display: none;
+}
+
+.canvas-agent[data-zoom-level='middle'] .agent-task {
+  margin-top: 20px;
+}
+
+.canvas-agent[data-zoom-level='far'] {
+  width: 52px;
+  height: 52px;
+  border-radius: 17px;
+}
+
+.canvas-agent[data-zoom-level='far'] .canvas-agent-content {
+  display: none;
+}
+
+.canvas-agent[data-zoom-level='far'] .canvas-agent-far {
+  display: grid;
+}
+
+.canvas-agent[data-zoom-level='far'] .canvas-agent-far span {
+  width: 38px;
+  height: 38px;
+}
+
+.project-group {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border: 1px solid rgba(102, 111, 132, 0.14);
+  border-radius: 30px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.58), rgba(244, 246, 251, 0.68));
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.82);
+  pointer-events: none;
+}
+
+.project-group > header {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 22px 24px;
+}
+
+.project-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid rgba(91, 77, 189, 0.13);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.82);
+  color: #5549a9;
+}
+
+.project-group strong,
+.project-group small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.project-group strong {
+  font-size: 13px;
+}
+
+.project-group small {
+  margin-top: 3px;
+  color: #858a96;
+  font-size: 10px;
+}
+
+.project-summary {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  margin-left: auto;
+  color: #737986;
+  font-size: 10px;
+}
+
+.project-summary em {
+  color: #a25e14;
+  font-style: normal;
+}
+
+.repository-list {
+  position: absolute;
+  top: 72px;
+  left: 24px;
+  display: flex;
+  gap: 6px;
+}
+
+.repository-list span {
+  border: 1px solid rgba(102, 111, 132, 0.13);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.66);
+  padding: 4px 8px;
+  color: #7a808d;
+  font-size: 9px;
+}
+
+.project-group[data-overview='true'] {
+  border-color: rgba(91, 77, 189, 0.28);
+  background: rgba(247, 247, 252, 0.86);
+}
+
+.project-group[data-overview='true'] > header {
+  transform: scale(2.2);
+  transform-origin: top left;
+}
+
+.project-group[data-overview='true'] .repository-list {
+  display: none;
+}
+
+.react-flow__node-agent:focus-visible {
+  outline: 3px solid rgba(91, 77, 189, 0.35);
+  outline-offset: 4px;
+  border-radius: 22px;
+}
+
+.react-flow__node-projectGroup {
+  z-index: 1 !important;
+}
+
+.react-flow__node-agent {
+  z-index: 3 !important;
+}
+
+.react-flow__edges {
+  z-index: 2;
+}
+
+.react-flow__edge-path {
+  stroke: #9aa0b0;
+  stroke-width: 1.2;
+}
+
+.react-flow__edge.animated path {
+  animation-duration: 1.8s;
+}
+
+.react-flow__controls,
+.react-flow__minimap {
+  overflow: hidden;
+  border: 1px solid rgba(100, 108, 128, 0.16);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 8px 24px rgba(40, 44, 58, 0.08);
+}
+
+.react-flow__controls-button {
+  border-bottom-color: rgba(100, 108, 128, 0.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas-agent,
+  .react-flow__edge.animated path {
+    animation: none;
+    transition: none;
+  }
+}
+

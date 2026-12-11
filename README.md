@@ -13,6 +13,12 @@ The repository contains the first development bootstrap:
 
 The prototype does not connect to provider sessions, GitHub, Git operations or native notifications. Provider marks are provisional glyphs, not official logos.
 
+## Visual canvas
+
+The demo canvas provides project and repository context, independently draggable agent nodes, accessible zoom and pan controls, a subtle spatial grid and three semantic zoom levels. Agent positions, relationships and viewport are stored locally in the browser with a versioned schema. Invalid saved state falls back to the bundled generic demo layout.
+
+Provider marks remain Agentango-specific placeholders while redistribution terms for official assets and the project license are undecided.
+
 ## Requirements
 
 - Node.js 20.19 or newer.

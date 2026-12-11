@@ -1,0 +1,79 @@
+import type { Viewport } from '@xyflow/react';
+
+import type { AgentEdge, AgentNode, StoredCanvasState } from '../types/canvas';
+
+const STORAGE_KEY = 'agentango.canvas.v1';
+export const defaultViewport: Viewport = { x: 0, y: 0, zoom: 0.85 };
+
+function isAgentNode(node: unknown): node is AgentNode {
+  if (typeof node !== 'object' || node === null) return false;
+
+  const candidate = node as Partial<AgentNode>;
+  const data = candidate.data as Partial<AgentNode['data']> | undefined;
+  return (
+    candidate.type === 'agent' &&
+    typeof candidate.id === 'string' &&
+    typeof candidate.position === 'object' &&
+    candidate.position !== null &&
+    Number.isFinite(candidate.position.x) &&
+    Number.isFinite(candidate.position.y) &&
+    typeof data?.name === 'string' &&
+    (data.provider === 'Claude' || data.provider === 'Codex') &&
+    typeof data.project === 'string' &&
+    typeof data.repository === 'string' &&
+    typeof data.task === 'string' &&
+    Array.isArray(data.events)
+  );
+}
+
+function isCanvasState(value: unknown): value is StoredCanvasState {
+  if (typeof value !== 'object' || value === null) return false;
+
+  const state = value as Partial<StoredCanvasState>;
+  return (
+    state.version === 1 &&
+    Array.isArray(state.nodes) &&
+    state.nodes.every(isAgentNode) &&
+    Array.isArray(state.edges) &&
+    typeof state.viewport === 'object' &&
+    state.viewport !== null &&
+    Number.isFinite(state.viewport.x) &&
+    Number.isFinite(state.viewport.y) &&
+    Number.isFinite(state.viewport.zoom)
+  );
+}
+
+export function loadCanvasState(
+  fallbackNodes: AgentNode[],
+  fallbackEdges: AgentEdge[],
+): StoredCanvasState {
+  try {
+    const rawValue = localStorage.getItem(STORAGE_KEY);
+    if (rawValue === null) {
+      return { version: 1, nodes: fallbackNodes, edges: fallbackEdges, viewport: defaultViewport };
+    }
+
+    const parsedValue: unknown = JSON.parse(rawValue);
+    if (!isCanvasState(parsedValue)) {
+      return { version: 1, nodes: fallbackNodes, edges: fallbackEdges, viewport: defaultViewport };
+    }
+
+    return parsedValue;
+  } catch {
+    return { version: 1, nodes: fallbackNodes, edges: fallbackEdges, viewport: defaultViewport };
+  }
+}
+
+export function saveCanvasState(
+  nodes: AgentNode[],
+  edges: AgentEdge[],
+  viewport: Viewport,
+): void {
+  const state: StoredCanvasState = { version: 1, nodes, edges, viewport };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+export function clearCanvasState(): void {
+  localStorage.removeItem(STORAGE_KEY);
+}
+
