@@ -77,6 +77,13 @@ Usage records and artifacts do not yet have dedicated persistent models. Coordin
 handoff semantics, worktrees and automatic process recovery remain deferred to issues #19, #20, #21
 and #23. The application is not connected to GitHub, Git operations or native notifications.
 
+Agent creation, including first-project setup, requires an explicit provider choice and stores optional
+model, reasoning effort and approval-mode preferences. Ask is the safe default. Auto review delegates
+decisions to the provider's supported review mode but does not bypass its sandbox. Focus and the Canvas
+inspector surface pending approvals next to the conversation controls; Inbox remains the cross-project
+attention summary. Runtime activity hides hook plumbing and presents messages, tools and explicit
+provider reasoning summaries without fabricating or reconstructing private reasoning.
+
 ## Next steps for Codex
 1. Inspect current checkout and Git status; preserve existing files/uncommitted work. Confirm origin and actual issue state. Do not overwrite or reinitialize blindly.
 2. Read this handoff, README and issues #8, #11, #12, #13, #16. Review starter code critically. Begin with #8: reproducible setup, lockfiles, migration/test/lint/build scripts, secure local configuration, and developer documentation. Validate dependency versions against current official docs and actual runtime. Keep incremental commits/work branches; don't merge or deploy automatically.

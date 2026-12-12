@@ -120,6 +120,16 @@ Codex follows the same explicit approval boundary. A successful turn remains ava
 input, and Agentango persists the Codex thread ID for explicit resume. Agentango does not import
 arbitrary external Codex threads or recover running App Server processes after a restart.
 
+Each agent stores its provider model, reasoning effort and approval preference. The creation and first
+project flows expose only the options supported by the selected provider. `Ask every time` is the
+default. `Auto review safe actions` uses the provider's native review mode without disabling its
+sandbox or granting blanket permission. Pending approvals remain visible in Inbox, Focus and the
+Canvas agent inspector, and can be resolved without leaving the agent's conversation.
+
+Focus presents provider activity as a conversation-oriented timeline. Internal hook transport events
+are hidden, while tool use, commands, file updates and provider-supplied reasoning summaries are
+shown with readable labels. Agentango never invents reasoning or exposes hidden chain-of-thought.
+
 ## Local API and event stream
 
 The API is rooted at `/api/v1/`. Dependent resources are nested below a project UUID. Mutations require the CSRF token returned by `GET /api/v1/csrf/`. Requests carrying an `Origin` header must use an explicitly allowed loopback origin.
