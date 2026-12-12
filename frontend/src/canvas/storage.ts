@@ -58,7 +58,13 @@ export function loadCanvasState(
       return { version: 1, nodes: fallbackNodes, edges: fallbackEdges, viewport: defaultViewport };
     }
 
-    return parsedValue;
+    const fallbackById = new Map(fallbackNodes.map((node) => [node.id, node]));
+    const nodes = parsedValue.nodes.map((node) => {
+      const fallback = fallbackById.get(node.id);
+      return fallback ? { ...node, data: { ...fallback.data, ...node.data } } : node;
+    });
+
+    return { ...parsedValue, nodes };
   } catch {
     return { version: 1, nodes: fallbackNodes, edges: fallbackEdges, viewport: defaultViewport };
   }

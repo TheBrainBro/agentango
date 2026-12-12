@@ -25,6 +25,8 @@ The interface uses dark mode by default. Dark and light preferences can be chang
 
 Selecting an agent opens a centered inspector with Activity, Environments and Handoff sections. The inspector can be docked to the right without losing the active tab or unsent drafts, and each agent keeps its own in-memory inspector state for the current browser session. Instructions, environment status and handoffs remain simulated. Demo handoffs are limited to agents in the same project.
 
+Focus provides a dedicated workspace for one agent with its conversation and activity, an instruction composer and a simulated change summary. Inbox contains only explicit demo approvals, blockers, decisions and ready-for-review items. Opening an Inbox item navigates to the related Focus context without approving or changing any external system. The active view, project and Focus selection are stored locally with a versioned schema, while unsent drafts remain limited to the current browser session.
+
 ## Requirements
 
 - Node.js 20.19 or newer.

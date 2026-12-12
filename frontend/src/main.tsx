@@ -7,7 +7,6 @@ import {
   type XYPosition,
 } from '@xyflow/react';
 import {
-  ArrowUpRight,
   Folder,
   Network,
   Plus,
@@ -32,6 +31,9 @@ import {
   type AgentDraft,
 } from './agents/creation';
 import { demoAgents, demoEdges } from './data/demo';
+import { FocusView } from './focus/FocusView';
+import { selectFocusAgent } from './focus/selection';
+import { InboxView } from './inbox/InboxView';
 import { AgentInspector } from './inspector/AgentInspector';
 import {
   getEligibleHandoffAgents,
@@ -40,6 +42,7 @@ import {
   inspectorReducer,
 } from './inspector/state';
 import { loadStoredValue } from './storage';
+import { loadNavigationState, saveNavigationState } from './navigation/storage';
 import { normalizeTheme, type Theme } from './theme';
 import type { AgentEdge, AgentNode } from './types/canvas';
 
@@ -55,16 +58,19 @@ type View = (typeof views)[number];
 
 function App() {
   const initialCanvas = useMemo(() => loadCanvasState(demoAgents, demoEdges), []);
+  const initialNavigation = useMemo(() => loadNavigationState(), []);
   const [nodes, setNodes] = useState<AgentNode[]>(initialCanvas.nodes);
   const [edges, setEdges] = useState<AgentEdge[]>(initialCanvas.edges);
   const [viewport, setViewport] = useState(initialCanvas.viewport);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [view, setView] = useState<View>('Canvas');
+  const [selected, setSelected] = useState<string | null>(initialNavigation.selectedAgentId);
+  const [selectedAction, setSelectedAction] = useState<string | null>(initialNavigation.selectedActionId);
+  const [view, setView] = useState<View>(initialNavigation.view);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorState, dispatchInspector] = useReducer(
     inspectorReducer,
     initialInspectorState,
   );
-  const [project, setProject] = useState('All projects');
+  const [project, setProject] = useState(initialNavigation.project);
   const [menu, setMenu] = useState<ContextMenu | null>(null);
   const [creating, setCreating] = useState(false);
   const [creationDraft, setCreationDraft] = useState<AgentDraft>(emptyAgentDraft);
@@ -78,7 +84,8 @@ function App() {
   const [edgeInfo, setEdgeInfo] = useState<AgentEdge | null>(null);
   const flow = useReactFlow();
 
-  const agent = nodes.find((node) => node.id === selected);
+  const selectedAgent = nodes.find((node) => node.id === selected);
+  const agent = inspectorOpen ? selectedAgent : undefined;
   const inspectorSession = agent
     ? getInspectorSession(inspectorState, agent.id)
     : null;
@@ -102,6 +109,7 @@ function App() {
   const filteredEdges = edges.filter(
     (edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target),
   );
+  const focusAgent = selectFocusAgent(filteredNodes, selected);
 
   useEffect(() => {
     saveCanvasState(nodes, edges, viewport);
@@ -113,8 +121,26 @@ function App() {
     localStorage.setItem('agentango.theme', JSON.stringify(theme));
   }, [theme]);
 
+  useEffect(() => {
+    saveNavigationState({
+      version: 1,
+      view,
+      project: projects.includes(project) || project === 'All projects' ? project : 'All projects',
+      selectedAgentId: selected,
+      selectedActionId: selectedAction,
+    });
+  }, [project, projects, selected, selectedAction, view]);
+
+  useEffect(() => {
+    if (view === 'Focus' && focusAgent && focusAgent.id !== selected) {
+      setSelected(focusAgent.id);
+    }
+  }, [focusAgent, selected, view]);
+
   const openAgent = (id: string) => {
     setSelected(id);
+    setSelectedAction(null);
+    setInspectorOpen(true);
   };
 
   const addAgent = (draft: AgentDraft) => {
@@ -147,7 +173,7 @@ function App() {
   }, []);
 
   const closeContextMenu = useCallback(() => setMenu(null), []);
-  const closeInspector = useCallback(() => setSelected(null), []);
+  const closeInspector = useCallback(() => setInspectorOpen(false), []);
 
   const addEvent = (id: string, text: string) => {
     setNodes((current) =>
@@ -214,7 +240,8 @@ function App() {
               key={nextView}
               onClick={() => {
                 setView(nextView);
-                if (nextView === 'Focus' && !selected && nodes[0]) openAgent(nodes[0].id);
+                setInspectorOpen(false);
+                if (nextView !== 'Focus') setSelectedAction(null);
               }}
             >
               {nextView}
@@ -249,7 +276,8 @@ function App() {
             className={projectName === project ? 'active' : ''}
             onClick={() => {
               setProject(projectName);
-              setView('Canvas');
+              setSelectedAction(null);
+              setInspectorOpen(false);
             }}
           >
             <Folder size={16} />
@@ -280,22 +308,34 @@ function App() {
             onPaneContextMenu={(contextMenu) => setMenu(contextMenu)}
             onViewportChange={setViewport}
           />
+        ) : view === 'Focus' ? (
+          <FocusView
+            agents={filteredNodes}
+            agent={focusAgent}
+            highlightedActionId={selectedAction}
+            session={focusAgent ? getInspectorSession(inspectorState, focusAgent.id) : undefined}
+            onSelectAgent={(agentId) => {
+              setSelected(agentId);
+              setSelectedAction(null);
+            }}
+            onCreateAgent={() => openCreation('toolbar', flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }))}
+            onOpenInspector={() => setInspectorOpen(true)}
+            onAction={dispatchInspector}
+            onInstruction={submitInstruction}
+          />
         ) : (
-          <div className="view">
-            <h1>{view}</h1>
-            {(view === 'Inbox'
-              ? nodes.filter((node) => node.data.status === 'Needs attention')
-              : nodes
-            ).map((node) => (
-              <button className="list-item" key={node.id} onClick={() => openAgent(node.id)}>
-                {node.data.name}
-                <small>
-                  {node.data.provider} · {node.data.status}
-                </small>
-                <ArrowUpRight size={16} />
-              </button>
-            ))}
-          </div>
+          <InboxView
+            agents={filteredNodes}
+            project={project}
+            onOpenItem={(agentId, actionId) => {
+              setSelected(agentId);
+              setSelectedAction(actionId);
+              setView('Focus');
+              setInspectorOpen(false);
+            }}
+            onOpenCanvas={() => setView('Canvas')}
+            onShowAllProjects={() => setProject('All projects')}
+          />
         )}
       </main>
       {menu && !creating && (

@@ -16,6 +16,25 @@ export const demoAgents: AgentNode[] = [
       issue: 42,
       definition: 'Implement the campaign engine.',
       events: ['Session initialized', 'Plan approved', 'Running tests'],
+      actions: [
+        {
+          id: 'review-campaign-engine',
+          kind: 'review',
+          title: 'Campaign engine is ready for review',
+          summary: 'Review the implementation and test coverage before handoff.',
+          age: '12 min ago',
+        },
+      ],
+      changes: {
+        files: 4,
+        additions: 126,
+        deletions: 18,
+        diff: [
+          '+ Add campaign scheduling rules',
+          '+ Cover retry and cancellation paths',
+          '- Remove the provisional scheduler stub',
+        ],
+      },
     },
   },
   {
@@ -33,6 +52,12 @@ export const demoAgents: AgentNode[] = [
       issue: 42,
       definition: 'Review implementation and tests.',
       events: ['Review requested'],
+      changes: {
+        files: 2,
+        additions: 34,
+        deletions: 6,
+        diff: ['+ Add independent review notes', '+ Record test gaps'],
+      },
     },
   },
   {
@@ -50,6 +75,28 @@ export const demoAgents: AgentNode[] = [
       issue: 17,
       definition: 'Prepare the API handoff.',
       events: ['Decision requested'],
+      actions: [
+        {
+          id: 'decide-api-shape',
+          kind: 'decision',
+          title: 'Choose the API response shape',
+          summary: 'The frontend handoff is waiting for a pagination decision.',
+          age: '4 min ago',
+        },
+        {
+          id: 'approve-handoff',
+          kind: 'approval',
+          title: 'Approve the frontend handoff',
+          summary: 'Confirm that the example payload is safe to share with the UI agent.',
+          age: '2 min ago',
+        },
+      ],
+      changes: {
+        files: 3,
+        additions: 71,
+        deletions: 9,
+        diff: ['+ Document paginated response', '+ Add typed handoff example'],
+      },
     },
   },
   {
@@ -66,6 +113,15 @@ export const demoAgents: AgentNode[] = [
       task: 'Update developer guide',
       definition: 'Maintain developer documentation.',
       events: ['Session initialized'],
+      actions: [
+        {
+          id: 'docs-blocked',
+          kind: 'blocker',
+          title: 'Documentation source is unavailable',
+          summary: 'Select a source document before the guide can be updated.',
+          age: '1 hr ago',
+        },
+      ],
     },
   },
 ];
