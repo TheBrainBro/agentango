@@ -36,4 +36,17 @@ describe('canvas storage', () => {
       viewport: defaultViewport,
     });
   });
+
+  it('adds new bundled fields to previously stored demo agents', () => {
+    const oldAgent = JSON.parse(JSON.stringify(demoAgents[0]));
+    delete oldAgent.data.actions;
+    delete oldAgent.data.changes;
+    oldAgent.position = { x: 700, y: 800 };
+    saveCanvasState([oldAgent], [], defaultViewport);
+
+    const restored = loadCanvasState(demoAgents, demoEdges).nodes[0];
+    expect(restored.position).toEqual({ x: 700, y: 800 });
+    expect(restored.data.actions).toEqual(demoAgents[0].data.actions);
+    expect(restored.data.changes).toEqual(demoAgents[0].data.changes);
+  });
 });
