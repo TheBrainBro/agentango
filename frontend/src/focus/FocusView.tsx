@@ -1,0 +1,106 @@
+import { Activity, ArrowRight, FileDiff, MessageSquare, Plus, Send } from 'lucide-react';
+import type { FormEvent } from 'react';
+
+import type { AgentInspectorSession, InspectorAction } from '../inspector/state';
+import type { AgentNode } from '../types/canvas';
+
+type FocusViewProps = {
+  agents: AgentNode[];
+  agent?: AgentNode;
+  highlightedActionId: string | null;
+  session?: AgentInspectorSession;
+  onSelectAgent: (agentId: string) => void;
+  onCreateAgent: () => void;
+  onOpenInspector: () => void;
+  onAction: (action: InspectorAction) => void;
+  onInstruction: (agentId: string, instruction: string) => void;
+};
+
+export function FocusView({
+  agents,
+  agent,
+  highlightedActionId,
+  session,
+  onSelectAgent,
+  onCreateAgent,
+  onOpenInspector,
+  onAction,
+  onInstruction,
+}: FocusViewProps) {
+  if (!agent || !session) {
+    return (
+      <div className="mode-empty">
+        <MessageSquare size={28} />
+        <h1>No agents in this project</h1>
+        <p>Create an agent or select another project to start focused work.</p>
+        <button className="primary" onClick={onCreateAgent}><Plus size={16} /> Create agent</button>
+      </div>
+    );
+  }
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const instruction = session.instructionDraft.trim();
+    if (!instruction) return;
+    onInstruction(agent.id, instruction);
+    onAction({ type: 'clear-instruction', agentId: agent.id });
+  };
+  const highlightedAction = agent.data.actions?.find((action) => action.id === highlightedActionId);
+
+  return (
+    <div className="focus-view">
+      <header className="focus-header">
+        <div>
+          <span className="section-eyebrow">Focused agent</span>
+          <h1>{agent.data.name}</h1>
+          <p>{agent.data.provider} · {agent.data.project} · {agent.data.repository}</p>
+        </div>
+        <div className="focus-actions">
+          <label htmlFor="focus-agent">Agent</label>
+          <select id="focus-agent" value={agent.id} onChange={(event) => onSelectAgent(event.target.value)}>
+            {agents.map((option) => <option key={option.id} value={option.id}>{option.data.name}</option>)}
+          </select>
+          <button onClick={onOpenInspector}>Details <ArrowRight size={15} /></button>
+        </div>
+      </header>
+      {highlightedAction && (
+        <section className={`focus-context action-${highlightedAction.kind}`} aria-label="Selected inbox item">
+          <strong>{highlightedAction.title}</strong>
+          <span>{highlightedAction.summary}</span>
+        </section>
+      )}
+      <div className="focus-grid">
+        <section className="focus-panel conversation-panel">
+          <header><MessageSquare size={17} /><strong>Conversation and activity</strong></header>
+          <ol className="focus-timeline">
+            {agent.data.events.map((event, index) => (
+              <li key={`${event}-${index}`}><Activity size={14} /><span><small>Event {index + 1}</small>{event}</span></li>
+            ))}
+          </ol>
+          <form className="focus-composer" onSubmit={submit}>
+            <label htmlFor={`focus-instruction-${agent.id}`}>Instruction</label>
+            <textarea
+              id={`focus-instruction-${agent.id}`}
+              value={session.instructionDraft}
+              onChange={(event) => onAction({ type: 'set-instruction', agentId: agent.id, value: event.target.value })}
+              placeholder="Send an instruction..."
+            />
+            <div className="composer-footer">
+              <small>Demo only. No provider session is connected.</small>
+              <button className="primary" type="submit" disabled={!session.instructionDraft.trim()}><Send size={15} /> Send</button>
+            </div>
+          </form>
+        </section>
+        <section className="focus-panel changes-panel">
+          <header><FileDiff size={17} /><strong>Changes</strong></header>
+          {agent.data.changes ? (
+            <>
+              <p className="change-summary">{agent.data.changes.files} files <span>+{agent.data.changes.additions}</span> <i>-{agent.data.changes.deletions}</i></p>
+              <pre>{agent.data.changes.diff.join('\n')}</pre>
+            </>
+          ) : <p className="empty-state">No changes reported by this demo agent.</p>}
+        </section>
+      </div>
+    </div>
+  );
+}
