@@ -1,4 +1,4 @@
-import { Activity, ArrowRight, FileDiff, MessageSquare, Plus, Send } from 'lucide-react';
+import { Activity, ArrowRight, FileDiff, MessageSquare, Plus, Send, Square } from 'lucide-react';
 import type { FormEvent } from 'react';
 
 import type { AgentInspectorSession, InspectorAction } from '../inspector/state';
@@ -14,6 +14,8 @@ type FocusViewProps = {
   onOpenInspector: () => void;
   onAction: (action: InspectorAction) => void;
   onInstruction: (agentId: string, instruction: string) => void;
+  onCancel: (agentId: string) => void;
+  onResolveApproval: (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => void;
 };
 
 export function FocusView({
@@ -26,6 +28,8 @@ export function FocusView({
   onOpenInspector,
   onAction,
   onInstruction,
+  onCancel,
+  onResolveApproval,
 }: FocusViewProps) {
   if (!agent || !session) {
     return (
@@ -61,12 +65,19 @@ export function FocusView({
             {agents.map((option) => <option key={option.id} value={option.id}>{option.data.name}</option>)}
           </select>
           <button onClick={onOpenInspector}>Details <ArrowRight size={15} /></button>
+          <button disabled={!agent.data.sessionId || agent.data.status === 'Idle'} onClick={() => onCancel(agent.id)}><Square size={14} /> Cancel</button>
         </div>
       </header>
       {highlightedAction && (
         <section className={`focus-context action-${highlightedAction.kind}`} aria-label="Selected inbox item">
           <strong>{highlightedAction.title}</strong>
           <span>{highlightedAction.summary}</span>
+          {highlightedAction.kind === 'approval' && highlightedAction.resolvable && (
+            <div className="focus-context-actions">
+              <button onClick={() => onResolveApproval(agent.id, highlightedAction.id, 'rejected')}>Reject</button>
+              <button className="primary" onClick={() => onResolveApproval(agent.id, highlightedAction.id, 'approved')}>Approve</button>
+            </div>
+          )}
         </section>
       )}
       <div className="focus-grid">
@@ -86,7 +97,7 @@ export function FocusView({
               placeholder="Send an instruction..."
             />
             <div className="composer-footer">
-              <small>Demo only. No provider session is connected.</small>
+              <small>Simulated provider session. No external process is connected.</small>
               <button className="primary" type="submit" disabled={!session.instructionDraft.trim()}><Send size={15} /> Send</button>
             </div>
           </form>

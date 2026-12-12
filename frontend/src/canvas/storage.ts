@@ -23,6 +23,7 @@ function isAgentNode(node: unknown): node is AgentNode {
     typeof data.project === 'string' &&
     typeof data.repository === 'string' &&
     typeof data.task === 'string' &&
+    (data.origin === undefined || ['live', 'simulated', 'unavailable'].includes(data.origin)) &&
     Array.isArray(data.events)
   );
 }
@@ -62,7 +63,9 @@ export function loadCanvasState(
     const fallbackById = new Map(fallbackNodes.map((node) => [node.id, node]));
     const nodes = parsedValue.nodes.map((node) => {
       const fallback = fallbackById.get(node.id);
-      return fallback ? { ...node, data: { ...fallback.data, ...node.data } } : node;
+      return fallback
+        ? { ...node, data: { ...fallback.data, ...node.data, sessionId: undefined, runtimeEventCount: undefined, runtimeActionIds: undefined } }
+        : { ...node, data: { ...node.data, origin: node.data.origin ?? 'simulated', sessionId: undefined, runtimeEventCount: undefined, runtimeActionIds: undefined } };
     });
 
     return { ...parsedValue, nodes, edges: parsedValue.edges.map(normalizeRelationshipEdge) };
@@ -76,7 +79,22 @@ export function saveCanvasState(
   edges: AgentEdge[],
   viewport: Viewport,
 ): void {
-  const state: StoredCanvasState = { version: 1, nodes, edges, viewport };
+  const persistentNodes = nodes.map((node) => {
+    const runtimeEventCount = node.data.runtimeEventCount ?? 0;
+    const runtimeActionIds = new Set(node.data.runtimeActionIds ?? []);
+    return {
+      ...node,
+      data: {
+        ...node.data,
+        events: runtimeEventCount > 0 ? node.data.events.slice(0, -runtimeEventCount) : node.data.events,
+        actions: node.data.actions?.filter((action) => !runtimeActionIds.has(action.id)),
+        sessionId: undefined,
+        runtimeEventCount: undefined,
+        runtimeActionIds: undefined,
+      },
+    };
+  });
+  const state: StoredCanvasState = { version: 1, nodes: persistentNodes, edges, viewport };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 

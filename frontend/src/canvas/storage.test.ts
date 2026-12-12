@@ -37,6 +37,30 @@ describe('canvas storage', () => {
     });
   });
 
+  it('does not persist runtime sessions, events or approvals', () => {
+    const runtimeAgent = {
+      ...demoAgents[0],
+      data: {
+        ...demoAgents[0].data,
+        sessionId: 'session-1',
+        events: [...demoAgents[0].data.events, 'Transient runtime event'],
+        runtimeEventCount: 1,
+        actions: [
+          ...(demoAgents[0].data.actions ?? []),
+          { id: 'approval-1', kind: 'approval' as const, title: 'Approve', summary: 'Transient approval', age: 'Now', resolvable: true },
+        ],
+        runtimeActionIds: ['approval-1'],
+      },
+    };
+
+    saveCanvasState([runtimeAgent], [], defaultViewport);
+    const restored = loadCanvasState([], []).nodes[0];
+
+    expect(restored.data.sessionId).toBeUndefined();
+    expect(restored.data.events).toEqual(demoAgents[0].data.events);
+    expect(restored.data.actions).toEqual(demoAgents[0].data.actions);
+  });
+
   it('adds new bundled fields to previously stored demo agents', () => {
     const oldAgent = JSON.parse(JSON.stringify(demoAgents[0]));
     delete oldAgent.data.actions;

@@ -1,4 +1,5 @@
 import type { Edge, Node, Viewport } from '@xyflow/react';
+import type { DataOrigin } from '../runtime/contract';
 
 export type AgentProvider = 'Claude' | 'Codex';
 export type AgentStatus = 'Working' | 'Waiting' | 'Needs attention' | 'Idle';
@@ -11,6 +12,7 @@ export type AgentAction = {
   title: string;
   summary: string;
   age: string;
+  resolvable?: boolean;
 };
 
 export type ChangeSummary = {
@@ -32,6 +34,10 @@ export type AgentData = {
   events: string[];
   actions?: AgentAction[];
   changes?: ChangeSummary;
+  origin: DataOrigin;
+  sessionId?: string;
+  runtimeEventCount?: number;
+  runtimeActionIds?: string[];
 };
 
 export type AgentNode = Node<AgentData, 'agent'>;

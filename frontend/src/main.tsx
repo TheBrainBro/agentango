@@ -52,6 +52,9 @@ import { loadStoredValue } from './storage';
 import { loadNavigationState, saveNavigationState } from './navigation/storage';
 import { normalizeTheme, type Theme } from './theme';
 import type { AgentEdge, AgentNode } from './types/canvas';
+import { RuntimeError } from './runtime/contract';
+import { applyRuntimeEvent } from './runtime/projection';
+import { SimulatorAdapter } from './runtime/simulator/SimulatorAdapter';
 
 type ContextMenu = {
   clientX: number;
@@ -93,6 +96,8 @@ function App() {
   const [relationshipDraft, setRelationshipDraft] = useState<RelationshipDraft>(emptyRelationshipDraft);
   const [relationshipError, setRelationshipError] = useState<string | null>(null);
   const [relationshipNotice, setRelationshipNotice] = useState<string | null>(null);
+  const [runtimeError, setRuntimeError] = useState<string | null>(null);
+  const runtime = useMemo(() => new SimulatorAdapter(), []);
   const flow = useReactFlow();
 
   const selectedAgent = nodes.find((node) => node.id === selected);
@@ -102,6 +107,7 @@ function App() {
     : null;
   const handoffPeers = agent ? getEligibleHandoffAgents(nodes, agent) : [];
   const projects = Array.from(new Set(nodes.map((node) => node.data.project))).sort();
+  const projectSubscriptionKey = projects.join('\u0000');
   const repositories = Array.from(
     new Set(
       nodes
@@ -121,6 +127,35 @@ function App() {
     (edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target),
   );
   const focusAgent = selectFocusAgent(filteredNodes, selected);
+
+  useEffect(() => {
+    const unsubscribers = projects.map((projectId) =>
+      runtime.subscribe(projectId, (event) => {
+        setNodes((current) => applyRuntimeEvent(current, event));
+      }),
+    );
+    return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
+  }, [projectSubscriptionKey, runtime]);
+
+  useEffect(() => {
+    const agentsWithoutSessions = initialCanvas.nodes.filter((node) => !node.data.sessionId);
+    if (agentsWithoutSessions.length === 0) return;
+    void Promise.all(
+      agentsWithoutSessions.map(async (node) => {
+        const session = await runtime.start({
+          projectId: node.data.project,
+          agentId: node.id,
+          provider: node.data.provider,
+          instruction: node.data.definition,
+        });
+        setNodes((current) => current.map((candidate) =>
+          candidate.id === node.id
+            ? { ...candidate, data: { ...candidate.data, sessionId: session.id, origin: session.origin } }
+            : candidate,
+        ));
+      }),
+    ).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+  }, [initialCanvas.nodes, runtime]);
 
   useEffect(() => {
     saveCanvasState(nodes, edges, viewport);
@@ -169,6 +204,18 @@ function App() {
     setCreationPosition(null);
     setProject('All projects');
     openAgent(id);
+    void runtime.start({
+      projectId: newAgent.data.project,
+      agentId: id,
+      provider: newAgent.data.provider,
+      instruction: newAgent.data.definition,
+    }).then((session) => {
+      setNodes((current) => current.map((candidate) =>
+        candidate.id === id
+          ? { ...candidate, data: { ...candidate.data, sessionId: session.id, origin: session.origin, status: 'Working' } }
+          : candidate,
+      ));
+    }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
   const openCreation = (mode: 'toolbar' | 'canvas', position: XYPosition) => {
@@ -185,16 +232,6 @@ function App() {
 
   const closeContextMenu = useCallback(() => setMenu(null), []);
   const closeInspector = useCallback(() => setInspectorOpen(false), []);
-
-  const addEvent = (id: string, text: string) => {
-    setNodes((current) =>
-      current.map((node) =>
-        node.id === id
-          ? { ...node, data: { ...node.data, events: [...node.data.events, text] } }
-          : node,
-      ),
-    );
-  };
 
   const handleConnect = useCallback(
     (connection: Connection) => {
@@ -229,7 +266,28 @@ function App() {
   };
 
   const submitInstruction = (agentId: string, instruction: string) => {
-    if (instruction) addEvent(agentId, `Demo instruction: ${instruction}`);
+    const target = nodes.find((node) => node.id === agentId);
+    if (!target?.data.sessionId || !instruction) return;
+    setRuntimeError(null);
+    void runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId, commandId: crypto.randomUUID(), instruction })
+      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+  };
+
+  const cancelSession = (agentId: string) => {
+    const target = nodes.find((node) => node.id === agentId);
+    if (!target?.data.sessionId) return;
+    setRuntimeError(null);
+    void runtime.cancel({ projectId: target.data.project, agentId, sessionId: target.data.sessionId, commandId: crypto.randomUUID() })
+      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+  };
+
+  const resolveApproval = (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => {
+    const target = nodes.find((node) => node.id === agentId);
+    if (!target?.data.sessionId) return;
+    setRuntimeError(null);
+    void runtime.respondToApproval({ projectId: target.data.project, agentId, sessionId: target.data.sessionId, commandId: crypto.randomUUID(), approvalId, resolution })
+      .then(() => setSelectedAction(null))
+      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
   const sendHandoff = (sourceId: string, targetId: string, summary: string) => {
@@ -239,8 +297,8 @@ function App() {
       return;
     }
 
-    addEvent(sourceId, `Sent demo handoff: ${summary}`);
-    addEvent(targetId, `Received demo handoff: ${summary}`);
+    submitInstruction(sourceId, `Send handoff to ${target.data.name}: ${summary}`);
+    submitInstruction(targetId, `Received handoff from ${source.data.name}: ${summary}`);
     setEdges((current) => {
       const connection: Connection = { source: sourceId, target: targetId, sourceHandle: null, targetHandle: null };
       if (validateRelationship(connection, 'handoff', nodes, current)) return current;
@@ -309,6 +367,7 @@ function App() {
         <small>Not connected in demo</small>
       </aside>
       <main>
+        {runtimeError && <div className="canvas-notice" role="alert">{runtimeError}<button aria-label="Dismiss runtime error" onClick={() => setRuntimeError(null)}><X size={14} /></button></div>}
         {relationshipNotice && <div className="canvas-notice" role="alert">{relationshipNotice}<button aria-label="Dismiss relationship warning" onClick={() => setRelationshipNotice(null)}><X size={14} /></button></div>}
         {view === 'Canvas' ? (
           <AgentCanvas
@@ -344,6 +403,8 @@ function App() {
             onOpenInspector={() => setInspectorOpen(true)}
             onAction={dispatchInspector}
             onInstruction={submitInstruction}
+            onCancel={cancelSession}
+            onResolveApproval={resolveApproval}
           />
         ) : (
           <InboxView
@@ -466,3 +527,7 @@ createRoot(rootElement).render(
     <App />
   </ReactFlowProvider>,
 );
+
+function runtimeErrorMessage(error: unknown): string {
+  return error instanceof RuntimeError ? error.message : 'The simulated runtime could not complete the command.';
+}

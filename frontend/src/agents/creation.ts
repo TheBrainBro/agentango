@@ -60,6 +60,7 @@ export function createAgentNode(
       status: 'Idle',
       task: taskFromInstruction(instruction),
       events: ['Demo agent created', `Initial instruction: ${instruction}`],
+      origin: 'simulated',
     },
   };
 }
