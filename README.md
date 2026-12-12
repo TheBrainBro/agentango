@@ -11,6 +11,7 @@ The repository contains the first development bootstrap:
 - Frontend and backend linting and automated tests.
 - A simulated visual prototype for product feedback.
 - A normalized provider runtime contract and deterministic in-browser simulator.
+- Persistent project, repository, agent, session, event and environment graph models.
 
 The prototype does not connect to real provider sessions, GitHub, Git operations or native notifications. Provider marks are provisional glyphs, not official logos.
 
@@ -20,7 +21,17 @@ The frontend uses a provider-neutral runtime contract for session start, resume,
 
 Runtime data is marked as simulated at the point of use. Unsupported capabilities are shown as unavailable rather than estimated. Commands and event subscriptions are project-scoped, and mismatched project, agent and session identifiers are rejected.
 
-Session events, messages and approvals are currently held in memory and restart with the page. Durable domain storage belongs to issue #9, while REST, event streaming, reconnect and replay belong to issue #10. Browser storage remains limited to visual layout and UI preferences; stored provider sessions are never resumed by the simulator.
+The simulator still keeps its own sessions in memory because the frontend is not connected to Django. Django now provides durable project-scoped models for sessions, ordered events, messages and approvals. REST, event streaming, reconnect and replay belong to issue #10. Browser storage remains limited to visual layout and UI preferences; stored provider sessions are never resumed by the simulator or imported as canonical domain data.
+
+## Persistent domain
+
+Django uses stable UUID identifiers for projects, repositories, agents, sessions, events and configurable environment graphs. Runtime event fields map to the normalized frontend contract: `Event.id` is `eventId`, `session_sequence` is the session-local `sequence`, and the additional `project_sequence` is a durable project cursor for future replay.
+
+Event writes use a transaction to reserve session and project sequences and update message or approval projections atomically. Events are the canonical history. Messages and approvals provide queryable projections for future Focus and Inbox integration. Usage records, artifacts, coordination delivery and handoff semantics remain deferred until their contracts are defined.
+
+Every operational model carries or validates project ownership. Cross-project agent, repository, session, event, approval and environment graph references are rejected by model validation and the event writer resolves all identities inside the requested project scope.
+
+SQLite is configured with foreign keys, a 20-second busy timeout, WAL journaling and `synchronous=NORMAL`. Runtime integrations should append complete event batches rather than create a transaction for every streamed token. The current writer prepares durable ordering but does not expose transport or replay APIs.
 
 ## Visual canvas
 
@@ -95,6 +106,7 @@ Individual commands are available as `make lint`, `make test` and `make build`.
 - No silent protected-branch merge or deployment.
 - Provider quota values must be supported or marked unavailable.
 - Versioned, project-scoped coordination protocol.
+- Django domain history is canonical; browser state is only for layout and UI preferences.
 - License selection remains a maintainer decision.
 
 See [docs/PRODUCT_CONTEXT.md](docs/PRODUCT_CONTEXT.md) and the [GitHub roadmap](https://github.com/TheBrainBro/agentango/issues).
