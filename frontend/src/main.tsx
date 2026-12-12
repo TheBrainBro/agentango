@@ -123,14 +123,19 @@ function App() {
         .map((node) => node.data.repository),
     ),
   ).sort();
-  const filteredNodes =
-    project === 'All projects'
-      ? nodes
-      : nodes.filter((node) => node.data.project === project);
-  const visibleIds = new Set(filteredNodes.map((node) => node.id));
-  const filteredEdges = edges.filter(
-    (edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target),
+  const filteredNodes = useMemo(
+    () =>
+      project === 'All projects'
+        ? nodes
+        : nodes.filter((node) => node.data.project === project),
+    [nodes, project],
   );
+  const filteredEdges = useMemo(() => {
+    const visibleIds = new Set(filteredNodes.map((node) => node.id));
+    return edges.filter(
+      (edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target),
+    );
+  }, [edges, filteredNodes]);
   const focusAgent = selectFocusAgent(filteredNodes, selected);
 
   useEffect(() => {
@@ -385,10 +390,11 @@ function App() {
             edges={filteredEdges}
             theme={theme}
             defaultViewport={viewport ?? defaultViewport}
-            onAgentsChange={(changedAgents) => {
-              const changedById = new Map(changedAgents.map((changed) => [changed.id, changed]));
+            onAgentPositionChange={(agentId, position) => {
               setNodes((current) =>
-                current.map((node) => changedById.get(node.id) ?? node),
+                current.map((node) =>
+                  node.id === agentId ? { ...node, position } : node,
+                ),
               );
             }}
             onEdgesChange={handleEdgesChange}
