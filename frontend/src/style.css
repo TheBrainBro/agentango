@@ -532,18 +532,10 @@ html[data-theme='dark'] .environment-flow i {
   gap: 8px;
 }
 
-.focus-actions select { width: min(260px, 36vw); }
-
 .danger { background: #b83b45; color: white; }
 .danger:hover { background: #9d3039; }
 .danger-ghost { color: #d75962; }
 .danger-ghost:hover { background: rgba(184, 59, 69, .12); }
-
-.focus-actions label {
-  color: #727987;
-  font-size: 11px;
-  font-weight: 650;
-}
 
 .focus-context {
   display: flex;

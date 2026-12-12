@@ -6,11 +6,9 @@ import type { AgentNode } from '../types/canvas';
 import { presentRuntimeEvent } from '../runtime/presentation';
 
 type FocusViewProps = {
-  agents: AgentNode[];
   agent?: AgentNode;
   highlightedActionId: string | null;
   session?: AgentInspectorSession;
-  onSelectAgent: (agentId: string) => void;
   onCreateAgent: () => void;
   onAction: (action: InspectorAction) => void;
   onInstruction: (agentId: string, instruction: string) => void;
@@ -21,11 +19,9 @@ type FocusViewProps = {
 };
 
 export function FocusView({
-  agents,
   agent,
   highlightedActionId,
   session,
-  onSelectAgent,
   onCreateAgent,
   onAction,
   onInstruction,
@@ -40,7 +36,7 @@ export function FocusView({
         <MessageSquare size={28} />
         <h1>No agents in this project</h1>
         <p>Create an agent or select another project to start focused work.</p>
-        <button className="primary" onClick={onCreateAgent}><Plus size={16} /> Create agent</button>
+        <div><button className="primary" onClick={onCreateAgent}><Plus size={16} /> Create agent</button></div>
       </div>
     );
   }
@@ -64,10 +60,6 @@ export function FocusView({
         </div>
         <div className="focus-actions">
           <button className="danger" disabled={!agent.data.sessionId || agent.data.status === 'Idle'} onClick={() => onCancel(agent.id)}><Square size={14} /> Cancel</button>
-          <label htmlFor="focus-agent">Agent</label>
-          <select id="focus-agent" value={agent.id} onChange={(event) => onSelectAgent(event.target.value)}>
-            {agents.map((option) => <option key={option.id} value={option.id}>{option.data.name}</option>)}
-          </select>
           <button disabled={agent.data.status !== 'Idle'} onClick={() => onArchive(agent.id)}><Archive size={14} /> Archive</button>
           <button className="danger-ghost" disabled={agent.data.status !== 'Idle'} onClick={() => onDelete(agent.id)}><Trash2 size={14} /> Delete</button>
         </div>

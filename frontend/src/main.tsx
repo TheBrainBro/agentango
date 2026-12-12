@@ -423,14 +423,9 @@ function App() {
           />
         ) : view === 'Focus' ? (
           <FocusView
-            agents={filteredNodes}
             agent={focusAgent}
             highlightedActionId={selectedAction}
             session={focusAgent ? getInspectorSession(inspectorState, focusAgent.id) : undefined}
-            onSelectAgent={(agentId) => {
-              setSelected(agentId);
-              setSelectedAction(null);
-            }}
             onCreateAgent={() => openCreation('toolbar', flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }))}
             onAction={dispatchInspector}
             onInstruction={submitInstruction}
