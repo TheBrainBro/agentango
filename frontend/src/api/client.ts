@@ -1,4 +1,4 @@
-import type { ApiAgent, ApiProject, ApiRepository, ApiSession, EventPage, ProjectBootstrap } from './contracts';
+import type { ApiAgent, ApiProject, ApiProvider, ApiRepository, ApiSession, EventPage, ProjectBootstrap } from './contracts';
 
 const API_BASE = '/api/v1';
 
@@ -9,13 +9,15 @@ export class ApiError extends Error {
 export class AgentangoApi {
   private csrfToken: string | null = null;
   async projects(): Promise<ApiProject[]> { return (await this.request<{ results: ApiProject[] }>('/projects/')).results; }
+  async providers(): Promise<ApiProvider[]> { return (await this.request<{ results: ApiProvider[] }>('/providers/')).results; }
   createProject(input: { name: string; slug: string }): Promise<ApiProject> { return this.mutate('/projects/', input); }
   createRepository(projectId: string, input: { name: string; localPath: string }): Promise<ApiRepository> { return this.mutate(`/projects/${projectId}/repositories/`, input); }
   bootstrap(projectId: string): Promise<ProjectBootstrap> { return this.request(`/projects/${projectId}/bootstrap/`); }
   events(projectId: string, after: number): Promise<EventPage> { return this.request(`/projects/${projectId}/events/?afterProjectSequence=${after}&limit=500`); }
-  createAgent(projectId: string, input: { repositoryId: string | null; name: string; definition: string }): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/`, { ...input, provider: 'Simulator' }); }
+  createAgent(projectId: string, input: { repositoryId: string | null; name: string; provider: string; definition: string }): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/`, input); }
   startSession(projectId: string, agentId: string, instruction: string, commandId: string): Promise<ApiSession> { return this.mutate(`/projects/${projectId}/sessions/`, { agentId, instruction, commandId }); }
   sendInstruction(projectId: string, sessionId: string, instruction: string, commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/instructions/`, { instruction, commandId }); }
+  resumeSession(projectId: string, sessionId: string, instruction: string, commandId: string): Promise<ApiSession> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/resume/`, { instruction, commandId }); }
   cancel(projectId: string, sessionId: string, commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/cancel/`, { commandId }); }
   resolveApproval(projectId: string, approvalId: string, resolution: 'approved' | 'rejected', commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/approvals/${approvalId}/resolve/`, { resolution, commandId }); }
   streamUrl(projectId: string, after: number): string { return `${API_BASE}/projects/${projectId}/events/stream/?afterProjectSequence=${after}`; }

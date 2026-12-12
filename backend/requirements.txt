@@ -1,3 +1,4 @@
 Django==5.2.20
+claude-agent-sdk==0.2.193
 djangorestframework==3.18.3
 uvicorn==0.56.0

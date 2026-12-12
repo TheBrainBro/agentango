@@ -56,7 +56,9 @@ export type RuntimeEvent =
   | (EventBase & { type: 'approval.resolved'; approvalId: string; resolution: 'approved' | 'rejected' })
   | (EventBase & { type: 'session.cancelled' })
   | (EventBase & { type: 'session.completed' })
-  | (EventBase & { type: 'session.failed'; code: string; message: string; recoverable: boolean });
+  | (EventBase & { type: 'session.failed'; code: string; message: string; recoverable: boolean })
+  | (EventBase & { type: 'usage.reported'; usage: Record<string, number>; estimatedCostUsd: number | null })
+  | (EventBase & { type: 'rate_limit.reported'; status: string; rateLimitType: string | null; resetsAt: number | null; utilization: number | null });
 
 export type RuntimeErrorCode =
   | 'unsupported_capability'

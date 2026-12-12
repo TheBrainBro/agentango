@@ -12,17 +12,20 @@ from .views import (
     ProjectBootstrapView,
     ProjectDetailView,
     ProjectListView,
+    ProviderListView,
     RepositoryDetailView,
     RepositoryListView,
     SessionCancelView,
     SessionDetailView,
     SessionInstructionView,
     SessionListView,
+    SessionResumeView,
     event_stream_view,
 )
 
 urlpatterns = [
     path("csrf/", CsrfView.as_view()),
+    path("providers/", ProviderListView.as_view()),
     path("projects/", ProjectListView.as_view()),
     path("projects/<uuid:project_id>/", ProjectDetailView.as_view()),
     path("projects/<uuid:project_id>/bootstrap/", ProjectBootstrapView.as_view()),
@@ -41,6 +44,10 @@ urlpatterns = [
     path(
         "projects/<uuid:project_id>/sessions/<uuid:session_id>/instructions/",
         SessionInstructionView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/sessions/<uuid:session_id>/resume/",
+        SessionResumeView.as_view(),
     ),
     path(
         "projects/<uuid:project_id>/sessions/<uuid:session_id>/cancel/",

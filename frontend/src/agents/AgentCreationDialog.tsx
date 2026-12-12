@@ -11,6 +11,7 @@ type AgentCreationDialogProps = {
   draft: AgentDraft;
   projects: Array<{ name: string; repositories: string[] }>;
   creationMode: 'toolbar' | 'canvas';
+  providers: Array<{ name: AgentDraft['provider']; available: boolean; reason: string | null }>;
   onChange: (draft: AgentDraft) => void;
   onCancel: () => void;
   onCreate: (draft: AgentDraft) => void;
@@ -20,6 +21,7 @@ export function AgentCreationDialog({
   draft,
   projects,
   creationMode,
+  providers,
   onChange,
   onCancel,
   onCreate,
@@ -27,6 +29,7 @@ export function AgentCreationDialog({
   const [errors, setErrors] = useState<AgentDraftErrors>({});
   const nameRef = useRef<HTMLInputElement>(null);
   const projectRef = useRef<HTMLSelectElement>(null);
+  const providerRef = useRef<HTMLSelectElement>(null);
   const repositoryRef = useRef<HTMLSelectElement>(null);
   const instructionRef = useRef<HTMLTextAreaElement>(null);
 
@@ -51,12 +54,13 @@ export function AgentCreationDialog({
     const nextErrors = validateAgentDraft(draft);
     setErrors(nextErrors);
 
-    const firstError = (['name', 'project', 'repository', 'instruction'] as const).find(
+    const firstError = (['name', 'provider', 'project', 'repository', 'instruction'] as const).find(
       (field) => nextErrors[field],
     );
     if (firstError) {
       const refs = {
         name: nameRef,
+        provider: providerRef,
         project: projectRef,
         repository: repositoryRef,
         instruction: instructionRef,
@@ -91,6 +95,14 @@ export function AgentCreationDialog({
           </button>
         </header>
         <form className="body creation-form" onSubmit={submit} noValidate>
+          <div className="form-field">
+            <label htmlFor="agent-provider">Provider</label>
+            <select ref={providerRef} id="agent-provider" value={draft.provider} onChange={(event) => update('provider', event.target.value as AgentDraft['provider'])} aria-invalid={Boolean(errors.provider)}>
+              {providers.map((provider) => <option key={provider.name} value={provider.name} disabled={!provider.available}>{provider.name}{provider.available ? '' : ' (unavailable)'}</option>)}
+            </select>
+            <small>{providers.find((provider) => provider.name === draft.provider)?.reason ?? 'The local runtime used by this agent.'}</small>
+            {errors.provider && <span className="field-error" role="alert">{errors.provider}</span>}
+          </div>
           <div className="form-field">
             <label htmlFor="agent-name">Agent name</label>
             <input

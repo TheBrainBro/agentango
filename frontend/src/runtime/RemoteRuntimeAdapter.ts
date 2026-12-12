@@ -2,11 +2,11 @@ import type { AgentangoApi } from '../api/client';
 import { subscribeToProjectEvents } from '../api/eventStream';
 import type { AgentRuntimeAdapter, ApprovalResponseInput, ProviderCapabilities, RuntimeEventListener, RuntimeSession, SendInstructionInput, SessionCommandInput, StartSessionInput, Unsubscribe } from './contract';
 
-const capabilities: ProviderCapabilities = { start: 'supported', resume: 'unsupported', send: 'supported', cancel: 'supported', approvals: 'supported', messages: 'supported', artifacts: 'unsupported', usage: 'unsupported', externalSessions: 'unsupported' };
+const capabilities: ProviderCapabilities = { start: 'supported', resume: 'supported', send: 'supported', cancel: 'supported', approvals: 'supported', messages: 'supported', artifacts: 'unsupported', usage: 'supported', externalSessions: 'unsupported' };
 
 export class RemoteRuntimeAdapter implements AgentRuntimeAdapter {
-  readonly provider = 'Simulator';
-  readonly origin = 'simulated' as const;
+  readonly provider = 'Agentango';
+  readonly origin = 'live' as const;
   private cursors = new Map<string, number>();
   private subscriptions = new Set<Unsubscribe>();
   constructor(private api: AgentangoApi, private onConnectionError: (message: string) => void) {}
@@ -18,7 +18,7 @@ export class RemoteRuntimeAdapter implements AgentRuntimeAdapter {
     return () => { unsubscribe(); this.subscriptions.delete(unsubscribe); };
   }
   async start(input: StartSessionInput): Promise<RuntimeSession> { return this.api.startSession(input.projectId, input.agentId, input.instruction, crypto.randomUUID()); }
-  async resume(_input: SessionCommandInput): Promise<RuntimeSession> { throw new Error('Session recovery is not available yet.'); }
+  async resume(input: SessionCommandInput): Promise<RuntimeSession> { return this.api.resumeSession(input.projectId, input.sessionId, 'Continue the previous task.', input.commandId); }
   async send(input: SendInstructionInput): Promise<void> { await this.api.sendInstruction(input.projectId, input.sessionId, input.instruction, input.commandId); }
   async cancel(input: SessionCommandInput): Promise<void> { await this.api.cancel(input.projectId, input.sessionId, input.commandId); }
   async respondToApproval(input: ApprovalResponseInput): Promise<void> { await this.api.resolveApproval(input.projectId, input.approvalId, input.resolution, input.commandId); }

@@ -10,15 +10,15 @@ The repository contains the first development bootstrap:
 - Django REST Framework ASGI backend with local SQLite configuration.
 - Frontend and backend linting and automated tests.
 - A persistent visual workspace backed by the local Django API.
-- A normalized provider runtime contract and persistent Simulator runtime.
+- A normalized provider runtime contract, persistent test runtime and native Claude Code sessions.
 - Persistent project, repository, agent, session, event and environment graph models.
 - A project-scoped REST API and Server-Sent Events stream with durable replay.
 
-The application does not yet connect to real provider processes, GitHub, Git operations or native notifications. Provider marks are provisional glyphs, not official logos.
+The application connects to locally installed Claude Code through Anthropic's official Python Agent SDK. It does not yet connect to Codex, GitHub, Git operations or native notifications. Provider marks are provisional glyphs, not official logos.
 
 ## Runtime
 
-The frontend uses a provider-neutral runtime contract for session start, instructions, cancellation, approvals, capabilities and ordered events. Django currently implements that contract with a persistent Simulator runtime without launching processes, reading credentials or accessing repositories.
+The frontend uses a provider-neutral runtime contract for session start, instructions, cancellation, approvals, capabilities and ordered events. Django implements that contract with a persistent internal test runtime and a Claude Code provider. Claude Code runs as one SDK-managed subprocess per active Agentango session. Agentango checks availability through `claude --version` and authentication through `claude auth status`; it never reads or stores provider credentials.
 
 Runtime data is marked as simulated at the point of use. Unsupported capabilities are shown as unavailable rather than estimated. Commands and event subscriptions are project-scoped, and mismatched project, agent and session identifiers are rejected.
 
@@ -87,7 +87,9 @@ In a second terminal, start the frontend:
 make dev-frontend
 ```
 
-Open the local URL printed by Vite. Django is always the canonical data source. On an empty database, the application asks for the first project, repository, agent and instruction. The persistent Simulator is the only runtime currently available. Real provider adapters, process recovery and worktrees remain unavailable.
+Open the local URL printed by Vite. Django is always the canonical data source. On an empty database, the application asks for the first project, codebase, agent and instruction. Install Claude Code and authenticate it with `claude auth login` before creating the first agent. Full process recovery after restarting Agentango and worktrees remain unavailable.
+
+Claude Code permissions are never granted automatically. Requests appear in Inbox and the active agent views, where they can be approved or rejected. A successful Claude turn remains available for follow-up input. Agentango persists the Claude session ID for explicit resume, but automatic recovery after an Agentango restart remains deferred.
 
 ## Local API and event stream
 
@@ -114,7 +116,7 @@ Individual commands are available as `make lint`, `make test` and `make build`.
 - No mandatory Docker, Redis or cloud account.
 - Separate worktrees for concurrent real agent sessions.
 - No silent protected-branch merge or deployment.
-- Provider quota values must be supported or marked unavailable.
+- Provider quota values must be supported or marked unavailable. SDK cost fields are estimates, not billing data.
 - Versioned, project-scoped coordination protocol.
 - Django domain history is canonical; browser state is only for layout and UI preferences.
 - Project-scoped REST resources and SSE replay use durable project cursors.

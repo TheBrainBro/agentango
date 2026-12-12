@@ -30,11 +30,13 @@ from agents.models import (
     Repository,
     Session,
 )
-from agents.services import (
-    cancel_simulated_session,
-    resolve_simulated_approval,
-    send_simulated_instruction,
-    start_simulated_session,
+from agents.runtime import (
+    cancel_session,
+    provider_catalog,
+    resolve_approval,
+    resume_session,
+    send_instruction,
+    start_session,
 )
 from agents.services.event_stream import stream_project_events
 
@@ -74,6 +76,11 @@ class CsrfView(APIView):
     def get(self, request):
         validate_local_origin(request)
         return Response({"csrfToken": get_token(request)})
+
+
+class ProviderListView(APIView):
+    def get(self, request):
+        return Response({"results": provider_catalog()})
 
 
 class ProjectListView(APIView):
@@ -204,7 +211,7 @@ class SessionListView(APIView):
         project_or_404(project_id)
         serializer = StartSessionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        session = start_simulated_session(project_id=project_id, **serializer.validated_data)
+        session = start_session(project_id=project_id, **serializer.validated_data)
         return Response(SessionSerializer(session).data, status=status.HTTP_201_CREATED)
 
 
@@ -219,7 +226,7 @@ class SessionInstructionView(APIView):
         session = get_object_or_404(Session.objects.for_project(project_id), id=session_id)
         serializer = InstructionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        send_simulated_instruction(
+        send_instruction(
             project_id=project_id,
             agent_id=session.agent_id,
             session_id=session.id,
@@ -228,12 +235,26 @@ class SessionInstructionView(APIView):
         return Response(status=status.HTTP_202_ACCEPTED)
 
 
+class SessionResumeView(APIView):
+    def post(self, request, project_id, session_id):
+        session = get_object_or_404(Session.objects.for_project(project_id), id=session_id)
+        serializer = InstructionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        resumed = resume_session(
+            project_id=project_id,
+            agent_id=session.agent_id,
+            session_id=session.id,
+            **serializer.validated_data,
+        )
+        return Response(SessionSerializer(resumed).data, status=status.HTTP_202_ACCEPTED)
+
+
 class SessionCancelView(APIView):
     def post(self, request, project_id, session_id):
         session = get_object_or_404(Session.objects.for_project(project_id), id=session_id)
         serializer = CommandSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        cancel_simulated_session(
+        cancel_session(
             project_id=project_id,
             agent_id=session.agent_id,
             session_id=session.id,
@@ -249,7 +270,7 @@ class ApprovalResolutionView(APIView):
         )
         serializer = ApprovalResolutionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        resolve_simulated_approval(
+        resolve_approval(
             project_id=project_id,
             agent_id=approval.agent_id,
             session_id=approval.session_id,
