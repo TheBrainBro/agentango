@@ -10,7 +10,6 @@ type Props = {
 
 export function Onboarding({ api, onComplete }: Props) {
   const [projectName, setProjectName] = useState('');
-  const [repositoryName, setRepositoryName] = useState('');
   const [localPath, setLocalPath] = useState('');
   const [agentName, setAgentName] = useState('');
   const [instruction, setInstruction] = useState('');
@@ -19,12 +18,15 @@ export function Onboarding({ api, onComplete }: Props) {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (![projectName, repositoryName, localPath, agentName, instruction].every((value) => value.trim())) return;
+    if (![projectName, localPath, agentName, instruction].every((value) => value.trim())) return;
     setSubmitting(true);
     setError(null);
     try {
       const project = await api.createProject({ name: projectName.trim(), slug: slugify(projectName) });
-      const repository = await api.createRepository(project.id, { name: repositoryName.trim(), localPath: localPath.trim() });
+      const repository = await api.createRepository(project.id, {
+        name: repositoryNameFromPath(localPath),
+        localPath: localPath.trim(),
+      });
       const agent = await api.createAgent(project.id, { repositoryId: repository.id, name: agentName.trim(), definition: instruction.trim() });
       await api.startSession(project.id, agent.id, instruction.trim(), crypto.randomUUID());
       await onComplete();
@@ -37,16 +39,31 @@ export function Onboarding({ api, onComplete }: Props) {
   return (
     <div className="mode-empty onboarding">
       <FolderPlus size={32} />
-      <h1>Create your local workspace</h1>
-      <p>Django will store the project, repository, agent and runtime history locally.</p>
+      <h1>Create your first project</h1>
+      <p>Add a local codebase and start your first agent.</p>
       {error && <div className="canvas-notice" role="alert">{error}</div>}
       <form className="onboarding-form" onSubmit={(event) => void submit(event)}>
-        <label>Project name<input value={projectName} onChange={(event) => setProjectName(event.target.value)} required /></label>
-        <label>Repository name<input value={repositoryName} onChange={(event) => setRepositoryName(event.target.value)} required /></label>
-        <label>Absolute repository path<input value={localPath} onChange={(event) => setLocalPath(event.target.value)} placeholder="/Users/name/Workspace/project" required /></label>
-        <label>First agent name<input value={agentName} onChange={(event) => setAgentName(event.target.value)} required /></label>
-        <label>Initial instruction<textarea value={instruction} onChange={(event) => setInstruction(event.target.value)} required /></label>
-        <button className="primary" type="submit" disabled={submitting}>{submitting ? 'Creating...' : 'Create workspace'}</button>
+        <div className="onboarding-field">
+          <label htmlFor="onboarding-project-name">Project name</label>
+          <input id="onboarding-project-name" value={projectName} onChange={(event) => setProjectName(event.target.value)} placeholder="Agentango" aria-describedby="onboarding-project-name-help" required />
+          <small id="onboarding-project-name-help">How this project will appear in Agentango.</small>
+        </div>
+        <div className="onboarding-field">
+          <label htmlFor="onboarding-project-location">Project location</label>
+          <input id="onboarding-project-location" value={localPath} onChange={(event) => setLocalPath(event.target.value)} placeholder="/Users/name/Workspace/agentango" aria-describedby="onboarding-project-location-help" required />
+          <small id="onboarding-project-location-help">The folder on this computer that contains your code.</small>
+        </div>
+        <div className="onboarding-field">
+          <label htmlFor="onboarding-agent-name">Agent name</label>
+          <input id="onboarding-agent-name" value={agentName} onChange={(event) => setAgentName(event.target.value)} placeholder="Backend developer" aria-describedby="onboarding-agent-name-help" required />
+          <small id="onboarding-agent-name-help">A short name to identify this agent in Canvas, Focus and Inbox.</small>
+        </div>
+        <div className="onboarding-field">
+          <label htmlFor="onboarding-instruction">What should this agent do first?</label>
+          <textarea id="onboarding-instruction" value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="Review the project and propose the next implementation steps." aria-describedby="onboarding-instruction-help" required />
+          <small id="onboarding-instruction-help">This becomes the agent's first task.</small>
+        </div>
+        <button className="primary" type="submit" disabled={submitting}>{submitting ? 'Creating project...' : 'Create project'}</button>
       </form>
     </div>
   );
@@ -54,4 +71,9 @@ export function Onboarding({ api, onComplete }: Props) {
 
 function slugify(value: string): string {
   return value.trim().toLowerCase().replaceAll(/[^a-z0-9]+/g, '-').replaceAll(/^-|-$/g, '');
+}
+
+export function repositoryNameFromPath(value: string): string {
+  const normalized = value.trim().replaceAll('\\', '/').replace(/\/+$/, '');
+  return normalized.split('/').pop() || 'repository';
 }
