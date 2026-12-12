@@ -68,7 +68,10 @@ def resume_session(*, project_id, agent_id, session_id, instruction, command_id)
     )
     if session.provider.lower() not in LIVE_PROVIDERS or not session.provider_session_id:
         raise ValidationError({"session": "This session cannot be resumed."})
-    if supervisor.get(session_id) and session.status not in TERMINAL_RUNTIME_STATUSES:
+    # The stored status stays terminal until the provider opens, so it cannot tell whether another
+    # resume is already under way.
+    provider = supervisor.get(session_id)
+    if provider is not None and not provider.finished:
         raise ValidationError({"session": "This session is already connected."})
     _require_codebase(session.agent)
     _launch(session, session.agent, instruction, command_id, session.provider_session_id)

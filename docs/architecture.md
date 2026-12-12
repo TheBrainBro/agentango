@@ -73,7 +73,8 @@ The simulator (`services/runtime_simulator.py`) exists only for tests. Its event
 
 `GET bootstrap` returns the state of a project and its last 500 events, and the stream continues
 from there. `runtime/projection.ts` applies each event to the agents. If the stream skips a
-number, `api/eventStream.ts` asks the API for the missing events first.
+number, `api/eventStream.ts` asks the API for the missing events first. It also opens a new stream
+when the browser gives up on the old one, for example while the backend restarts.
 
 The browser stores the canvas layout, the visual relationships, the open view, the theme and the
 sound preference. Nothing else.

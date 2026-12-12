@@ -53,7 +53,7 @@ class CodexAppServerProvider(SessionProvider):
             return
         decision = "accept" if resolution == "approved" else "decline"
         await self._write({"id": request_id, "result": {"decision": decision}})
-        await self._events(self._status("running"))
+        await self._events(self._status_after_approval())
 
     async def _open(self, resume_id):
         self.process = await asyncio.create_subprocess_exec(
@@ -220,6 +220,9 @@ class CodexAppServerProvider(SessionProvider):
             await self._emit_rate_limits(params)
         elif method == "error":
             error = params.get("error") or params
+            if params.get("willRetry"):
+                await self._events(self._activity(f"Retrying: {_rpc_error_message(error)[:500]}"))
+                return
             if self.turn_completed and not self.turn_completed.done():
                 self.turn_completed.set_exception(JsonRpcError(_rpc_error_message(error)))
 

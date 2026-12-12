@@ -81,6 +81,11 @@ def _apply_projection(event: Event):
         event.session.ended_at = event.occurred_at if status in TERMINAL_RUNTIME_STATUSES else None
         event.session.full_clean()
         event.session.save(update_fields=["status", "ended_at", "updated_at"])
+        if status in TERMINAL_RUNTIME_STATUSES:
+            # Nobody is waiting for these answers any more.
+            Approval.objects.filter(session=event.session, status=ApprovalStatus.PENDING).update(
+                status=ApprovalStatus.CANCELLED, resolved_at=event.occurred_at
+            )
     elif event.type == "message.created":
         required = {"role", "content", "commandId"}
         _require_payload(event, required)

@@ -41,7 +41,7 @@ Paths after `projects/{id}/` only return data of that project.
 
 Sending an instruction, resuming, cancelling and answering an approval return `202`: the result
 arrives as events. An agent with an active session cannot be archived or deleted, and deleting it
-also deletes its history.
+also deletes its history. When a session ends, its unanswered approvals become `cancelled`.
 
 ## Event stream
 

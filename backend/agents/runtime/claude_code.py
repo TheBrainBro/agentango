@@ -134,7 +134,7 @@ class ClaudeCodeProvider(SessionProvider):
         )
         resolution = await future
         self.pending_approvals.pop(str(approval_id), None)
-        await self._events(self._status("running"))
+        await self._events(self._status_after_approval())
         if resolution == "approved":
             return PermissionResultAllow()
         return PermissionResultDeny(message="The user rejected this action.")

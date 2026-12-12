@@ -150,6 +150,10 @@ class SessionProvider:
             payload={"status": status},
         )
 
+    def _status_after_approval(self):
+        """A provider can ask for several approvals at once, and wait for all of them."""
+        return self._status("waiting_for_approval" if self.pending_approvals else "running")
+
     async def _events(self, *events):
         if not self.cancelled:
             await self._append(*events)

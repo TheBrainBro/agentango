@@ -220,6 +220,9 @@ class SessionListView(APIView):
         project_or_404(project_id)
         serializer = StartSessionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        get_object_or_404(
+            Agent.objects.for_project(project_id), id=serializer.validated_data["agent_id"]
+        )
         session = start_session(project_id=project_id, **serializer.validated_data)
         return Response(SessionSerializer(session).data, status=status.HTTP_201_CREATED)
 
