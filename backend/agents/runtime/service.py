@@ -11,8 +11,9 @@ from agents.services.runtime_simulator import (
     start_simulated_session,
 )
 
-from .availability import claude_code_availability
+from .availability import claude_code_availability, codex_availability
 from .claude_code import ClaudeCodeProvider
+from .codex_app_server import CodexAppServerProvider
 from .supervisor import supervisor
 
 
@@ -30,24 +31,30 @@ def start_session(*, project_id, agent_id, instruction, command_id):
             instruction=instruction,
             command_id=command_id,
         )
-    if agent.provider.lower() != "claude code":
+    provider_name = agent.provider.lower()
+    if provider_name not in {"claude code", "codex"}:
         raise ValidationError({"provider": "This runtime provider is not supported."})
-    availability = claude_code_availability()
+    availability = (
+        claude_code_availability() if provider_name == "claude code" else codex_availability()
+    )
     if not availability.available or not availability.authenticated:
-        raise ValidationError({"provider": availability.reason or "Claude Code is unavailable."})
+        reason = availability.reason or f"{agent.provider} is unavailable."
+        raise ValidationError({"provider": reason})
     if not agent.repository or not agent.repository.local_path:
-        raise ValidationError({"repository": "Claude Code requires a local codebase location."})
+        reason = f"{agent.provider} requires a local codebase location."
+        raise ValidationError({"repository": reason})
     session = Session.objects.create(
         project_id=project_id,
         agent=agent,
-        provider="Claude Code",
+        provider=agent.provider,
         origin="live",
         status=RuntimeStatus.STARTING,
         started_at=timezone.now(),
     )
-    provider = ClaudeCodeProvider(
-        session.id, project_id, agent.id, agent.repository.local_path
+    provider_class = (
+        ClaudeCodeProvider if provider_name == "claude code" else CodexAppServerProvider
     )
+    provider = provider_class(session.id, project_id, agent.id, agent.repository.local_path)
     supervisor.register(session.id, provider)
     transaction.on_commit(
         lambda: supervisor.submit(provider.start(instruction, command_id))
@@ -75,11 +82,16 @@ def resume_session(*, project_id, agent_id, session_id, instruction, command_id)
     session = Session.objects.select_related("agent__repository").get(
         id=session_id, project_id=project_id, agent_id=agent_id
     )
-    if session.provider.lower() != "claude code" or not session.provider_session_id:
+    if session.provider.lower() not in {"claude code", "codex"} or not session.provider_session_id:
         raise ValidationError({"session": "This session cannot be resumed."})
     if not session.agent.repository or not session.agent.repository.local_path:
         raise ValidationError({"repository": "The local codebase is unavailable."})
-    provider = ClaudeCodeProvider(
+    provider_class = (
+        ClaudeCodeProvider
+        if session.provider.lower() == "claude code"
+        else CodexAppServerProvider
+    )
+    provider = provider_class(
         session.id, project_id, agent_id, session.agent.repository.local_path
     )
     supervisor.register(session.id, provider)

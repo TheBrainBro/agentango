@@ -27,6 +27,18 @@ CLAUDE_CAPABILITIES = {
     "externalSessions": "unsupported",
 }
 
+CODEX_CAPABILITIES = {
+    "start": "supported",
+    "resume": "supported",
+    "send": "supported",
+    "cancel": "supported",
+    "approvals": "supported",
+    "messages": "supported",
+    "artifacts": "unsupported",
+    "usage": "supported",
+    "externalSessions": "unsupported",
+}
+
 
 def claude_code_availability() -> ProviderAvailability:
     executable = shutil.which("claude")
@@ -72,28 +84,47 @@ def claude_code_availability() -> ProviderAvailability:
         )
 
 
+def codex_availability() -> ProviderAvailability:
+    executable = shutil.which("codex")
+    if not executable:
+        return ProviderAvailability(
+            "codex",
+            "Codex",
+            False,
+            False,
+            None,
+            "Codex is not installed.",
+            CODEX_CAPABILITIES,
+        )
+    try:
+        version = subprocess.run(
+            [executable, "--version"], capture_output=True, check=True, text=True, timeout=5
+        ).stdout.strip()
+        auth = subprocess.run(
+            [executable, "login", "status"], capture_output=True, text=True, timeout=5
+        )
+        authenticated = auth.returncode == 0
+        return ProviderAvailability(
+            "codex",
+            "Codex",
+            True,
+            authenticated,
+            version or None,
+            None if authenticated else "Run `codex login` in your terminal.",
+            CODEX_CAPABILITIES,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ProviderAvailability(
+            "codex",
+            "Codex",
+            True,
+            False,
+            None,
+            "Codex availability could not be verified.",
+            CODEX_CAPABILITIES,
+        )
 def provider_catalog() -> list[dict]:
     return [
         asdict(claude_code_availability()),
-        asdict(
-            ProviderAvailability(
-                "codex",
-                "Codex",
-                False,
-                False,
-                None,
-                "Codex integration is planned in issue #18.",
-                {
-                    "start": "unsupported",
-                    "resume": "unsupported",
-                    "send": "unsupported",
-                    "cancel": "unsupported",
-                    "approvals": "unsupported",
-                    "messages": "unsupported",
-                    "artifacts": "unsupported",
-                    "usage": "unsupported",
-                    "externalSessions": "unsupported",
-                },
-            )
-        ),
+        asdict(codex_availability()),
     ]
