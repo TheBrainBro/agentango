@@ -8,6 +8,7 @@ const base = {
   schemaVersion: 1 as const,
   eventId: 'event-1',
   sequence: 1,
+  projectSequence: 1,
   occurredAt: '2026-01-01T00:00:00.000Z',
   projectId: 'Project Alpha',
   agentId: 'agent-campaign',
