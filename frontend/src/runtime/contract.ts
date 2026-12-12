@@ -38,6 +38,7 @@ type EventBase = {
   schemaVersion: 1;
   eventId: string;
   sequence: number;
+  projectSequence: number;
   occurredAt: string;
   projectId: string;
   agentId: string;

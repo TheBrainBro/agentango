@@ -12,6 +12,7 @@ The repository contains the first development bootstrap:
 - A simulated visual prototype for product feedback.
 - A normalized provider runtime contract and deterministic in-browser simulator.
 - Persistent project, repository, agent, session, event and environment graph models.
+- A project-scoped REST API and Server-Sent Events stream with durable replay.
 
 The prototype does not connect to real provider sessions, GitHub, Git operations or native notifications. Provider marks are provisional glyphs, not official logos.
 
@@ -21,7 +22,7 @@ The frontend uses a provider-neutral runtime contract for session start, resume,
 
 Runtime data is marked as simulated at the point of use. Unsupported capabilities are shown as unavailable rather than estimated. Commands and event subscriptions are project-scoped, and mismatched project, agent and session identifiers are rejected.
 
-The simulator still keeps its own sessions in memory because the frontend is not connected to Django. Django now provides durable project-scoped models for sessions, ordered events, messages and approvals. REST, event streaming, reconnect and replay belong to issue #10. Browser storage remains limited to visual layout and UI preferences; stored provider sessions are never resumed by the simulator or imported as canonical domain data.
+The default demo keeps its sessions in memory. Connected local mode uses Django for durable project-scoped sessions, ordered events, messages and approvals. It reconnects through a Server-Sent Events stream and replays missed events by durable project cursor. Browser storage remains limited to visual layout, visual relationships and UI preferences; stored provider sessions are never resumed by the simulator or imported as canonical domain data.
 
 ## Persistent domain
 
@@ -87,6 +88,22 @@ make dev-frontend
 
 Open the local URL printed by Vite.
 
+The default URL opens the isolated demo. To use Django as the canonical local data source, open:
+
+```text
+http://127.0.0.1:5173/?mode=local
+```
+
+Connected local mode lists persistent projects, repositories and agents, and can run only the persistent Simulator provider. Create projects and repositories through the versioned API before creating agents in the UI. Real provider adapters, process recovery and worktrees remain unavailable.
+
+## Local API and event stream
+
+The API is rooted at `/api/v1/`. Dependent resources are nested below a project UUID. Mutations require the CSRF token returned by `GET /api/v1/csrf/`. Requests carrying an `Origin` header must use an explicitly allowed loopback origin.
+
+Project snapshots are available from `GET /api/v1/projects/{project_id}/bootstrap/`. Ordered replay uses `GET /api/v1/projects/{project_id}/events/?afterProjectSequence={cursor}`. Live events use `GET /api/v1/projects/{project_id}/events/stream/`. Each SSE `id` is the durable `projectSequence`, and reconnect accepts `Last-Event-ID` or `afterProjectSequence`.
+
+Development defaults allow `http://127.0.0.1:5173` and `http://localhost:5173`. Override them with the comma-separated `AGENTANGO_ALLOWED_ORIGINS` environment variable. The backend must remain bound to loopback unless a later security design explicitly changes that boundary.
+
 ## Quality checks
 
 Run the complete local verification suite:
@@ -107,6 +124,7 @@ Individual commands are available as `make lint`, `make test` and `make build`.
 - Provider quota values must be supported or marked unavailable.
 - Versioned, project-scoped coordination protocol.
 - Django domain history is canonical; browser state is only for layout and UI preferences.
+- Project-scoped REST resources and SSE replay use durable project cursors.
 - License selection remains a maintainer decision.
 
 See [docs/PRODUCT_CONTEXT.md](docs/PRODUCT_CONTEXT.md) and the [GitHub roadmap](https://github.com/TheBrainBro/agentango/issues).

@@ -144,6 +144,7 @@ export class SimulatorAdapter implements AgentRuntimeAdapter {
       schemaVersion: 1,
       eventId: this.dependencies.id(),
       sequence,
+      projectSequence: sequence,
       occurredAt: this.dependencies.now().toISOString(),
       projectId: session.projectId,
       agentId: session.agentId,
@@ -157,6 +158,6 @@ export class SimulatorAdapter implements AgentRuntimeAdapter {
 
 type RuntimeEventPayload = RuntimeEvent extends infer Event
   ? Event extends RuntimeEvent
-    ? Omit<Event, 'schemaVersion' | 'eventId' | 'sequence' | 'occurredAt' | 'projectId' | 'agentId' | 'sessionId' | 'origin'>
+    ? Omit<Event, 'schemaVersion' | 'eventId' | 'sequence' | 'projectSequence' | 'occurredAt' | 'projectId' | 'agentId' | 'sessionId' | 'origin'>
     : never
   : never;

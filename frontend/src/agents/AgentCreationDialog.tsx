@@ -115,6 +115,7 @@ export function AgentCreationDialog({
               >
                 <option value="Claude">Claude</option>
                 <option value="Codex">Codex</option>
+                <option value="Simulator">Simulator</option>
               </select>
             </div>
             <div className="form-field">

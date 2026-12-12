@@ -1,0 +1,233 @@
+from rest_framework import serializers
+
+from agents.models import (
+    Agent,
+    Approval,
+    Environment,
+    EnvironmentGraph,
+    EnvironmentTransition,
+    Event,
+    Message,
+    Project,
+    Repository,
+    Session,
+)
+
+
+class CleanModelSerializer(serializers.ModelSerializer):
+    def create(self, validated_data):
+        instance = self.Meta.model(**validated_data)
+        instance.full_clean()
+        instance.save()
+        return instance
+
+    def update(self, instance, validated_data):
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+        instance.full_clean()
+        instance.save()
+        return instance
+
+
+class ProjectSerializer(CleanModelSerializer):
+    createdAt = serializers.DateTimeField(source="created_at", read_only=True)
+    updatedAt = serializers.DateTimeField(source="updated_at", read_only=True)
+
+    class Meta:
+        model = Project
+        fields = ("id", "name", "slug", "status", "createdAt", "updatedAt")
+        read_only_fields = ("id", "createdAt", "updatedAt")
+
+
+class RepositorySerializer(CleanModelSerializer):
+    projectId = serializers.UUIDField(source="project.id", read_only=True)
+    localPath = serializers.CharField(source="local_path", required=False, allow_blank=True)
+    remoteUrl = serializers.URLField(source="remote_url", required=False, allow_blank=True)
+    defaultBranch = serializers.CharField(source="default_branch", required=False, allow_blank=True)
+    createdAt = serializers.DateTimeField(source="created_at", read_only=True)
+    updatedAt = serializers.DateTimeField(source="updated_at", read_only=True)
+
+    class Meta:
+        model = Repository
+        fields = (
+            "id",
+            "projectId",
+            "name",
+            "localPath",
+            "remoteUrl",
+            "defaultBranch",
+            "status",
+            "createdAt",
+            "updatedAt",
+        )
+        read_only_fields = ("id", "projectId", "createdAt", "updatedAt")
+
+
+class AgentSerializer(CleanModelSerializer):
+    projectId = serializers.UUIDField(source="project.id", read_only=True)
+    repositoryId = serializers.UUIDField(source="repository_id", required=False, allow_null=True)
+    createdAt = serializers.DateTimeField(source="created_at", read_only=True)
+    updatedAt = serializers.DateTimeField(source="updated_at", read_only=True)
+    archivedAt = serializers.DateTimeField(source="archived_at", required=False, allow_null=True)
+
+    class Meta:
+        model = Agent
+        fields = (
+            "id",
+            "projectId",
+            "repositoryId",
+            "name",
+            "provider",
+            "definition",
+            "status",
+            "createdAt",
+            "updatedAt",
+            "archivedAt",
+        )
+        read_only_fields = ("id", "projectId", "createdAt", "updatedAt")
+
+    def validate_repositoryId(self, value):
+        if value is None:
+            return value
+        project = self.context["project"]
+        if not Repository.objects.for_project(project.id).filter(id=value).exists():
+            raise serializers.ValidationError("The repository was not found in this project.")
+        return value
+
+
+class SessionSerializer(serializers.ModelSerializer):
+    projectId = serializers.UUIDField(source="project.id", read_only=True)
+    agentId = serializers.UUIDField(source="agent.id", read_only=True)
+    providerSessionId = serializers.CharField(source="provider_session_id")
+    startedAt = serializers.DateTimeField(source="started_at")
+    endedAt = serializers.DateTimeField(source="ended_at")
+    lastEventAt = serializers.DateTimeField(source="last_event_at")
+    createdAt = serializers.DateTimeField(source="created_at")
+    updatedAt = serializers.DateTimeField(source="updated_at")
+
+    class Meta:
+        model = Session
+        fields = (
+            "id",
+            "projectId",
+            "agentId",
+            "provider",
+            "providerSessionId",
+            "status",
+            "origin",
+            "startedAt",
+            "endedAt",
+            "lastEventAt",
+            "createdAt",
+            "updatedAt",
+        )
+
+
+class EventSerializer(serializers.ModelSerializer):
+    schemaVersion = serializers.IntegerField(source="schema_version")
+    eventId = serializers.UUIDField(source="id")
+    projectSequence = serializers.IntegerField(source="project_sequence")
+    occurredAt = serializers.DateTimeField(source="occurred_at")
+    recordedAt = serializers.DateTimeField(source="recorded_at")
+    projectId = serializers.UUIDField(source="project.id")
+    agentId = serializers.UUIDField(source="agent.id")
+    sessionId = serializers.UUIDField(source="session.id")
+    sequence = serializers.IntegerField(source="session_sequence")
+    commandId = serializers.CharField(source="command_id")
+
+    class Meta:
+        model = Event
+        fields = (
+            "schemaVersion",
+            "eventId",
+            "projectSequence",
+            "sequence",
+            "occurredAt",
+            "recordedAt",
+            "projectId",
+            "agentId",
+            "sessionId",
+            "origin",
+            "type",
+            "commandId",
+            "payload",
+        )
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        payload = data.pop("payload", {})
+        data.update(payload)
+        return data
+
+
+class MessageSerializer(serializers.ModelSerializer):
+    projectId = serializers.UUIDField(source="project.id")
+    agentId = serializers.UUIDField(source="agent.id")
+    sessionId = serializers.UUIDField(source="session.id")
+    eventId = serializers.UUIDField(source="event.id")
+    projectSequence = serializers.IntegerField(source="event.project_sequence")
+    commandId = serializers.CharField(source="command_id")
+    createdAt = serializers.DateTimeField(source="created_at")
+
+    class Meta:
+        model = Message
+        fields = (
+            "id",
+            "projectId",
+            "agentId",
+            "sessionId",
+            "eventId",
+            "projectSequence",
+            "role",
+            "content",
+            "commandId",
+            "createdAt",
+        )
+
+
+class ApprovalSerializer(serializers.ModelSerializer):
+    projectId = serializers.UUIDField(source="project.id")
+    agentId = serializers.UUIDField(source="agent.id")
+    sessionId = serializers.UUIDField(source="session.id")
+    requestedAt = serializers.DateTimeField(source="requested_at")
+    resolvedAt = serializers.DateTimeField(source="resolved_at")
+
+    class Meta:
+        model = Approval
+        fields = (
+            "id",
+            "projectId",
+            "agentId",
+            "sessionId",
+            "title",
+            "summary",
+            "status",
+            "requestedAt",
+            "resolvedAt",
+        )
+
+
+class EnvironmentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Environment
+        fields = ("id", "key", "name", "metadata")
+
+
+class EnvironmentTransitionSerializer(serializers.ModelSerializer):
+    sourceId = serializers.UUIDField(source="source_id")
+    targetId = serializers.UUIDField(source="target_id")
+    requiresApproval = serializers.BooleanField(source="requires_approval")
+
+    class Meta:
+        model = EnvironmentTransition
+        fields = ("id", "sourceId", "targetId", "name", "requiresApproval")
+
+
+class EnvironmentGraphSerializer(serializers.ModelSerializer):
+    environments = EnvironmentSerializer(many=True)
+    transitions = EnvironmentTransitionSerializer(many=True)
+    isActive = serializers.BooleanField(source="is_active")
+
+    class Meta:
+        model = EnvironmentGraph
+        fields = ("id", "name", "version", "isActive", "environments", "transitions")
