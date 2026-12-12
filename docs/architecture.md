@@ -1,0 +1,102 @@
+# Architecture
+
+How Agentango works today. The target and the reasons behind it are in
+[PRODUCT_CONTEXT.md](PRODUCT_CONTEXT.md).
+
+```
+Browser (React, XYFlow)
+   |  REST commands                ^  Server-Sent Events
+   v                               |
+Django API (ASGI, 127.0.0.1:8000) ---> SQLite (events and their projections)
+   |
+   v
+Runtime supervisor ---> one provider process per active session
+                          Claude Code (Python Agent SDK)
+                          Codex (`codex app-server --stdio`)
+```
+
+## Domain
+
+Everything belongs to a project: repositories, agents, sessions, events, messages, approvals and
+environment graphs. Ids are UUIDs, and references between projects are rejected.
+
+An **agent** is a reusable identity: a name, a provider, a codebase and its preferences. A
+**session** is one run of that agent. When a session ends (`completed`, `cancelled` or `failed`),
+the next task starts a new one.
+
+## Events
+
+Events are the history of record. `append_events` (`services/event_writer.py`) is the only way to
+change runtime state. In one transaction it:
+
+1. Reserves the next `session_sequence` and `project_sequence`.
+2. Stores the events.
+3. Updates what is derived from them: the session status, messages and approvals.
+
+`project_sequence` never repeats within a project, so a client can always ask for what comes after
+the last one it saw. Deleting an agent deletes its events, so there can be gaps.
+
+Append events in batches. Never write one transaction per streamed token.
+
+## Runtime
+
+`runtime/service.py` validates each command and `runtime/supervisor.py` runs the provider in a
+background asyncio loop, independent of the HTTP request. Providers extend `SessionProvider`
+(`runtime/base.py`), which handles what they share: one turn at a time, queued instructions,
+failures and cancellation.
+
+- **Claude Code** runs through Anthropic's official Python Agent SDK, with one client per session.
+- **Codex** runs through its App Server, with JSON-RPC over stdio.
+
+Both check that the CLI is installed and signed in with its own status command. Agentango never
+reads credentials.
+
+When a provider asks for permission, the request becomes an `approval.requested` event and the
+provider waits until the user answers. `ask` is the default mode. `auto_review` uses the
+provider's own review mode and keeps its sandbox.
+
+Usage and rate limits are stored only when the provider reports them. What it does not report is
+shown as unavailable, never estimated.
+
+The simulator (`services/runtime_simulator.py`) exists only for tests. Its events have the origin
+`simulated`.
+
+### Add a provider
+
+1. Extend `SessionProvider` and implement `_open`, `_run_turn`, `_interrupt`, `_close` and
+   `resolve_approval`.
+2. Add it to `LIVE_PROVIDERS` in `service.py`, with its availability check, and to the catalog in
+   `availability.py`.
+3. Test it against a fake of the provider's protocol, as `mock_codex_app_server.py` does.
+
+## Frontend
+
+`GET bootstrap` returns the state of a project and its last 500 events, and the stream continues
+from there. `runtime/projection.ts` applies each event to the agents. If the stream skips a
+number, `api/eventStream.ts` asks the API for the missing events first.
+
+The browser stores the canvas layout, the visual relationships, the open view, the theme and the
+sound preference. Nothing else.
+
+## Database
+
+SQLite in WAL mode, with foreign keys, a 20 second busy timeout and `synchronous=NORMAL`.
+Transactions are `IMMEDIATE`: they take the write lock at the start, so concurrent agents wait for
+each other instead of failing with "database is locked". Keep transactions short, and never run a
+process inside one.
+
+## Security
+
+- The API has no login, so it listens only on loopback.
+- Requests with an `Origin` header must come from an allowed local origin, and every change needs
+  a CSRF token. Other websites open in the same browser cannot use it.
+- Text from agents and providers is data. It never grants permissions.
+
+## Known limits
+
+- Agents share the folder of their codebase. Worktrees are #19.
+- Provider processes end with the backend. Their sessions stay open until they are cancelled.
+  Recovery is #20.
+- Relationships on the canvas do not deliver anything. The coordination protocol is #21, and
+  handoffs are #23.
+- The browser opens one event stream per project.
