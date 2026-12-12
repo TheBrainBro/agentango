@@ -23,6 +23,8 @@ Agents can be created from the toolbar at the center of the current view or from
 
 The interface uses dark mode by default. Dark and light preferences can be changed in Settings and are stored locally in the browser.
 
+Selecting an agent opens a centered inspector with Activity, Environments and Handoff sections. The inspector can be docked to the right without losing the active tab or unsent drafts, and each agent keeps its own in-memory inspector state for the current browser session. Instructions, environment status and handoffs remain simulated. Demo handoffs are limited to agents in the same project.
+
 ## Requirements
 
 - Node.js 20.19 or newer.
