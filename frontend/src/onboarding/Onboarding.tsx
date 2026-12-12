@@ -45,18 +45,18 @@ export function Onboarding({ api, onComplete }: Props) {
       <form className="onboarding-form" onSubmit={(event) => void submit(event)}>
         <div className="onboarding-field">
           <label htmlFor="onboarding-project-name">Project name</label>
-          <input id="onboarding-project-name" value={projectName} onChange={(event) => setProjectName(event.target.value)} placeholder="Agentango" aria-describedby="onboarding-project-name-help" required />
-          <small id="onboarding-project-name-help">How this project will appear in Agentango.</small>
+          <input id="onboarding-project-name" value={projectName} onChange={(event) => setProjectName(event.target.value)} placeholder="My Project" aria-describedby="onboarding-project-name-help" required />
+          <small id="onboarding-project-name-help">How this project will appear</small>
         </div>
         <div className="onboarding-field">
           <label htmlFor="onboarding-project-location">Project location</label>
-          <input id="onboarding-project-location" value={localPath} onChange={(event) => setLocalPath(event.target.value)} placeholder="/Users/name/Workspace/agentango" aria-describedby="onboarding-project-location-help" required />
+          <input id="onboarding-project-location" value={localPath} onChange={(event) => setLocalPath(event.target.value)} placeholder="/Users/name/my-project" aria-describedby="onboarding-project-location-help" required />
           <small id="onboarding-project-location-help">The folder on this computer that contains your code.</small>
         </div>
         <div className="onboarding-field">
           <label htmlFor="onboarding-agent-name">Agent name</label>
           <input id="onboarding-agent-name" value={agentName} onChange={(event) => setAgentName(event.target.value)} placeholder="Backend developer" aria-describedby="onboarding-agent-name-help" required />
-          <small id="onboarding-agent-name-help">A short name to identify this agent in Canvas, Focus and Inbox.</small>
+          <small id="onboarding-agent-name-help">A short name to identify this agent</small>
         </div>
         <div className="onboarding-field">
           <label htmlFor="onboarding-instruction">What should this agent do first?</label>
