@@ -1,4 +1,4 @@
-.PHONY: install migrate dev dev-frontend dev-backend lint test build check
+.PHONY: install migrate dev dev-frontend dev-backend lint format test build check
 
 install:
 	cd frontend && npm ci
@@ -21,6 +21,11 @@ dev-backend:
 lint:
 	cd frontend && npm run lint
 	cd backend && .venv/bin/ruff check .
+	cd backend && .venv/bin/ruff format --check .
+	cd backend && .venv/bin/python manage.py makemigrations --check --dry-run
+
+format:
+	cd backend && .venv/bin/ruff check --fix . && .venv/bin/ruff format .
 
 test:
 	cd frontend && npm test

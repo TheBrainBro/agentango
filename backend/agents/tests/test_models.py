@@ -36,9 +36,7 @@ class DomainModelTests(TestCase):
     def test_agent_rejects_repository_from_another_project(self):
         first = create_domain("First")
         second = create_domain("Second")
-        agent = Agent(
-            project=first[0], repository=second[1], name="Invalid", provider="Simulator"
-        )
+        agent = Agent(project=first[0], repository=second[1], name="Invalid", provider="Simulator")
 
         with self.assertRaises(ValidationError):
             agent.full_clean()

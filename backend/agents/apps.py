@@ -7,4 +7,3 @@ class AgentsConfig(AppConfig):
 
     def ready(self):
         from .db import sqlite  # noqa: F401
-

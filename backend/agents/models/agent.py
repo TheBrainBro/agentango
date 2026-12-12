@@ -29,9 +29,7 @@ class Agent(models.Model):
     provider = models.CharField(max_length=100)
     model = models.CharField(max_length=100, blank=True)
     reasoning_effort = models.CharField(max_length=32, blank=True)
-    approval_mode = models.CharField(
-        max_length=16, choices=ApprovalMode, default=ApprovalMode.ASK
-    )
+    approval_mode = models.CharField(max_length=16, choices=ApprovalMode, default=ApprovalMode.ASK)
     definition = models.TextField(blank=True)
     status = models.CharField(max_length=16, choices=AgentStatus, default=AgentStatus.IDLE)
     created_at = models.DateTimeField(auto_now_add=True)

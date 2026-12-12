@@ -276,9 +276,7 @@ class CodexAppServerProvider:
                 item_id = str(item.get("id", ""))
                 content = self.message_buffers.pop(item_id, "") or str(item.get("text", ""))
                 if content.strip():
-                    await self._events(
-                        self._message("assistant", content, self.active_command_id)
-                    )
+                    await self._events(self._message("assistant", content, self.active_command_id))
             elif item.get("type") == "reasoning":
                 summary = self.reasoning_buffers.pop(str(item.get("id", "")), "").strip()
                 if summary:

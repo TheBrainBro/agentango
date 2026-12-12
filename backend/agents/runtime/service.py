@@ -64,9 +64,7 @@ def start_session(*, project_id, agent_id, instruction, command_id):
         approval_mode=agent.approval_mode,
     )
     supervisor.register(session.id, provider)
-    transaction.on_commit(
-        lambda: supervisor.submit(provider.start(instruction, command_id))
-    )
+    transaction.on_commit(lambda: supervisor.submit(provider.start(instruction, command_id)))
     return session
 
 
@@ -95,9 +93,7 @@ def resume_session(*, project_id, agent_id, session_id, instruction, command_id)
     if not session.agent.repository or not session.agent.repository.local_path:
         raise ValidationError({"repository": "The local codebase is unavailable."})
     provider_class = (
-        ClaudeCodeProvider
-        if session.provider.lower() == "claude code"
-        else CodexAppServerProvider
+        ClaudeCodeProvider if session.provider.lower() == "claude code" else CodexAppServerProvider
     )
     provider = provider_class(
         session.id,
@@ -127,9 +123,7 @@ def cancel_session(*, project_id, agent_id, session_id, command_id):
 
 
 @transaction.atomic
-def resolve_approval(
-    *, project_id, agent_id, session_id, approval_id, resolution, command_id
-):
+def resolve_approval(*, project_id, agent_id, session_id, approval_id, resolution, command_id):
     session = Session.objects.get(id=session_id, project_id=project_id, agent_id=agent_id)
     if session.provider.lower() == "simulator":
         return resolve_simulated_approval(

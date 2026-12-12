@@ -28,9 +28,7 @@ class ClaudeCodeAvailabilityTests(SimpleTestCase):
     def test_uses_official_auth_status(self, run, _which):
         run.side_effect = [
             CompletedProcess([], 0, stdout="2.1.346 (Claude Code)\n", stderr=""),
-            CompletedProcess(
-                [], 0, stdout=json.dumps({"authMethod": "claude.ai"}), stderr=""
-            ),
+            CompletedProcess([], 0, stdout=json.dumps({"authMethod": "claude.ai"}), stderr=""),
         ]
 
         availability = claude_code_availability()
@@ -40,9 +38,7 @@ class ClaudeCodeAvailabilityTests(SimpleTestCase):
         self.assertEqual(run.call_args_list[1].args[0], ["/usr/bin/claude", "auth", "status"])
 
     def test_approval_summary_only_exposes_a_bounded_action_hint(self):
-        summary = _approval_summary(
-            "Bash", {"command": "git status", "token": "must-not-appear"}
-        )
+        summary = _approval_summary("Bash", {"command": "git status", "token": "must-not-appear"})
 
         self.assertIn("git status", summary)
         self.assertNotIn("must-not-appear", summary)
@@ -133,9 +129,7 @@ class CodexAppServerProviderTests(TransactionTestCase):
                 payload__content="Mock Codex response",
             ).exists()
         )
-        rate_limit = Event.objects.filter(
-            session=self.session, type="rate_limit.reported"
-        ).first()
+        rate_limit = Event.objects.filter(session=self.session, type="rate_limit.reported").first()
         self.assertEqual(rate_limit.payload["rateLimitType"], "codex")
         self.assertEqual(rate_limit.payload["utilization"], 0.25)
 
@@ -145,9 +139,7 @@ class CodexAppServerProviderTests(TransactionTestCase):
             task = asyncio.create_task(provider.start("request approval", "command-1"))
             approval = None
             for _ in range(100):
-                find_approval = sync_to_async(
-                    Approval.objects.filter(session=self.session).first
-                )
+                find_approval = sync_to_async(Approval.objects.filter(session=self.session).first)
                 approval = await find_approval()
                 if approval:
                     break
@@ -175,9 +167,7 @@ class CodexAppServerProviderTests(TransactionTestCase):
     def test_interrupts_the_active_turn_before_cancelling(self):
         async def scenario():
             provider = self.provider()
-            task = asyncio.create_task(
-                provider.start("wait for cancellation", "command-1")
-            )
+            task = asyncio.create_task(provider.start("wait for cancellation", "command-1"))
             for _ in range(100):
                 if provider.turn_id:
                     break
@@ -198,8 +188,6 @@ class CodexAppServerProviderTests(TransactionTestCase):
         self.session.provider_session_id = "thread-existing"
         self.session.save(update_fields=["provider_session_id"])
 
-        async_to_sync(self.provider().start)(
-            "continue", "command-2", resume_id="thread-existing"
-        )
+        async_to_sync(self.provider().start)("continue", "command-2", resume_id="thread-existing")
 
         self.assertTrue(Event.objects.filter(session=self.session, type="session.resumed").exists())

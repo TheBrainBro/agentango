@@ -152,6 +152,8 @@ def codex_availability() -> ProviderAvailability:
             CODEX_CAPABILITIES,
             CODEX_CONFIGURATION,
         )
+
+
 def provider_catalog() -> list[dict]:
     return [
         asdict(claude_code_availability()),

@@ -160,20 +160,22 @@ class RepositoryListView(APIView):
 
 class RepositoryDetailView(APIView):
     def get(self, request, project_id, repository_id):
-        repository = get_object_or_404(
-            Repository.objects.for_project(project_id), id=repository_id
-        )
+        repository = get_object_or_404(Repository.objects.for_project(project_id), id=repository_id)
         return Response(RepositorySerializer(repository).data)
 
 
 class AgentListView(APIView):
     def get(self, request, project_id):
         project_or_404(project_id)
-        queryset = filtered(
-            Agent.objects.for_project(project_id),
-            request,
-            {"status": "status", "repositoryId": "repository_id"},
-        ).exclude(status="archived").order_by("name", "id")[: page_limit(request)]
+        queryset = (
+            filtered(
+                Agent.objects.for_project(project_id),
+                request,
+                {"status": "status", "repositoryId": "repository_id"},
+            )
+            .exclude(status="archived")
+            .order_by("name", "id")[: page_limit(request)]
+        )
         return Response({"results": AgentSerializer(queryset, many=True).data})
 
     def post(self, request, project_id):
@@ -316,9 +318,7 @@ class MessageListView(APIView):
     def get(self, request, project_id):
         project_or_404(project_id)
         after = positive_cursor(request, "afterProjectSequence") or 0
-        queryset = Message.objects.for_project(project_id).filter(
-            event__project_sequence__gt=after
-        )
+        queryset = Message.objects.for_project(project_id).filter(event__project_sequence__gt=after)
         queryset = filtered(
             queryset, request, {"agentId": "agent_id", "sessionId": "session_id"}
         ).order_by("event__project_sequence")[: page_limit(request)]

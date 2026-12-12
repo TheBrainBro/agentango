@@ -78,9 +78,7 @@ def _apply_projection(event: Event):
         if status not in RuntimeStatus.values:
             raise ValidationError({"payload": "Unknown runtime status."})
         event.session.status = status
-        event.session.ended_at = (
-            event.occurred_at if status in TERMINAL_RUNTIME_STATUSES else None
-        )
+        event.session.ended_at = event.occurred_at if status in TERMINAL_RUNTIME_STATUSES else None
         event.session.full_clean()
         event.session.save(update_fields=["status", "ended_at", "updated_at"])
     elif event.type == "message.created":
