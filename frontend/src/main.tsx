@@ -21,7 +21,11 @@ import '@xyflow/react/dist/style.css';
 import './style.css';
 
 import { AgentCanvas } from './canvas/AgentCanvas';
-import { defaultViewport, loadCanvasState, saveCanvasState } from './canvas/storage';
+import {
+  createCanvasStatePersistence,
+  defaultViewport,
+  loadCanvasState,
+} from './canvas/storage';
 import { RelationshipDetails } from './canvas/RelationshipDetails';
 import { RelationshipDialog } from './canvas/RelationshipDialog';
 import {
@@ -98,6 +102,7 @@ function App() {
   const [relationshipNotice, setRelationshipNotice] = useState<string | null>(null);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const runtime = useMemo(() => new SimulatorAdapter(), []);
+  const canvasPersistence = useMemo(() => createCanvasStatePersistence(), []);
   const flow = useReactFlow();
 
   const selectedAgent = nodes.find((node) => node.id === selected);
@@ -158,9 +163,14 @@ function App() {
   }, [initialCanvas.nodes, runtime]);
 
   useEffect(() => {
-    saveCanvasState(nodes, edges, viewport);
+    canvasPersistence.schedule(nodes, edges, viewport);
+  }, [canvasPersistence, nodes, edges, viewport]);
+
+  useEffect(() => () => canvasPersistence.flush(), [canvasPersistence]);
+
+  useEffect(() => {
     localStorage.setItem('agentango.sound', JSON.stringify(sound));
-  }, [nodes, edges, viewport, sound]);
+  }, [sound]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;

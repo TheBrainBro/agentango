@@ -98,6 +98,40 @@ export function saveCanvasState(
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 
+type CanvasStateSnapshot = {
+  nodes: AgentNode[];
+  edges: AgentEdge[];
+  viewport: Viewport;
+};
+
+export function createCanvasStatePersistence(
+  save: typeof saveCanvasState = saveCanvasState,
+  delay = 160,
+) {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  let pending: CanvasStateSnapshot | undefined;
+
+  const persist = () => {
+    if (!pending) return;
+    const snapshot = pending;
+    pending = undefined;
+    timeout = undefined;
+    save(snapshot.nodes, snapshot.edges, snapshot.viewport);
+  };
+
+  return {
+    schedule(nodes: AgentNode[], edges: AgentEdge[], viewport: Viewport) {
+      pending = { nodes, edges, viewport };
+      if (timeout !== undefined) clearTimeout(timeout);
+      timeout = setTimeout(persist, delay);
+    },
+    flush() {
+      if (timeout !== undefined) clearTimeout(timeout);
+      persist();
+    },
+  };
+}
+
 export function clearCanvasState(): void {
   localStorage.removeItem(STORAGE_KEY);
 }
