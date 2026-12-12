@@ -281,17 +281,21 @@ function App() {
     const target = nodes.find((node) => node.id === agentId);
     if (!target || !instruction) return;
     setRuntimeError(null);
+    const handleRejection = (error: unknown) => {
+      setRuntimeError(runtimeErrorMessage(error));
+      dispatchInspector({ type: 'restore-instruction', agentId, value: instruction });
+    };
     if (needsNewSession(target.data)) {
       void runtime.start({ projectId: target.data.project, agentId, provider: target.data.provider, instruction })
         .then((session) => setNodes((current) => current.map((candidate) => candidate.id === agentId ? {
           ...candidate,
           data: { ...candidate.data, task: instruction, sessionId: session.id, sessionStatus: session.status, status: 'Working' },
         } : candidate)))
-        .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+        .catch(handleRejection);
       return;
     }
     void runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId!, commandId: crypto.randomUUID(), instruction })
-      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+      .catch(handleRejection);
   };
 
   const cancelSession = (agentId: string) => {
@@ -400,6 +404,8 @@ function App() {
           <Onboarding api={api} onComplete={loadLocalData} />
         ) : view === 'Canvas' ? (
           <AgentCanvas
+            // XYFlow reads defaultViewport only when it mounts, and the stored one arrives later.
+            key={localLoaded ? 'loaded' : 'loading'}
             agents={filteredNodes}
             edges={filteredEdges}
             theme={theme}

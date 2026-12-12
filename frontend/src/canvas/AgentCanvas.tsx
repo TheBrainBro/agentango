@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef } from 'react';
 
 import type { AgentEdge, AgentNode as AgentNodeType } from '../types/canvas';
 import { AgentNode } from './AgentNode';
-import { buildProjectGroups, type ProjectGroupNode as ProjectGroupNodeType } from './layout';
+import { buildProjectGroups, syncCanvasNodes, type ProjectGroupNode as ProjectGroupNodeType } from './layout';
 import { ProjectGroupNode } from './ProjectGroupNode';
 import { RelationshipEdge } from './RelationshipEdge';
 
@@ -74,12 +74,7 @@ export function AgentCanvas({
   const [canvasNodes, setCanvasNodes, onCanvasNodesChange] = useNodesState(externalNodes);
 
   useEffect(() => {
-    setCanvasNodes((current) => {
-      const draggedNode = current.find((node) => node.id === draggingAgentId.current);
-      return externalNodes.map((node) =>
-        node.id === draggedNode?.id ? { ...node, position: draggedNode.position } : node,
-      );
-    });
+    setCanvasNodes((current) => syncCanvasNodes(current, externalNodes, draggingAgentId.current));
   }, [externalNodes, setCanvasNodes]);
 
   return (

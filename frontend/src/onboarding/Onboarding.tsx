@@ -1,5 +1,5 @@
 import { FolderPlus } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import type { AgentangoApi } from '../api/client';
 import type { ApiProvider, ApprovalMode } from '../api/contracts';
@@ -21,6 +21,8 @@ export function Onboarding({ api, onComplete }: Props) {
   const [approvalMode, setApprovalMode] = useState<ApprovalMode>('ask');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // What earlier attempts already created, so trying again does not clash with it.
+  const created = useRef<{ project?: { id: string; name: string }; repositories: Array<{ id: string; name: string; path: string }>; started: boolean }>({ repositories: [], started: false });
   const selectedProvider = providers.find((provider) => provider.name === providerName);
 
   useEffect(() => {
@@ -30,6 +32,28 @@ export function Onboarding({ api, onComplete }: Props) {
     }).catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Providers could not be loaded.'));
   }, [api]);
 
+  const ensureProject = async (): Promise<string> => {
+    const name = projectName.trim();
+    if (created.current.project?.name !== name) {
+      const project = await api.createProject({ name, slug: slugify(name) });
+      created.current = { project: { id: project.id, name }, repositories: [], started: false };
+    }
+    return created.current.project!.id;
+  };
+
+  const ensureRepository = async (projectId: string): Promise<string> => {
+    const { repositories } = created.current;
+    const path = localPath.trim();
+    const existing = repositories.find((repository) => repository.path === path);
+    if (existing) return existing.id;
+    const baseName = repositoryNameFromPath(path);
+    // A corrected path often ends in the same folder name, which is unique in the project.
+    const name = repositories.some((repository) => repository.name === baseName) ? `${baseName}-${repositories.length + 1}` : baseName;
+    const repository = await api.createRepository(projectId, { name, localPath: path });
+    repositories.push({ id: repository.id, name, path });
+    return repository.id;
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (![projectName, localPath, agentName, instruction].every((value) => value.trim())) return;
@@ -38,13 +62,18 @@ export function Onboarding({ api, onComplete }: Props) {
     try {
       const provider = providers.find((candidate) => candidate.name === providerName);
       if (!provider) throw new Error(providers[0]?.reason ?? 'No local agent provider is available.');
-      const project = await api.createProject({ name: projectName.trim(), slug: slugify(projectName) });
-      const repository = await api.createRepository(project.id, {
-        name: repositoryNameFromPath(localPath),
-        localPath: localPath.trim(),
-      });
-      const agent = await api.createAgent(project.id, { repositoryId: repository.id, name: agentName.trim(), provider: provider.name, model, reasoningEffort, approvalMode, definition: instruction.trim() });
-      await api.startSession(project.id, agent.id, instruction.trim(), crypto.randomUUID());
+      if (!created.current.started) {
+        const projectId = await ensureProject();
+        const repositoryId = await ensureRepository(projectId);
+        const agent = await api.createAgent(projectId, { repositoryId, name: agentName.trim(), provider: provider.name, model, reasoningEffort, approvalMode, definition: instruction.trim() });
+        try {
+          await api.startSession(projectId, agent.id, instruction.trim(), crypto.randomUUID());
+        } catch (caught) {
+          await api.deleteAgent(projectId, agent.id).catch(() => undefined);
+          throw caught;
+        }
+        created.current.started = true;
+      }
       await onComplete();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The local workspace could not be created.');

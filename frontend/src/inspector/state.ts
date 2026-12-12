@@ -15,7 +15,8 @@ export type InspectorAction =
   | { type: 'set-docked'; docked: boolean }
   | { type: 'set-tab'; agentId: string; tab: InspectorTab }
   | { type: 'set-instruction'; agentId: string; value: string }
-  | { type: 'clear-instruction'; agentId: string };
+  | { type: 'clear-instruction'; agentId: string }
+  | { type: 'restore-instruction'; agentId: string; value: string };
 
 const emptySession: AgentInspectorSession = {
   activeTab: 'Activity',
@@ -64,6 +65,11 @@ export function inspectorReducer(
       return updateSession(state, action.agentId, { instructionDraft: action.value });
     case 'clear-instruction':
       return updateSession(state, action.agentId, { instructionDraft: '' });
+    case 'restore-instruction':
+      // Never over something written in the meantime.
+      return getInspectorSession(state, action.agentId).instructionDraft
+        ? state
+        : updateSession(state, action.agentId, { instructionDraft: action.value });
   }
 }
 

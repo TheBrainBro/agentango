@@ -47,5 +47,9 @@ export function nodesFromBootstrap(bootstrap: ProjectBootstrap): AgentNode[] {
     x: 180 + (index % columns) * 340,
     y: 180 + Math.floor(index / columns) * 260,
   }));
-  return bootstrap.events.reduce(applyRuntimeEvent, base);
+  return bootstrap.events.reduce(applyRuntimeEvent, base).map((agent, index) => {
+    // The replay can end in an older session when the newest one has no events yet.
+    const { status, origin, sessionId, sessionStatus } = base[index].data;
+    return { ...agent, data: { ...agent.data, status, origin, sessionId, sessionStatus } };
+  });
 }
