@@ -700,6 +700,47 @@ html[data-theme='dark'] .environment-flow i {
   margin-top: 18px;
 }
 
+.onboarding {
+  overflow: auto;
+}
+
+.onboarding-form {
+  width: min(560px, 100%);
+  margin-top: 22px;
+  border: 1px solid #292e39;
+  border-radius: 14px;
+  background: #171a21;
+  padding: 22px;
+  text-align: left;
+  box-shadow: 0 12px 36px rgba(20, 25, 36, .08);
+  gap: 18px;
+}
+
+.onboarding-field {
+  display: grid;
+  gap: 6px;
+}
+
+.onboarding-form label {
+  color: #d8dbe2;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.onboarding-field small {
+  color: #858b98;
+  font-weight: 400;
+}
+
+html[data-theme='light'] .onboarding-form {
+  border-color: #e4e6ec;
+  background: #fff;
+}
+
+html[data-theme='light'] .onboarding-form label {
+  color: #565c68;
+}
+
 .canvas-notice {
   position: absolute;
   z-index: 8;

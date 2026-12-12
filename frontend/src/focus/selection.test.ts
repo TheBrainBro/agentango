@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { demoAgents } from '../data/demo';
+import { fixtureAgents } from '../test/fixtures';
 import { selectFocusAgent } from './selection';
 
 describe('Focus selection', () => {
   it('keeps a valid selection', () => {
-    expect(selectFocusAgent(demoAgents, 'agent-review')?.id).toBe('agent-review');
+    expect(selectFocusAgent(fixtureAgents, 'agent-review')?.id).toBe('agent-review');
   });
 
   it('prefers an agent that needs attention', () => {
-    expect(selectFocusAgent(demoAgents, 'missing')?.id).toBe('agent-frontend');
+    expect(selectFocusAgent(fixtureAgents, 'missing')?.id).toBe('agent-frontend');
   });
 
   it('returns no selection for an empty project', () => {

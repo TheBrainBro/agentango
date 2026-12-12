@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { demoAgents } from '../data/demo';
+import { fixtureAgents } from '../test/fixtures';
 import {
   getEligibleHandoffAgents,
   getInspectorSession,
@@ -68,8 +68,8 @@ describe('inspector state', () => {
   });
 
   it('limits handoffs to agents in the same project', () => {
-    const source = demoAgents[0];
-    const eligible = getEligibleHandoffAgents(demoAgents, source);
+    const source = fixtureAgents[0];
+    const eligible = getEligibleHandoffAgents(fixtureAgents, source);
 
     expect(eligible.map((agent) => agent.id)).toEqual([
       'agent-review',

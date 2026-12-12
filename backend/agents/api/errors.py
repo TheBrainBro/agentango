@@ -28,6 +28,12 @@ def api_exception_handler(exc, context):
             status_code=status.HTTP_409_CONFLICT,
         )
     if isinstance(exc, OperationalError):
+        if "no such table" in str(exc).lower():
+            return error_response(
+                "database_not_initialized",
+                "The local database is not initialized. Run make migrate.",
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
         return error_response(
             "database_unavailable",
             "The local database is temporarily unavailable.",

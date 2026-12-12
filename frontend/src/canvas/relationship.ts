@@ -92,7 +92,7 @@ export function normalizeRelationshipEdge(edge: AgentEdge): AgentEdge {
   const kind: RelationshipKind = label === 'handoff' ? 'handoff' : label === 'review' ? 'review' : 'message';
   const data: RelationshipData = {
     kind,
-    summary: 'Legacy demo relationship',
+    summary: 'Legacy local relationship',
     status: relationshipStatuses[kind],
     artifacts: [],
     createdAt: new Date(0).toISOString(),

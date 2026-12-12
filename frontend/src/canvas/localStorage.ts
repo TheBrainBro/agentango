@@ -1,7 +1,8 @@
 import type { Viewport, XYPosition } from '@xyflow/react';
 
 import type { AgentEdge, AgentNode } from '../types/canvas';
-import { defaultViewport } from './storage';
+
+export const defaultViewport: Viewport = { x: 0, y: 0, zoom: 0.85 };
 
 const KEY = 'agentango.local-canvas.v1';
 type LocalCanvas = { version: 1; positions: Record<string, XYPosition>; edges: AgentEdge[]; viewport: Viewport };

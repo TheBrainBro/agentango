@@ -1,9 +1,12 @@
 import json
 import uuid
+from pathlib import Path
 
+from django.db import OperationalError
 from django.test import Client, TestCase
 from django.utils import timezone
 
+from agents.api.errors import api_exception_handler
 from agents.api.serializers import EventSerializer
 from agents.models import Approval, Event
 from agents.services import EventInput, append_events
@@ -48,6 +51,22 @@ class LocalApiTests(TestCase):
         self.assertEqual(payload["cursor"], 1)
         self.assertEqual([item["id"] for item in payload["agents"]], [str(self.agent.id)])
         self.assertNotIn(str(other[2].id), response.content.decode())
+
+    def test_creates_persistent_project_and_repository(self):
+        project_response = self.post(
+            "/api/v1/projects/", {"name": "Workspace", "slug": "workspace"}
+        )
+        self.assertEqual(project_response.status_code, 201)
+
+        repository_response = self.post(
+            f"/api/v1/projects/{project_response.json()['id']}/repositories/",
+            {"name": "Agentango", "localPath": "/tmp/agentango"},
+        )
+
+        self.assertEqual(repository_response.status_code, 201)
+        self.assertEqual(
+            repository_response.json()["localPath"], str(Path("/tmp/agentango").resolve())
+        )
 
     def test_cross_project_reference_returns_not_found(self):
         other = create_domain("Other")
@@ -143,3 +162,10 @@ class LocalApiTests(TestCase):
 
         self.assertTrue(encoded.startswith("id: 1\nevent: runtime-event\n"))
         self.assertEqual(EventSerializer(event).data["projectSequence"], 1)
+
+    def test_missing_schema_has_actionable_error(self):
+        response = api_exception_handler(OperationalError("no such table: agents_project"), {})
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error"]["code"], "database_not_initialized")
+        self.assertIn("make migrate", response.data["error"]["message"])

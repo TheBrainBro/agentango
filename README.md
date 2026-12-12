@@ -9,20 +9,20 @@ The repository contains the first development bootstrap:
 - React, TypeScript, Vite, Tailwind CSS and XYFlow frontend.
 - Django REST Framework ASGI backend with local SQLite configuration.
 - Frontend and backend linting and automated tests.
-- A simulated visual prototype for product feedback.
-- A normalized provider runtime contract and deterministic in-browser simulator.
+- A persistent visual workspace backed by the local Django API.
+- A normalized provider runtime contract and persistent Simulator runtime.
 - Persistent project, repository, agent, session, event and environment graph models.
 - A project-scoped REST API and Server-Sent Events stream with durable replay.
 
-The prototype does not connect to real provider sessions, GitHub, Git operations or native notifications. Provider marks are provisional glyphs, not official logos.
+The application does not yet connect to real provider processes, GitHub, Git operations or native notifications. Provider marks are provisional glyphs, not official logos.
 
-## Runtime simulator
+## Runtime
 
-The frontend uses a provider-neutral runtime contract for session start, resume, instructions, cancellation, approvals, capabilities and ordered events. The bundled simulator implements that contract without launching processes, reading credentials or accessing repositories. Its clock and identifier sources are injectable so automated scenarios are deterministic.
+The frontend uses a provider-neutral runtime contract for session start, instructions, cancellation, approvals, capabilities and ordered events. Django currently implements that contract with a persistent Simulator runtime without launching processes, reading credentials or accessing repositories.
 
 Runtime data is marked as simulated at the point of use. Unsupported capabilities are shown as unavailable rather than estimated. Commands and event subscriptions are project-scoped, and mismatched project, agent and session identifiers are rejected.
 
-The default demo keeps its sessions in memory. Connected local mode uses Django for durable project-scoped sessions, ordered events, messages and approvals. It reconnects through a Server-Sent Events stream and replays missed events by durable project cursor. Browser storage remains limited to visual layout, visual relationships and UI preferences; stored provider sessions are never resumed by the simulator or imported as canonical domain data.
+Django is always the canonical source for projects, repositories, agents, sessions, ordered events, messages and approvals. The frontend reconnects through a Server-Sent Events stream and replays missed events by durable project cursor. Browser storage remains limited to visual layout, visual relationships and UI preferences.
 
 ## Persistent domain
 
@@ -36,17 +36,17 @@ SQLite is configured with foreign keys, a 20-second busy timeout, WAL journaling
 
 ## Visual canvas
 
-The demo canvas provides project and repository context, independently draggable agent nodes, accessible zoom and pan controls, a subtle spatial grid and three semantic zoom levels. Agent positions, relationships and viewport are stored locally in the browser with a versioned schema. Invalid saved state falls back to the bundled generic demo layout. Runtime session identifiers are discarded when stored state is loaded.
+The canvas provides project and repository context, independently draggable agent nodes, accessible zoom and pan controls, a subtle spatial grid and three semantic zoom levels. Agent positions, visual relationships and viewport are stored locally in the browser with a versioned schema. Domain and runtime data always reload from Django.
 
 Provider marks remain Agentango-specific placeholders while redistribution terms for official assets and the project license are undecided.
 
-Agents can be created from the toolbar at the center of the current view or from the canvas context menu at an exact position. The demo requires a descriptive name, project, repository and initial instruction, but does not launch a provider session or worktree.
+An empty installation opens a persistent setup flow for the first project, repository, agent and Simulator session. Additional agents can be created from the toolbar at the center of the current view or from the canvas context menu at an exact position.
 
 The interface uses dark mode by default. Dark and light preferences can be changed in Settings and are stored locally in the browser.
 
-Selecting an agent opens a centered inspector with Activity, Environments and Handoff sections. The inspector can be docked to the right without losing the active tab or unsent drafts, and each agent keeps its own in-memory inspector state for the current browser session. Instructions, environment status and handoffs remain simulated. Demo handoffs are limited to agents in the same project.
+Selecting an agent opens a centered inspector with Activity, Environments and Handoff sections. The inspector can be docked to the right without losing the active tab or unsent drafts, and each agent keeps its own in-memory inspector state for the current browser session. Instructions are persisted through the Simulator runtime. Environment actions and handoff delivery remain unavailable.
 
-Focus provides a dedicated workspace for one agent with its conversation and activity, an instruction composer and a simulated change summary. Inbox contains only explicit demo approvals, blockers, decisions and ready-for-review items. Opening an Inbox item navigates to the related Focus context without approving or changing any external system. The active view, project and Focus selection are stored locally with a versioned schema, while unsent drafts remain limited to the current browser session.
+Focus provides a dedicated workspace for one agent with its persistent conversation and activity, an instruction composer and a change summary placeholder. Inbox projects persistent approvals from Django. Opening an item navigates to the related Focus context without approving or changing any external system by itself. The active view, project and Focus selection are stored locally with a versioned schema, while unsent drafts remain limited to the current browser session.
 
 Canvas relationships are typed as messages, dependencies, handoffs or review requests. Dragging between agents in the same project opens a confirmation dialog for a summary and optional artifact references. Selecting a relationship shows its simulated payload, status and artifacts. Cross-project, self and duplicate relationships are rejected, and no relationship delivers a real message or changes an external system.
 
@@ -71,6 +71,7 @@ This installs frontend dependencies from `package-lock.json`, creates `backend/.
 Start the backend:
 
 ```sh
+make migrate
 make dev-backend
 ```
 
@@ -86,15 +87,7 @@ In a second terminal, start the frontend:
 make dev-frontend
 ```
 
-Open the local URL printed by Vite.
-
-The default URL opens the isolated demo. To use Django as the canonical local data source, open:
-
-```text
-http://127.0.0.1:5173/?mode=local
-```
-
-Connected local mode lists persistent projects, repositories and agents, and can run only the persistent Simulator provider. Create projects and repositories through the versioned API before creating agents in the UI. Real provider adapters, process recovery and worktrees remain unavailable.
+Open the local URL printed by Vite. Django is always the canonical data source. On an empty database, the application asks for the first project, repository, agent and instruction. The persistent Simulator is the only runtime currently available. Real provider adapters, process recovery and worktrees remain unavailable.
 
 ## Local API and event stream
 

@@ -1,6 +1,6 @@
 import type { AgentEdge, AgentNode } from '../types/canvas';
 
-export const demoAgents: AgentNode[] = [
+export const fixtureAgents: AgentNode[] = [
   {
     id: 'agent-campaign',
     type: 'agent',
@@ -130,7 +130,7 @@ export const demoAgents: AgentNode[] = [
   },
 ];
 
-export const demoEdges: AgentEdge[] = [
+export const fixtureEdges: AgentEdge[] = [
   {
     id: 'edge-review',
     type: 'relationship',

@@ -41,7 +41,7 @@ export function InboxView({ agents, project, onOpenItem, onOpenCanvas, onShowAll
           </button>
         ))}
       </div>
-      <p className="simulation-note">Demo items only. Opening an item does not approve, merge or change external systems.</p>
+      <p className="simulation-note">Opening an item does not approve, merge or change external systems.</p>
     </div>
   );
 }

@@ -1,14 +1,18 @@
-.PHONY: install dev-frontend dev-backend lint test build check
+.PHONY: install migrate dev-frontend dev-backend lint test build check
 
 install:
 	cd frontend && npm ci
 	test -x backend/.venv/bin/python || python3 -m venv backend/.venv
 	backend/.venv/bin/python -m pip install -r backend/requirements.lock
 
+migrate:
+	backend/.venv/bin/python backend/manage.py migrate
+
 dev-frontend:
 	cd frontend && npm run dev
 
 dev-backend:
+	backend/.venv/bin/python backend/manage.py migrate --check
 	cd backend && .venv/bin/python -m uvicorn config.asgi:application --host 127.0.0.1 --port 8000
 
 lint:

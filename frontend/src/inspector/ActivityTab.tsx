@@ -51,7 +51,7 @@ export function ActivityTab({
           placeholder="Send an instruction..."
         />
         <div className="composer-footer">
-          <small>Demo only. No provider session is connected.</small>
+          <small>Persistent Simulator session. External providers are not connected yet.</small>
           <button className="primary" type="submit" disabled={!draft.trim()}>
             <Send size={15} /> Send
           </button>
