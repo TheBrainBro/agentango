@@ -16,10 +16,10 @@ describe('agent creation', () => {
         instruction: '\n',
       }),
     ).toEqual({
-      name: 'Enter a descriptive agent name.',
-      project: 'Choose or enter a project.',
-      repository: 'Choose or enter a repository.',
-      instruction: 'Enter an initial instruction.',
+      name: 'Enter an agent name.',
+      project: 'Choose a project.',
+      repository: 'Choose a codebase.',
+      instruction: 'Describe the first task.',
     });
   });
 
