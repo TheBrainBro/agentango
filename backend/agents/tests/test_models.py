@@ -43,6 +43,23 @@ class DomainModelTests(TestCase):
         with self.assertRaises(ValidationError):
             agent.full_clean()
 
+    def test_agent_persists_provider_runtime_preferences(self):
+        project, repository, _, _ = create_domain()
+        agent = Agent.objects.create(
+            project=project,
+            repository=repository,
+            name="Configured agent",
+            provider="Codex",
+            model="gpt-6.3-astra",
+            reasoning_effort="high",
+            approval_mode="auto_review",
+        )
+
+        agent.refresh_from_db()
+        self.assertEqual(agent.model, "gpt-6.3-astra")
+        self.assertEqual(agent.reasoning_effort, "high")
+        self.assertEqual(agent.approval_mode, "auto_review")
+
     def test_session_rejects_agent_from_another_project(self):
         first = create_domain("First")
         second = create_domain("Second")
