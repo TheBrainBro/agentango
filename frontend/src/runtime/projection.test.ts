@@ -27,6 +27,22 @@ describe('runtime projections', () => {
     expect(agent?.data.actions).toContainEqual(expect.objectContaining({ id: 'approval-1', kind: 'approval' }));
   });
 
+  it('shows an approval once when its event arrives again', () => {
+    const requested: RuntimeEvent = { ...base, type: 'approval.requested', approvalId: 'approval-1', title: 'Approval required', summary: 'Approve command' };
+    const agents = [requested, requested].reduce(applyRuntimeEvent, fixtureAgents);
+    const actions = agents.find((candidate) => candidate.id === base.agentId)?.data.actions ?? [];
+
+    expect(actions.filter((action) => action.id === 'approval-1')).toHaveLength(1);
+  });
+
+  it('drops unanswered approvals when the session ends and keeps the other actions', () => {
+    const requested: RuntimeEvent = { ...base, type: 'approval.requested', approvalId: 'approval-1', title: 'Approval required', summary: 'Approve command' };
+    const failed: RuntimeEvent = { ...base, eventId: 'event-2', sequence: 2, type: 'session.status_changed', status: 'failed' };
+    const agents = [requested, failed].reduce(applyRuntimeEvent, fixtureAgents);
+
+    expect(agents.find((candidate) => candidate.id === base.agentId)?.data.actions?.map((action) => action.id)).toEqual(['review-campaign-engine']);
+  });
+
   it('does not project events into another project', () => {
     const event: RuntimeEvent = { ...base, projectId: 'Project Beta', type: 'activity.reported', summary: 'Private event' };
     expect(applyRuntimeEvent(fixtureAgents, event)).toEqual(fixtureAgents);

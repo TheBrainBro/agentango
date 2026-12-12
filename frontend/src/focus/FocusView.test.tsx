@@ -34,6 +34,19 @@ describe('Focus view', () => {
     expect(screen.getByRole('button', { name: /delete/i })).toBeEnabled();
   });
 
+  it('lets a failed agent start a new task, be archived or be deleted', () => {
+    const agent = {
+      ...fixtureAgents[3],
+      data: { ...fixtureAgents[3].data, status: 'Needs attention' as const, sessionId: 'session-1', sessionStatus: 'failed' as const },
+    };
+    render(<FocusView agent={agent} highlightedActionId={null} session={{ activeTab: 'Activity', instructionDraft: 'Try again' }} onCreateAgent={vi.fn()} onAction={vi.fn()} onInstruction={vi.fn()} onCancel={vi.fn()} onArchive={vi.fn()} onDelete={vi.fn()} onResolveApproval={vi.fn()} />);
+
+    expect(screen.getByRole('button', { name: /start task/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /archive/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /delete/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /cancel/i })).toBeDisabled();
+  });
+
   it('uses the shared empty-state spacing', () => {
     const { container } = render(
       <FocusView
