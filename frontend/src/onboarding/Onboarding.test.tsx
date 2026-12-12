@@ -16,6 +16,11 @@ describe('local onboarding', () => {
     const onComplete = vi.fn(async () => undefined);
     render(<Onboarding api={api} onComplete={onComplete} />);
 
+    expect(screen.getByPlaceholderText('My Project')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('/Users/name/my-project')).toBeInTheDocument();
+    expect(screen.getByText('How this project will appear')).toBeInTheDocument();
+    expect(screen.getByText('A short name to identify this agent')).toBeInTheDocument();
+
     fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Project Alpha' } });
     fireEvent.change(screen.getByLabelText('Project location'), { target: { value: '/tmp/agentango' } });
     fireEvent.change(screen.getByLabelText('Agent name'), { target: { value: 'Builder' } });
