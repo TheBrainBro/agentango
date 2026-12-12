@@ -5,7 +5,7 @@ import { getInboxItems } from './actions';
 
 type InboxViewProps = {
   agents: AgentNode[];
-  project: string;
+  projectName: string | null;
   onOpenItem: (agentId: string, actionId: string) => void;
   onOpenCanvas: () => void;
   onShowAllProjects: () => void;
@@ -13,17 +13,17 @@ type InboxViewProps = {
 
 const kindLabels = { approval: 'Approval', blocker: 'Blocker', decision: 'Decision', review: 'Ready for review' };
 
-export function InboxView({ agents, project, onOpenItem, onOpenCanvas, onShowAllProjects }: InboxViewProps) {
+export function InboxView({ agents, projectName, onOpenItem, onOpenCanvas, onShowAllProjects }: InboxViewProps) {
   const items = getInboxItems(agents);
   if (items.length === 0) {
     return (
       <div className="mode-empty">
         <CheckCircle2 size={30} />
         <h1>You're all caught up</h1>
-        <p>{project === 'All projects' ? 'No agents need your attention.' : `No agents need attention in ${project}.`}</p>
+        <p>{projectName ? `No agents need attention in ${projectName}.` : 'No agents need your attention.'}</p>
         <div>
           <button className="primary" onClick={onOpenCanvas}>Open Canvas</button>
-          {project !== 'All projects' && <button onClick={onShowAllProjects}>Show all projects</button>}
+          {projectName && <button onClick={onShowAllProjects}>Show all projects</button>}
         </div>
       </div>
     );

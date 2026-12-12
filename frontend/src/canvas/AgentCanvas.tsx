@@ -142,7 +142,7 @@ export function AgentCanvas({
         nodeStrokeWidth={2}
         nodeColor={(node) => {
           if (node.type === 'projectGroup') return '#eef0f6';
-          return node.data.provider === 'Claude' ? '#d97757' : '#5b6ee1';
+          return node.data.provider === 'Claude Code' ? '#d97757' : '#5b6ee1';
         }}
         maskColor={
           theme === 'dark' ? 'rgba(17, 19, 24, 0.76)' : 'rgba(248, 249, 252, 0.72)'

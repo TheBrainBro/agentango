@@ -4,6 +4,7 @@ import { useEffect, type FormEvent } from 'react';
 import type { AgentInspectorSession, InspectorAction } from '../inspector/state';
 import type { AgentNode } from '../types/canvas';
 import { presentRuntimeEvent } from '../runtime/presentation';
+import { needsNewSession } from '../runtime/session';
 
 type FocusViewProps = {
   agent?: AgentNode;
@@ -53,6 +54,7 @@ export function FocusView({
     onInstruction(agent.id, instruction);
     onAction({ type: 'clear-instruction', agentId: agent.id });
   };
+  const startsNewSession = needsNewSession(agent.data);
   const pendingApprovals = agent.data.actions?.filter((action) => action.kind === 'approval' && action.resolvable) ?? [];
   const visibleEvents = agent.data.events.flatMap((event, index) => {
     const presentation = presentRuntimeEvent(event);
@@ -70,9 +72,9 @@ export function FocusView({
         <div className="focus-actions">
           <span className="focus-meta"><Bot size={15} /> {agent.data.provider}{agent.data.model ? ` · ${agent.data.model}` : ''}</span>
           <span className="focus-meta"><GitBranch size={15} /> {agent.data.repository}</span>
-          <button className="danger" disabled={!agent.data.sessionId || agent.data.status === 'Idle'} onClick={() => onCancel(agent.id)}><Square size={14} /> Cancel</button>
-          <button disabled={agent.data.status !== 'Idle'} onClick={() => onArchive(agent.id)}><Archive size={14} /> Archive</button>
-          <button className="danger-ghost" disabled={agent.data.status !== 'Idle'} onClick={() => onDelete(agent.id)}><Trash2 size={14} /> Delete</button>
+          <button className="danger" disabled={startsNewSession} onClick={() => onCancel(agent.id)}><Square size={14} /> Cancel</button>
+          <button disabled={!startsNewSession} onClick={() => onArchive(agent.id)}><Archive size={14} /> Archive</button>
+          <button className="danger-ghost" disabled={!startsNewSession} onClick={() => onDelete(agent.id)}><Trash2 size={14} /> Delete</button>
         </div>
       </header>
       <section className="focus-task">
@@ -101,11 +103,11 @@ export function FocusView({
               id={`focus-instruction-${agent.id}`}
               value={session.instructionDraft}
               onChange={(event) => onAction({ type: 'set-instruction', agentId: agent.id, value: event.target.value })}
-              placeholder={agent.data.status === 'Idle' ? 'Describe the next task...' : 'Add context or ask for the next step...'}
+              placeholder={startsNewSession ? 'Describe the next task...' : 'Add context or ask for the next step...'}
             />
             <div className="composer-footer">
-              <small>{agent.data.status === 'Idle' ? 'Starting this task creates a new session.' : 'This continues the current session.'}</small>
-              <button className="primary" type="submit" disabled={!session.instructionDraft.trim()}><Send size={15} /> {agent.data.status === 'Idle' ? 'Start task' : 'Send'}</button>
+              <small>{startsNewSession ? 'Starting this task creates a new session.' : 'This continues the current session.'}</small>
+              <button className="primary" type="submit" disabled={!session.instructionDraft.trim()}><Send size={15} /> {startsNewSession ? 'Start task' : 'Send'}</button>
             </div>
           </form>
         </section>

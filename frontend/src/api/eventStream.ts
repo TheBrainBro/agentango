@@ -26,17 +26,25 @@ export async function reconcileEvent(
 
 export function subscribeToProjectEvents(api: AgentangoApi, projectId: string, initialCursor: number, onEvent: (event: RuntimeEvent) => void, onError: (message: string) => void): { close: () => void } {
   let cursor = initialCursor;
+  let closed = false;
+  // One at a time: two events that replay the same gap at once would deliver it twice.
+  let queue = Promise.resolve();
   const source = new EventSource(api.streamUrl(projectId, cursor));
+  const close = () => { closed = true; source.close(); };
   const apply = async (event: RuntimeEvent) => {
     const result = await reconcileEvent(cursor, event, async (after) => (await api.events(projectId, after)).results);
+    if (closed) return;
     cursor = result.cursor;
     result.events.forEach(onEvent);
   };
   source.addEventListener('runtime-event', (message) => {
-    void apply(JSON.parse((message as MessageEvent<string>).data) as RuntimeEvent).catch((error: unknown) => {
-      onError(error instanceof Error ? error.message : 'Event replay failed.'); source.close();
+    const event = JSON.parse((message as MessageEvent<string>).data) as RuntimeEvent;
+    queue = queue.then(() => (closed ? undefined : apply(event))).catch((error: unknown) => {
+      if (closed) return;
+      onError(error instanceof Error ? error.message : 'Event replay failed.');
+      close();
     });
   });
   source.onerror = () => onError('Local event stream disconnected. Reconnecting...');
-  return { close: () => source.close() };
+  return { close };
 }

@@ -60,24 +60,6 @@ export type RuntimeEvent =
   | (EventBase & { type: 'usage.reported'; usage: Record<string, number>; estimatedCostUsd: number | null })
   | (EventBase & { type: 'rate_limit.reported'; status: string; rateLimitType: string | null; resetsAt: number | null; utilization: number | null });
 
-export type RuntimeErrorCode =
-  | 'unsupported_capability'
-  | 'invalid_state'
-  | 'session_not_found'
-  | 'project_mismatch'
-  | 'approval_not_found'
-  | 'command_rejected'
-  | 'cancelled'
-  | 'provider_unavailable'
-  | 'provider_failure';
-
-export class RuntimeError extends Error {
-  constructor(public code: RuntimeErrorCode, message: string, public recoverable: boolean) {
-    super(message);
-    this.name = 'RuntimeError';
-  }
-}
-
 export type StartSessionInput = {
   projectId: string;
   agentId: string;
@@ -111,5 +93,4 @@ export interface AgentRuntimeAdapter {
   send(input: SendInstructionInput): Promise<void>;
   cancel(input: SessionCommandInput): Promise<void>;
   respondToApproval(input: ApprovalResponseInput): Promise<void>;
-  dispose(): Promise<void>;
 }
