@@ -25,6 +25,7 @@ export function ActivityTab({
     <div className="inspector-tab-panel" role="tabpanel" aria-label="Activity">
       <section className="agent-definition">
         <span className="section-eyebrow">Agent definition</span>
+        <span className={`data-origin origin-${agent.data.origin}`}>{agent.data.origin === 'simulated' ? 'Simulated runtime' : agent.data.origin === 'live' ? 'Live runtime' : 'Runtime unavailable'}</span>
         <p>{agent.data.definition || 'No definition yet.'}</p>
       </section>
       <section>

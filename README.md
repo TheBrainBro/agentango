@@ -10,12 +10,21 @@ The repository contains the first development bootstrap:
 - Django REST Framework ASGI backend with local SQLite configuration.
 - Frontend and backend linting and automated tests.
 - A simulated visual prototype for product feedback.
+- A normalized provider runtime contract and deterministic in-browser simulator.
 
-The prototype does not connect to provider sessions, GitHub, Git operations or native notifications. Provider marks are provisional glyphs, not official logos.
+The prototype does not connect to real provider sessions, GitHub, Git operations or native notifications. Provider marks are provisional glyphs, not official logos.
+
+## Runtime simulator
+
+The frontend uses a provider-neutral runtime contract for session start, resume, instructions, cancellation, approvals, capabilities and ordered events. The bundled simulator implements that contract without launching processes, reading credentials or accessing repositories. Its clock and identifier sources are injectable so automated scenarios are deterministic.
+
+Runtime data is marked as simulated at the point of use. Unsupported capabilities are shown as unavailable rather than estimated. Commands and event subscriptions are project-scoped, and mismatched project, agent and session identifiers are rejected.
+
+Session events, messages and approvals are currently held in memory and restart with the page. Durable domain storage belongs to issue #9, while REST, event streaming, reconnect and replay belong to issue #10. Browser storage remains limited to visual layout and UI preferences; stored provider sessions are never resumed by the simulator.
 
 ## Visual canvas
 
-The demo canvas provides project and repository context, independently draggable agent nodes, accessible zoom and pan controls, a subtle spatial grid and three semantic zoom levels. Agent positions, relationships and viewport are stored locally in the browser with a versioned schema. Invalid saved state falls back to the bundled generic demo layout.
+The demo canvas provides project and repository context, independently draggable agent nodes, accessible zoom and pan controls, a subtle spatial grid and three semantic zoom levels. Agent positions, relationships and viewport are stored locally in the browser with a versioned schema. Invalid saved state falls back to the bundled generic demo layout. Runtime session identifiers are discarded when stored state is loaded.
 
 Provider marks remain Agentango-specific placeholders while redistribution terms for official assets and the project license are undecided.
 

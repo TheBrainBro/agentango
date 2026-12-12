@@ -47,6 +47,7 @@ export function AgentNode({ data, selected }: NodeProps<AgentNodeType>) {
             <StatusIcon size={13} />
             {data.status}
           </span>
+          <span className={`data-origin origin-${data.origin}`}>{data.origin === 'simulated' ? 'Simulated' : data.origin === 'live' ? 'Live' : 'Unavailable'}</span>
         </header>
         <div className="agent-task">
           <span>{data.task}</span>

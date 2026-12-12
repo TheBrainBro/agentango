@@ -105,6 +105,23 @@
   justify-self: start;
 }
 
+.data-origin {
+  border: 1px solid #d7dae2;
+  border-radius: 999px;
+  color: #747985;
+  display: inline-flex;
+  font-size: 9px;
+  font-style: normal;
+  letter-spacing: .04em;
+  margin-left: auto;
+  padding: 2px 5px;
+  text-transform: uppercase;
+}
+
+.origin-simulated { border-color: #9b8de0; }
+.origin-live { border-color: #2f9e6f; color: #27845e; }
+.origin-unavailable { border-style: dashed; }
+
 .status-working .agent-status {
   background: #e6f7f0;
   color: #147451;

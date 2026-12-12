@@ -16,6 +16,7 @@ export const demoAgents: AgentNode[] = [
       issue: 42,
       definition: 'Implement the campaign engine.',
       events: ['Session initialized', 'Plan approved', 'Running tests'],
+      origin: 'simulated',
       actions: [
         {
           id: 'review-campaign-engine',
@@ -52,6 +53,7 @@ export const demoAgents: AgentNode[] = [
       issue: 42,
       definition: 'Review implementation and tests.',
       events: ['Review requested'],
+      origin: 'simulated',
       changes: {
         files: 2,
         additions: 34,
@@ -75,6 +77,7 @@ export const demoAgents: AgentNode[] = [
       issue: 17,
       definition: 'Prepare the API handoff.',
       events: ['Decision requested'],
+      origin: 'simulated',
       actions: [
         {
           id: 'decide-api-shape',
@@ -113,6 +116,7 @@ export const demoAgents: AgentNode[] = [
       task: 'Update developer guide',
       definition: 'Maintain developer documentation.',
       events: ['Session initialized'],
+      origin: 'simulated',
       actions: [
         {
           id: 'docs-blocked',

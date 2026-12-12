@@ -300,6 +300,10 @@ html[data-theme='dark'] .simulation-note {
   line-height: 1.55;
 }
 
+.agent-definition .data-origin {
+  margin: 0 0 8px;
+}
+
 .activity-timeline,
 .environment-flow {
   margin: 0;
@@ -514,6 +518,12 @@ html[data-theme='dark'] .environment-flow i {
   border-radius: 8px;
   background: #f1effd;
   padding: 12px 15px;
+}
+
+.focus-context-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .focus-context span {
