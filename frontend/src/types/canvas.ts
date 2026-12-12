@@ -25,6 +25,9 @@ export type ChangeSummary = {
 export type AgentData = {
   name: string;
   provider: AgentProvider;
+  model?: string;
+  reasoningEffort?: string;
+  approvalMode?: 'ask' | 'auto_review';
   project: string;
   projectName?: string;
   repositoryId?: string | null;

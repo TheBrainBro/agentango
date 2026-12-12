@@ -21,17 +21,31 @@ class JsonRpcError(RuntimeError):
 
 
 class CodexAppServerProvider:
-    def __init__(self, session_id, project_id, agent_id, cwd, executable=None):
+    def __init__(
+        self,
+        session_id,
+        project_id,
+        agent_id,
+        cwd,
+        executable=None,
+        model=None,
+        reasoning_effort=None,
+        approval_mode="ask",
+    ):
         self.session_id = session_id
         self.project_id = project_id
         self.agent_id = agent_id
         self.cwd = self._validated_cwd(cwd)
         self.executable = executable or shutil.which("codex") or "codex"
+        self.model = model
+        self.reasoning_effort = reasoning_effort
+        self.approval_mode = approval_mode
         self.process = None
         self.reader_task = None
         self.pending_requests = {}
         self.pending_approvals = {}
         self.message_buffers = {}
+        self.reasoning_buffers = {}
         self.next_request_id = 1
         self.write_lock = asyncio.Lock()
         self.turn_id = None
@@ -58,18 +72,21 @@ class CodexAppServerProvider:
             )
             await self._notify("initialized")
             method = "thread/resume" if resume_id else "thread/start"
+            reviewer = "auto_review" if self.approval_mode == "auto_review" else "user"
             params = (
                 {
                     "threadId": resume_id,
                     "cwd": str(self.cwd),
                     "approvalPolicy": "on-request",
-                    "approvalsReviewer": "user",
+                    "approvalsReviewer": reviewer,
+                    "model": self.model,
                 }
                 if resume_id
                 else {
                     "cwd": str(self.cwd),
                     "approvalPolicy": "on-request",
-                    "approvalsReviewer": "user",
+                    "approvalsReviewer": reviewer,
+                    "model": self.model,
                 }
             )
             result = await self._request(method, params)
@@ -150,7 +167,11 @@ class CodexAppServerProvider:
                 "threadId": thread_id,
                 "input": [{"type": "text", "text": instruction}],
                 "approvalPolicy": "on-request",
-                "approvalsReviewer": "user",
+                "approvalsReviewer": (
+                    "auto_review" if self.approval_mode == "auto_review" else "user"
+                ),
+                "model": self.model,
+                "effort": self.reasoning_effort,
             },
         )
         self.turn_id = result["turn"]["id"]
@@ -233,6 +254,22 @@ class CodexAppServerProvider:
             self.message_buffers[item_id] = self.message_buffers.get(item_id, "") + str(
                 params.get("delta", "")
             )
+        elif method == "item/reasoning/summaryTextDelta":
+            item_id = str(params.get("itemId", ""))
+            self.reasoning_buffers[item_id] = self.reasoning_buffers.get(item_id, "") + str(
+                params.get("delta", "")
+            )
+        elif method == "item/started":
+            item = params.get("item") or {}
+            summary = _item_activity(item)
+            if summary:
+                await self._events(
+                    EventInput(
+                        type="activity.reported",
+                        occurred_at=timezone.now(),
+                        payload={"summary": summary},
+                    )
+                )
         elif method == "item/completed":
             item = params.get("item") or {}
             if item.get("type") == "agentMessage":
@@ -241,6 +278,16 @@ class CodexAppServerProvider:
                 if content.strip():
                     await self._events(
                         self._message("assistant", content, self.active_command_id)
+                    )
+            elif item.get("type") == "reasoning":
+                summary = self.reasoning_buffers.pop(str(item.get("id", "")), "").strip()
+                if summary:
+                    await self._events(
+                        EventInput(
+                            type="activity.reported",
+                            occurred_at=timezone.now(),
+                            payload={"summary": f"Reasoning summary: {summary[:500]}"},
+                        )
                     )
         elif method == "turn/completed":
             turn = params.get("turn") or {}
@@ -372,3 +419,15 @@ def _rpc_error_message(error):
     if isinstance(error, dict):
         return str(error.get("message") or "Codex App Server request failed.")
     return str(error)
+
+
+def _item_activity(item):
+    item_type = item.get("type")
+    if item_type == "commandExecution":
+        command = item.get("command") or "command"
+        return f"Running command: {str(command)[:180]}"
+    if item_type == "fileChange":
+        return "Updating files"
+    if item_type == "mcpToolCall":
+        return f"Calling tool: {item.get('tool', 'MCP tool')}"
+    return None

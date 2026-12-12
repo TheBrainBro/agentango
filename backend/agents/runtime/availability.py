@@ -1,7 +1,7 @@
 import json
 import shutil
 import subprocess
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
 
 @dataclass(frozen=True)
@@ -13,6 +13,7 @@ class ProviderAvailability:
     version: str | None
     reason: str | None
     capabilities: dict[str, str]
+    configuration: dict = field(default_factory=dict)
 
 
 CLAUDE_CAPABILITIES = {
@@ -27,6 +28,17 @@ CLAUDE_CAPABILITIES = {
     "externalSessions": "unsupported",
 }
 
+CLAUDE_CONFIGURATION = {
+    "models": [
+        {"id": "", "name": "Provider default"},
+        {"id": "sonnet", "name": "Sonnet"},
+        {"id": "opus", "name": "Opus"},
+        {"id": "haiku", "name": "Haiku"},
+    ],
+    "reasoningEfforts": ["", "low", "medium", "high", "max"],
+    "approvalModes": ["ask", "auto_review"],
+}
+
 CODEX_CAPABILITIES = {
     "start": "supported",
     "resume": "supported",
@@ -37,6 +49,17 @@ CODEX_CAPABILITIES = {
     "artifacts": "unsupported",
     "usage": "supported",
     "externalSessions": "unsupported",
+}
+
+CODEX_CONFIGURATION = {
+    "models": [
+        {"id": "", "name": "Provider default"},
+        {"id": "gpt-6.3-astra", "name": "GPT-6.3-Astra"},
+        {"id": "gpt-6.2-astra", "name": "GPT-6.2-Astra"},
+        {"id": "gpt-6.2-sol", "name": "GPT-6.2-Sol"},
+    ],
+    "reasoningEfforts": ["", "low", "medium", "high", "xhigh", "max"],
+    "approvalModes": ["ask", "auto_review"],
 }
 
 
@@ -51,6 +74,7 @@ def claude_code_availability() -> ProviderAvailability:
             None,
             "Claude Code is not installed.",
             CLAUDE_CAPABILITIES,
+            CLAUDE_CONFIGURATION,
         )
     try:
         version = subprocess.run(
@@ -71,6 +95,7 @@ def claude_code_availability() -> ProviderAvailability:
             version or None,
             None if authenticated else "Run `claude auth login` in your terminal.",
             CLAUDE_CAPABILITIES,
+            CLAUDE_CONFIGURATION,
         )
     except (json.JSONDecodeError, OSError, subprocess.SubprocessError):
         return ProviderAvailability(
@@ -81,6 +106,7 @@ def claude_code_availability() -> ProviderAvailability:
             None,
             "Claude Code availability could not be verified.",
             CLAUDE_CAPABILITIES,
+            CLAUDE_CONFIGURATION,
         )
 
 
@@ -95,6 +121,7 @@ def codex_availability() -> ProviderAvailability:
             None,
             "Codex is not installed.",
             CODEX_CAPABILITIES,
+            CODEX_CONFIGURATION,
         )
     try:
         version = subprocess.run(
@@ -112,6 +139,7 @@ def codex_availability() -> ProviderAvailability:
             version or None,
             None if authenticated else "Run `codex login` in your terminal.",
             CODEX_CAPABILITIES,
+            CODEX_CONFIGURATION,
         )
     except (OSError, subprocess.SubprocessError):
         return ProviderAvailability(
@@ -122,6 +150,7 @@ def codex_availability() -> ProviderAvailability:
             None,
             "Codex availability could not be verified.",
             CODEX_CAPABILITIES,
+            CODEX_CONFIGURATION,
         )
 def provider_catalog() -> list[dict]:
     return [

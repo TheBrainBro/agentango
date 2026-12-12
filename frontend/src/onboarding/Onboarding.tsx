@@ -1,7 +1,8 @@
 import { FolderPlus } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 
 import type { AgentangoApi } from '../api/client';
+import type { ApiProvider, ApprovalMode } from '../api/contracts';
 
 type Props = {
   api: AgentangoApi;
@@ -13,8 +14,21 @@ export function Onboarding({ api, onComplete }: Props) {
   const [localPath, setLocalPath] = useState('');
   const [agentName, setAgentName] = useState('');
   const [instruction, setInstruction] = useState('');
+  const [providers, setProviders] = useState<ApiProvider[]>([]);
+  const [providerName, setProviderName] = useState('');
+  const [model, setModel] = useState('');
+  const [reasoningEffort, setReasoningEffort] = useState('');
+  const [approvalMode, setApprovalMode] = useState<ApprovalMode>('ask');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const selectedProvider = providers.find((provider) => provider.name === providerName);
+
+  useEffect(() => {
+    void api.providers().then((availableProviders) => {
+      setProviders(availableProviders);
+      setProviderName(availableProviders.find((provider) => provider.available && provider.authenticated)?.name ?? availableProviders[0]?.name ?? '');
+    }).catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Providers could not be loaded.'));
+  }, [api]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -22,15 +36,14 @@ export function Onboarding({ api, onComplete }: Props) {
     setSubmitting(true);
     setError(null);
     try {
-      const providers = await api.providers();
-      const provider = providers.find((candidate) => candidate.available && candidate.authenticated);
+      const provider = providers.find((candidate) => candidate.name === providerName);
       if (!provider) throw new Error(providers[0]?.reason ?? 'No local agent provider is available.');
       const project = await api.createProject({ name: projectName.trim(), slug: slugify(projectName) });
       const repository = await api.createRepository(project.id, {
         name: repositoryNameFromPath(localPath),
         localPath: localPath.trim(),
       });
-      const agent = await api.createAgent(project.id, { repositoryId: repository.id, name: agentName.trim(), provider: provider.name, definition: instruction.trim() });
+      const agent = await api.createAgent(project.id, { repositoryId: repository.id, name: agentName.trim(), provider: provider.name, model, reasoningEffort, approvalMode, definition: instruction.trim() });
       await api.startSession(project.id, agent.id, instruction.trim(), crypto.randomUUID());
       await onComplete();
     } catch (caught) {
@@ -55,6 +68,18 @@ export function Onboarding({ api, onComplete }: Props) {
           <label htmlFor="onboarding-project-location">Project location</label>
           <input id="onboarding-project-location" value={localPath} onChange={(event) => setLocalPath(event.target.value)} placeholder="/Users/name/my-project" aria-describedby="onboarding-project-location-help" required />
           <small id="onboarding-project-location-help">The folder on this computer that contains your code.</small>
+        </div>
+        <div className="onboarding-field">
+          <label htmlFor="onboarding-provider">Agent provider</label>
+          <select id="onboarding-provider" value={providerName} onChange={(event) => { setProviderName(event.target.value); setModel(''); setReasoningEffort(''); }} required>
+            {providers.map((provider) => <option key={provider.id} value={provider.name} disabled={!provider.available || !provider.authenticated}>{provider.name}{provider.available && provider.authenticated ? '' : ' (unavailable)'}</option>)}
+          </select>
+          <small>{selectedProvider?.reason ?? 'The runtime that will power the first agent.'}</small>
+        </div>
+        <div className="runtime-preferences">
+          <div className="onboarding-field"><label htmlFor="onboarding-model">Model</label><select id="onboarding-model" value={model} onChange={(event) => setModel(event.target.value)}>{selectedProvider?.configuration.models.map((option) => <option key={option.id || 'default'} value={option.id}>{option.name}</option>)}</select></div>
+          <div className="onboarding-field"><label htmlFor="onboarding-effort">Reasoning effort</label><select id="onboarding-effort" value={reasoningEffort} onChange={(event) => setReasoningEffort(event.target.value)}>{selectedProvider?.configuration.reasoningEfforts.map((option) => <option key={option || 'default'} value={option}>{option || 'Provider default'}</option>)}</select></div>
+          <div className="onboarding-field"><label htmlFor="onboarding-approvals">Approvals</label><select id="onboarding-approvals" value={approvalMode} onChange={(event) => setApprovalMode(event.target.value as ApprovalMode)}><option value="ask">Ask every time</option><option value="auto_review">Auto review safe actions</option></select></div>
         </div>
         <div className="onboarding-field">
           <label htmlFor="onboarding-agent-name">Agent name</label>

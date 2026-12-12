@@ -210,7 +210,7 @@ function App() {
       return;
     }
     const position = creationPosition ?? flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
-    void api.createAgent(bootstrap.project.id, { repositoryId: repository.id, name: draft.name.trim(), provider: draft.provider, definition: draft.instruction.trim() })
+    void api.createAgent(bootstrap.project.id, { repositoryId: repository.id, name: draft.name.trim(), provider: draft.provider, model: draft.model, reasoningEffort: draft.reasoningEffort, approvalMode: draft.approvalMode, definition: draft.instruction.trim() })
       .then(async (created) => {
         const node = nodeFromApi(created, bootstrap, position);
         setNodes((current) => [...current, node]);
@@ -468,6 +468,7 @@ function App() {
           onAction={dispatchInspector}
           onClose={closeInspector}
           onInstruction={submitInstruction}
+          onResolveApproval={resolveApproval}
           onOpenFocus={() => {
             setSelected(agent.id);
             setSelectedAction(null);
@@ -481,7 +482,7 @@ function App() {
           draft={creationDraft}
           projects={creationProjects}
           creationMode={creationMode}
-          providers={providers.map((provider) => ({ name: provider.name as AgentDraft['provider'], available: provider.available && provider.authenticated, reason: provider.reason }))}
+          providers={providers.map((provider) => ({ name: provider.name as AgentDraft['provider'], available: provider.available && provider.authenticated, reason: provider.reason, configuration: provider.configuration }))}
           onChange={setCreationDraft}
           onCancel={closeCreation}
           onCreate={addAgent}
@@ -535,6 +536,9 @@ function nodeFromApi(agent: ApiAgent, bootstrap: ProjectBootstrap, position: XYP
     data: {
       name: agent.name,
       provider: agent.provider as AgentNode['data']['provider'],
+      model: agent.model,
+      reasoningEffort: agent.reasoningEffort,
+      approvalMode: agent.approvalMode,
       project: bootstrap.project.id,
       projectName: bootstrap.project.name,
       repository: repository?.name ?? 'No repository',

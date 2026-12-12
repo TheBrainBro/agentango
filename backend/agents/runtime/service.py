@@ -54,7 +54,15 @@ def start_session(*, project_id, agent_id, instruction, command_id):
     provider_class = (
         ClaudeCodeProvider if provider_name == "claude code" else CodexAppServerProvider
     )
-    provider = provider_class(session.id, project_id, agent.id, agent.repository.local_path)
+    provider = provider_class(
+        session.id,
+        project_id,
+        agent.id,
+        agent.repository.local_path,
+        model=agent.model or None,
+        reasoning_effort=agent.reasoning_effort or None,
+        approval_mode=agent.approval_mode,
+    )
     supervisor.register(session.id, provider)
     transaction.on_commit(
         lambda: supervisor.submit(provider.start(instruction, command_id))
@@ -92,7 +100,13 @@ def resume_session(*, project_id, agent_id, session_id, instruction, command_id)
         else CodexAppServerProvider
     )
     provider = provider_class(
-        session.id, project_id, agent_id, session.agent.repository.local_path
+        session.id,
+        project_id,
+        agent_id,
+        session.agent.repository.local_path,
+        model=session.agent.model or None,
+        reasoning_effort=session.agent.reasoning_effort or None,
+        approval_mode=session.agent.approval_mode,
     )
     supervisor.register(session.id, provider)
     supervisor.submit(provider.start(instruction, command_id, session.provider_session_id))

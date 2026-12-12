@@ -10,11 +10,23 @@ from agents.services.event_writer import EventInput, append_events
 
 
 class ClaudeCodeProvider:
-    def __init__(self, session_id, project_id, agent_id, cwd):
+    def __init__(
+        self,
+        session_id,
+        project_id,
+        agent_id,
+        cwd,
+        model=None,
+        reasoning_effort=None,
+        approval_mode="ask",
+    ):
         self.session_id = session_id
         self.project_id = project_id
         self.agent_id = agent_id
         self.cwd = self._validated_cwd(cwd)
+        self.model = model
+        self.reasoning_effort = reasoning_effort
+        self.approval_mode = approval_mode
         self.client = None
         self.pending_approvals = {}
 
@@ -30,7 +42,9 @@ class ClaudeCodeProvider:
 
         options = ClaudeAgentOptions(
             cwd=self.cwd,
-            permission_mode="default",
+            model=self.model,
+            effort=self.reasoning_effort,
+            permission_mode="auto" if self.approval_mode == "auto_review" else "default",
             can_use_tool=self._can_use_tool,
             resume=resume_id,
         )
@@ -97,7 +111,7 @@ class ClaudeCodeProvider:
 
     async def _receive(self):
         from claude_agent_sdk import AssistantMessage, RateLimitEvent, ResultMessage, SystemMessage
-        from claude_agent_sdk.types import TextBlock
+        from claude_agent_sdk.types import TextBlock, ThinkingBlock, ToolUseBlock
 
         async for message in self.client.receive_response():
             provider_session_id = getattr(message, "session_id", None)
@@ -119,14 +133,34 @@ class ClaudeCodeProvider:
                                 },
                             )
                         )
+                    elif isinstance(block, ToolUseBlock):
+                        await self._events(
+                            EventInput(
+                                type="activity.reported",
+                                occurred_at=timezone.now(),
+                                payload={
+                                    "summary": _tool_activity(block.name, block.input),
+                                },
+                            )
+                        )
+                    elif isinstance(block, ThinkingBlock):
+                        await self._events(
+                            EventInput(
+                                type="activity.reported",
+                                occurred_at=timezone.now(),
+                                payload={"summary": "Reasoning about the next step"},
+                            )
+                        )
             elif isinstance(message, SystemMessage) and message.subtype:
-                await self._events(
-                    EventInput(
-                        type="activity.reported",
-                        occurred_at=timezone.now(),
-                        payload={"summary": str(message.subtype).replace("_", " ").title()},
+                summary = _system_activity(message.subtype)
+                if summary:
+                    await self._events(
+                        EventInput(
+                            type="activity.reported",
+                            occurred_at=timezone.now(),
+                            payload={"summary": summary},
+                        )
                     )
-                )
             elif isinstance(message, ResultMessage):
                 if message.is_error:
                     raise RuntimeError(message.result or "Claude Code could not complete the turn.")
@@ -220,3 +254,14 @@ def _approval_summary(tool_name, input_data):
     safe_keys = ("file_path", "path", "command", "description", "url")
     detail = next((str(input_data[key]) for key in safe_keys if input_data.get(key)), "")
     return f"Claude Code wants to use {tool_name}." + (f" {detail[:300]}" if detail else "")
+
+
+def _tool_activity(tool_name, input_data):
+    detail = input_data.get("command") or input_data.get("file_path") or input_data.get("path")
+    return f"Using {tool_name}" + (f": {str(detail)[:180]}" if detail else "")
+
+
+def _system_activity(subtype):
+    hidden = {"hook_started", "hook_response", "init"}
+    normalized = str(subtype).lower()
+    return None if normalized in hidden else normalized.replace("_", " ").capitalize()

@@ -9,6 +9,7 @@ type ActivityTabProps = {
   draft: string;
   onDraftChange: (value: string) => void;
   onSubmit: () => void;
+  onResolveApproval: (approvalId: string, resolution: 'approved' | 'rejected') => void;
 };
 
 export function ActivityTab({
@@ -16,12 +17,18 @@ export function ActivityTab({
   draft,
   onDraftChange,
   onSubmit,
+  onResolveApproval,
 }: ActivityTabProps) {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (draft.trim()) onSubmit();
   };
 
+  const visibleEvents = agent.data.events.flatMap((event, index) => {
+    const presentation = presentRuntimeEvent(event);
+    return presentation ? [{ key: `${event}-${index}`, presentation }] : [];
+  });
+  const approvals = agent.data.actions?.filter((action) => action.kind === 'approval' && action.resolvable) ?? [];
   return (
     <div className="inspector-tab-panel" role="tabpanel" aria-label="Activity">
       <section className="agent-definition">
@@ -31,18 +38,19 @@ export function ActivityTab({
       <section>
         <span className="section-eyebrow">Recent activity</span>
         <ol className="activity-timeline">
-          {agent.data.events.map((event, index) => (
-            <li key={`${event}-${index}`}>
+          {visibleEvents.map(({ key, presentation }) => (
+            <li className="timeline-entry" key={key}>
               <span className="timeline-icon"><Activity size={13} /></span>
               <span>
-                <small>Event {index + 1}</small>
-                {presentRuntimeEvent(event)}
+                <small>{presentation.label}</small>
+                {presentation.content}
               </span>
             </li>
           ))}
-          {agent.data.events.length === 0 && <li className="empty-state">No activity yet.</li>}
+          {visibleEvents.length === 0 && <li className="empty-state">No activity yet.</li>}
         </ol>
       </section>
+      {approvals.map((approval) => <section className="focus-context action-approval" key={approval.id}><strong>{approval.title}</strong><span>{approval.summary}</span><div className="focus-context-actions"><button onClick={() => onResolveApproval(approval.id, 'rejected')}>Reject</button><button className="primary" onClick={() => onResolveApproval(approval.id, 'approved')}>Approve</button></div></section>)}
       <form className="instruction-composer" onSubmit={submit}>
         <label htmlFor={`instruction-${agent.id}`}>What should this agent do next?</label>
         <textarea

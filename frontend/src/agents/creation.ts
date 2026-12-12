@@ -3,6 +3,9 @@ import type { AgentProvider } from '../types/canvas';
 export type AgentDraft = {
   name: string;
   provider: AgentProvider;
+  model: string;
+  reasoningEffort: string;
+  approvalMode: 'ask' | 'auto_review';
   project: string;
   repository: string;
   instruction: string;
@@ -13,6 +16,9 @@ export type AgentDraftErrors = Partial<Record<keyof AgentDraft, string>>;
 export const emptyAgentDraft: AgentDraft = {
   name: '',
   provider: 'Claude Code',
+  model: '',
+  reasoningEffort: '',
+  approvalMode: 'ask',
   project: '',
   repository: '',
   instruction: '',
