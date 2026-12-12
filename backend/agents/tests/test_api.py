@@ -3,6 +3,7 @@ import uuid
 from pathlib import Path
 from unittest.mock import patch
 
+from asgiref.sync import async_to_sync
 from django.db import OperationalError
 from django.test import Client, TestCase
 from django.utils import timezone
@@ -29,6 +30,15 @@ class LocalApiTests(TestCase):
         return self.client.post(
             path,
             data=json.dumps(data),
+            content_type="application/json",
+            HTTP_ORIGIN=self.origin,
+            HTTP_X_CSRFTOKEN=self.csrf,
+        )
+
+    def mutate(self, method, path, data=None):
+        return getattr(self.client, method)(
+            path,
+            data=json.dumps(data) if data is not None else "",
             content_type="application/json",
             HTTP_ORIGIN=self.origin,
             HTTP_X_CSRFTOKEN=self.csrf,
@@ -182,6 +192,67 @@ class LocalApiTests(TestCase):
 
         self.assertTrue(encoded.startswith("id: 1\nevent: runtime-event\n"))
         self.assertEqual(EventSerializer(event).data["projectSequence"], 1)
+
+    def test_sse_serialization_does_not_load_relations_in_async_context(self):
+        created = append_events(
+            project_id=self.project.id,
+            agent_id=self.agent.id,
+            session_id=self.session.id,
+            events=[EventInput(type="session.started", occurred_at=timezone.now())],
+        )[0]
+        event = Event.objects.get(id=created.id)
+
+        async def serialize():
+            return encode_sse(event)
+
+        encoded = async_to_sync(serialize)()
+
+        self.assertIn(f'"projectId":"{self.project.id}"', encoded)
+
+    def test_agent_can_be_archived_after_its_session_finishes(self):
+        self.session.status = "completed"
+        self.session.ended_at = timezone.now()
+        self.session.save(update_fields=["status", "ended_at"])
+
+        response = self.mutate(
+            "patch",
+            f"/api/v1/projects/{self.project.id}/agents/{self.agent.id}/",
+            {"status": "archived"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "archived")
+        bootstrap = self.client.get(
+            f"/api/v1/projects/{self.project.id}/bootstrap/", HTTP_ORIGIN=self.origin
+        )
+        self.assertEqual(bootstrap.json()["agents"], [])
+
+    def test_agent_can_be_permanently_deleted_with_its_history(self):
+        append_events(
+            project_id=self.project.id,
+            agent_id=self.agent.id,
+            session_id=self.session.id,
+            events=[EventInput(type="session.started", occurred_at=timezone.now())],
+        )
+        self.session.status = "completed"
+        self.session.ended_at = timezone.now()
+        self.session.save(update_fields=["status", "ended_at"])
+
+        response = self.mutate(
+            "delete", f"/api/v1/projects/{self.project.id}/agents/{self.agent.id}/"
+        )
+
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(Event.objects.filter(agent_id=self.agent.id).exists())
+
+    def test_active_agent_cannot_be_archived_or_deleted(self):
+        path = f"/api/v1/projects/{self.project.id}/agents/{self.agent.id}/"
+
+        archived = self.mutate("patch", path, {"status": "archived"})
+        deleted = self.mutate("delete", path)
+
+        self.assertEqual(archived.status_code, 422)
+        self.assertEqual(deleted.status_code, 422)
 
     def test_missing_schema_has_actionable_error(self):
         response = api_exception_handler(OperationalError("no such table: agents_project"), {})
