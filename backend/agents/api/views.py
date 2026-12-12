@@ -111,14 +111,9 @@ class ProjectBootstrapView(APIView):
                 .exclude(status="archived")
                 .order_by("name", "id")
             )
-            sessions = list(
-                Session.objects.for_project(project.id)
-                .select_related("agent")
-                .order_by("-started_at", "id")
-            )
+            sessions = list(Session.objects.for_project(project.id).order_by("-started_at", "id"))
             approvals = list(
                 Approval.objects.for_project(project.id)
-                .select_related("agent", "session")
                 .filter(status="pending")
                 .order_by("requested_at", "id")
             )
@@ -318,7 +313,11 @@ class MessageListView(APIView):
     def get(self, request, project_id):
         project_or_404(project_id)
         after = positive_cursor(request, "afterProjectSequence") or 0
-        queryset = Message.objects.for_project(project_id).filter(event__project_sequence__gt=after)
+        queryset = (
+            Message.objects.for_project(project_id)
+            .select_related("event")
+            .filter(event__project_sequence__gt=after)
+        )
         queryset = filtered(
             queryset, request, {"agentId": "agent_id", "sessionId": "session_id"}
         ).order_by("event__project_sequence")[: page_limit(request)]

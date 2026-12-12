@@ -40,7 +40,7 @@ class ProjectSerializer(CleanModelSerializer):
 
 
 class RepositorySerializer(CleanModelSerializer):
-    projectId = serializers.UUIDField(source="project.id", read_only=True)
+    projectId = serializers.UUIDField(source="project_id", read_only=True)
     localPath = serializers.CharField(source="local_path", required=False, allow_blank=True)
     remoteUrl = serializers.URLField(source="remote_url", required=False, allow_blank=True)
     defaultBranch = serializers.CharField(source="default_branch", required=False, allow_blank=True)
@@ -64,7 +64,7 @@ class RepositorySerializer(CleanModelSerializer):
 
 
 class AgentSerializer(CleanModelSerializer):
-    projectId = serializers.UUIDField(source="project.id", read_only=True)
+    projectId = serializers.UUIDField(source="project_id", read_only=True)
     repositoryId = serializers.UUIDField(source="repository_id", required=False, allow_null=True)
     createdAt = serializers.DateTimeField(source="created_at", read_only=True)
     updatedAt = serializers.DateTimeField(source="updated_at", read_only=True)
@@ -103,8 +103,8 @@ class AgentSerializer(CleanModelSerializer):
 
 
 class SessionSerializer(serializers.ModelSerializer):
-    projectId = serializers.UUIDField(source="project.id", read_only=True)
-    agentId = serializers.UUIDField(source="agent.id", read_only=True)
+    projectId = serializers.UUIDField(source="project_id", read_only=True)
+    agentId = serializers.UUIDField(source="agent_id", read_only=True)
     providerSessionId = serializers.CharField(source="provider_session_id")
     startedAt = serializers.DateTimeField(source="started_at")
     endedAt = serializers.DateTimeField(source="ended_at")
@@ -168,10 +168,10 @@ class EventSerializer(serializers.ModelSerializer):
 
 
 class MessageSerializer(serializers.ModelSerializer):
-    projectId = serializers.UUIDField(source="project.id")
-    agentId = serializers.UUIDField(source="agent.id")
-    sessionId = serializers.UUIDField(source="session.id")
-    eventId = serializers.UUIDField(source="event.id")
+    projectId = serializers.UUIDField(source="project_id")
+    agentId = serializers.UUIDField(source="agent_id")
+    sessionId = serializers.UUIDField(source="session_id")
+    eventId = serializers.UUIDField(source="event_id")
     projectSequence = serializers.IntegerField(source="event.project_sequence")
     commandId = serializers.CharField(source="command_id")
     createdAt = serializers.DateTimeField(source="created_at")
@@ -193,9 +193,9 @@ class MessageSerializer(serializers.ModelSerializer):
 
 
 class ApprovalSerializer(serializers.ModelSerializer):
-    projectId = serializers.UUIDField(source="project.id")
-    agentId = serializers.UUIDField(source="agent.id")
-    sessionId = serializers.UUIDField(source="session.id")
+    projectId = serializers.UUIDField(source="project_id")
+    agentId = serializers.UUIDField(source="agent_id")
+    sessionId = serializers.UUIDField(source="session_id")
     requestedAt = serializers.DateTimeField(source="requested_at")
     resolvedAt = serializers.DateTimeField(source="resolved_at")
 

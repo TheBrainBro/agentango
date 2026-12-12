@@ -1,0 +1,171 @@
+import asyncio
+import logging
+from pathlib import Path
+
+from asgiref.sync import sync_to_async
+from django.utils import timezone
+
+from agents.services.event_writer import EventInput, append_events
+
+logger = logging.getLogger(__name__)
+
+INTERRUPT_TIMEOUT_SECONDS = 10
+
+
+class SessionProvider:
+    """Runs one provider process for one Agentango session.
+
+    Subclasses implement the provider protocol: `_open`, `_run_turn`, `_interrupt` and `_close`.
+    This class owns what every provider shares: one turn at a time, failures and cancellation.
+    """
+
+    name = ""
+
+    def __init__(
+        self,
+        session_id,
+        project_id,
+        agent_id,
+        cwd,
+        model=None,
+        reasoning_effort=None,
+        approval_mode="ask",
+    ):
+        self.session_id = session_id
+        self.project_id = project_id
+        self.agent_id = agent_id
+        self.cwd = resolve_codebase(cwd)
+        self.model = model
+        self.reasoning_effort = reasoning_effort
+        self.approval_mode = approval_mode
+        self.pending_approvals = {}
+        self.turn_lock = asyncio.Lock()
+        self.cancelled = False
+        self.finished = False
+
+    async def start(self, instruction, command_id, resume_id=None):
+        async with self.turn_lock:
+            if self.cancelled:
+                return
+            try:
+                await self._open(resume_id)
+                await self._events(
+                    EventInput(
+                        type="session.resumed" if resume_id else "session.started",
+                        occurred_at=timezone.now(),
+                        payload={} if resume_id else {"provider": self.name},
+                    ),
+                    self._message("user", instruction, command_id),
+                    self._status("running"),
+                )
+                if not self.cancelled:
+                    await self._run_turn(instruction, command_id)
+            except Exception as error:
+                await self._fail(error)
+
+    async def send(self, instruction, command_id):
+        """Record the instruction now and run it when the current turn ends."""
+        await self._events(self._message("user", instruction, command_id))
+        async with self.turn_lock:
+            if self.finished or self.cancelled:
+                return
+            try:
+                await self._events(self._status("running"))
+                await self._run_turn(instruction, command_id)
+            except Exception as error:
+                await self._fail(error)
+
+    async def cancel(self):
+        if self.finished or self.cancelled:
+            return
+        await self._events(self._status("cancelling"))
+        # From here on, what the interrupted turn still reports is discarded.
+        self.cancelled = True
+        try:
+            await asyncio.wait_for(self._interrupt(), timeout=INTERRUPT_TIMEOUT_SECONDS)
+        except Exception:
+            logger.warning("Could not interrupt session %s", self.session_id, exc_info=True)
+        await self._append(
+            EventInput(type="session.cancelled", occurred_at=timezone.now()),
+            self._status("cancelled"),
+        )
+        await self._finish()
+
+    async def resolve_approval(self, approval_id, resolution):
+        raise NotImplementedError
+
+    async def _open(self, resume_id):
+        raise NotImplementedError
+
+    async def _run_turn(self, instruction, command_id):
+        raise NotImplementedError
+
+    async def _interrupt(self):
+        raise NotImplementedError
+
+    async def _close(self):
+        raise NotImplementedError
+
+    async def _fail(self, error):
+        if not self.finished:
+            await self._events(
+                EventInput(
+                    type="session.failed",
+                    occurred_at=timezone.now(),
+                    payload={
+                        "code": "provider_failure",
+                        "message": str(error),
+                        "recoverable": True,
+                    },
+                ),
+                self._status("failed"),
+            )
+        await self._finish()
+
+    async def _finish(self):
+        self.finished = True
+        await self._close()
+
+    def _message(self, role, content, command_id=None):
+        return EventInput(
+            type="message.created",
+            occurred_at=timezone.now(),
+            command_id=str(command_id) if command_id and role == "user" else "",
+            payload={
+                "role": role,
+                "content": content,
+                "commandId": str(command_id) if command_id else "",
+            },
+        )
+
+    def _activity(self, summary):
+        return EventInput(
+            type="activity.reported", occurred_at=timezone.now(), payload={"summary": summary}
+        )
+
+    def _status(self, status):
+        return EventInput(
+            type="session.status_changed",
+            occurred_at=timezone.now(),
+            payload={"status": status},
+        )
+
+    async def _events(self, *events):
+        if not self.cancelled:
+            await self._append(*events)
+
+    async def _append(self, *events):
+        await sync_to_async(append_events)(
+            project_id=self.project_id,
+            agent_id=self.agent_id,
+            session_id=self.session_id,
+            events=list(events),
+        )
+
+
+def resolve_codebase(value):
+    """Return the absolute codebase folder, or raise ValueError if it is not usable."""
+    path = Path(value).expanduser()
+    if not path.is_dir():
+        raise ValueError(f"The codebase folder does not exist: {path}")
+    return path.resolve()
