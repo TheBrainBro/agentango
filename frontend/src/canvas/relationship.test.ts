@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { demoAgents, demoEdges } from '../data/demo';
+import { fixtureAgents, fixtureEdges } from '../test/fixtures';
 import {
   createRelationshipEdge,
   normalizeRelationshipEdge,
@@ -19,9 +19,9 @@ describe('agent relationships', () => {
   });
 
   it('rejects self, cross-project and duplicate relationships', () => {
-    expect(validateRelationship({ ...connection, target: connection.source }, 'message', demoAgents, [])).toBe('same-agent');
-    expect(validateRelationship({ ...connection, target: 'agent-docs' }, 'message', demoAgents, [])).toBe('cross-project');
-    expect(validateRelationship(connection, 'review', demoAgents, demoEdges)).toBe('duplicate');
+    expect(validateRelationship({ ...connection, target: connection.source }, 'message', fixtureAgents, [])).toBe('same-agent');
+    expect(validateRelationship({ ...connection, target: 'agent-docs' }, 'message', fixtureAgents, [])).toBe('cross-project');
+    expect(validateRelationship(connection, 'review', fixtureAgents, fixtureEdges)).toBe('duplicate');
   });
 
   it('keeps dependencies static and animates pending handoffs', () => {
@@ -31,6 +31,6 @@ describe('agent relationships', () => {
 
   it('migrates legacy relationship labels', () => {
     const legacy = normalizeRelationshipEdge({ id: 'legacy', source: 'a', target: 'b', label: 'Handoff' } as never);
-    expect(legacy).toMatchObject({ type: 'relationship', label: 'Handoff', data: { kind: 'handoff', status: 'pending', summary: 'Legacy demo relationship' } });
+    expect(legacy).toMatchObject({ type: 'relationship', label: 'Handoff', data: { kind: 'handoff', status: 'pending', summary: 'Legacy local relationship' } });
   });
 });

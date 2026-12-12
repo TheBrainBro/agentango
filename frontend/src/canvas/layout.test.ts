@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { demoAgents } from '../data/demo';
+import { fixtureAgents } from '../test/fixtures';
 import { buildProjectGroups } from './layout';
 
 describe('buildProjectGroups', () => {
   it('creates one spacious group per project', () => {
-    const groups = buildProjectGroups(demoAgents);
+    const groups = buildProjectGroups(fixtureAgents);
 
     expect(groups).toHaveLength(2);
     expect(groups.map((group) => group.data.project)).toEqual([
@@ -18,7 +18,7 @@ describe('buildProjectGroups', () => {
   });
 
   it('summarizes repositories and attention state', () => {
-    const alpha = buildProjectGroups(demoAgents)[0];
+    const alpha = buildProjectGroups(fixtureAgents)[0];
 
     expect(alpha.data.repositories).toEqual(['campaign-service', 'customer-console']);
     expect(alpha.data.attentionCount).toBe(1);
