@@ -21,7 +21,11 @@ import '@xyflow/react/dist/style.css';
 import './style.css';
 
 import { AgentCanvas } from './canvas/AgentCanvas';
-import { defaultViewport, loadCanvasState, saveCanvasState } from './canvas/storage';
+import {
+  createCanvasStatePersistence,
+  defaultViewport,
+  loadCanvasState,
+} from './canvas/storage';
 import { RelationshipDetails } from './canvas/RelationshipDetails';
 import { RelationshipDialog } from './canvas/RelationshipDialog';
 import {
@@ -98,6 +102,7 @@ function App() {
   const [relationshipNotice, setRelationshipNotice] = useState<string | null>(null);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const runtime = useMemo(() => new SimulatorAdapter(), []);
+  const canvasPersistence = useMemo(() => createCanvasStatePersistence(), []);
   const flow = useReactFlow();
 
   const selectedAgent = nodes.find((node) => node.id === selected);
@@ -118,14 +123,19 @@ function App() {
         .map((node) => node.data.repository),
     ),
   ).sort();
-  const filteredNodes =
-    project === 'All projects'
-      ? nodes
-      : nodes.filter((node) => node.data.project === project);
-  const visibleIds = new Set(filteredNodes.map((node) => node.id));
-  const filteredEdges = edges.filter(
-    (edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target),
+  const filteredNodes = useMemo(
+    () =>
+      project === 'All projects'
+        ? nodes
+        : nodes.filter((node) => node.data.project === project),
+    [nodes, project],
   );
+  const filteredEdges = useMemo(() => {
+    const visibleIds = new Set(filteredNodes.map((node) => node.id));
+    return edges.filter(
+      (edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target),
+    );
+  }, [edges, filteredNodes]);
   const focusAgent = selectFocusAgent(filteredNodes, selected);
 
   useEffect(() => {
@@ -158,9 +168,14 @@ function App() {
   }, [initialCanvas.nodes, runtime]);
 
   useEffect(() => {
-    saveCanvasState(nodes, edges, viewport);
+    canvasPersistence.schedule(nodes, edges, viewport);
+  }, [canvasPersistence, nodes, edges, viewport]);
+
+  useEffect(() => () => canvasPersistence.flush(), [canvasPersistence]);
+
+  useEffect(() => {
     localStorage.setItem('agentango.sound', JSON.stringify(sound));
-  }, [nodes, edges, viewport, sound]);
+  }, [sound]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -375,10 +390,11 @@ function App() {
             edges={filteredEdges}
             theme={theme}
             defaultViewport={viewport ?? defaultViewport}
-            onAgentsChange={(changedAgents) => {
-              const changedById = new Map(changedAgents.map((changed) => [changed.id, changed]));
+            onAgentPositionChange={(agentId, position) => {
               setNodes((current) =>
-                current.map((node) => changedById.get(node.id) ?? node),
+                current.map((node) =>
+                  node.id === agentId ? { ...node, position } : node,
+                ),
               );
             }}
             onEdgesChange={handleEdgesChange}

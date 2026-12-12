@@ -1,10 +1,17 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { demoAgents, demoEdges } from '../data/demo';
-import { clearCanvasState, defaultViewport, loadCanvasState, saveCanvasState } from './storage';
+import {
+  clearCanvasState,
+  createCanvasStatePersistence,
+  defaultViewport,
+  loadCanvasState,
+  saveCanvasState,
+} from './storage';
 
 describe('canvas storage', () => {
   beforeEach(clearCanvasState);
+  afterEach(() => vi.useRealTimers());
 
   it('round-trips agent positions, relationships and viewport', () => {
     const viewport = { x: 120, y: -40, zoom: 1.2 };
@@ -78,5 +85,38 @@ describe('canvas storage', () => {
     const legacyEdge = { id: 'legacy', source: 'agent-campaign', target: 'agent-review', label: 'Review', animated: true };
     localStorage.setItem('agentango.canvas.v1', JSON.stringify({ version: 1, nodes: demoAgents, edges: [legacyEdge], viewport: defaultViewport }));
     expect(loadCanvasState(demoAgents, demoEdges).edges[0]).toMatchObject({ type: 'relationship', label: 'Review', data: { kind: 'review', status: 'pending' } });
+  });
+
+  it('groups rapid canvas changes into one persistence write', () => {
+    vi.useFakeTimers();
+    const save = vi.fn();
+    const persistence = createCanvasStatePersistence(save, 160);
+    const firstMove = [{ ...demoAgents[0], position: { x: 200, y: 200 } }];
+    const finalMove = [{ ...demoAgents[0], position: { x: 260, y: 280 } }];
+
+    persistence.schedule(firstMove, demoEdges, defaultViewport);
+    vi.advanceTimersByTime(100);
+    persistence.schedule(finalMove, demoEdges, defaultViewport);
+    vi.advanceTimersByTime(159);
+
+    expect(save).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+
+    expect(save).toHaveBeenCalledOnce();
+    expect(save).toHaveBeenCalledWith(finalMove, demoEdges, defaultViewport);
+  });
+
+  it('flushes the latest pending canvas state immediately', () => {
+    vi.useFakeTimers();
+    const save = vi.fn();
+    const persistence = createCanvasStatePersistence(save);
+
+    persistence.schedule(demoAgents, demoEdges, defaultViewport);
+    persistence.flush();
+
+    expect(save).toHaveBeenCalledOnce();
+    vi.runAllTimers();
+    expect(save).toHaveBeenCalledOnce();
   });
 });

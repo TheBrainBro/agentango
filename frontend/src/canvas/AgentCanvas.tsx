@@ -4,16 +4,17 @@ import {
   Controls,
   MiniMap,
   ReactFlow,
+  useNodesState,
   useReactFlow,
   type Connection,
   type EdgeChangeset,
   type Viewport,
 } from '@xyflow/react';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
 import type { AgentEdge, AgentNode as AgentNodeType } from '../types/canvas';
 import { AgentNode } from './AgentNode';
-import { buildProjectGroups } from './layout';
+import { buildProjectGroups, type ProjectGroupNode as ProjectGroupNodeType } from './layout';
 import { ProjectGroupNode } from './ProjectGroupNode';
 import { RelationshipEdge } from './RelationshipEdge';
 
@@ -31,7 +32,7 @@ type AgentCanvasProps = {
   edges: AgentEdge[];
   theme: 'dark' | 'light';
   defaultViewport: Viewport;
-  onAgentsChange: (agents: AgentNodeType[]) => void;
+  onAgentPositionChange: (agentId: string, position: AgentNodeType['position']) => void;
   onEdgesChange: (changes: EdgeChangeset<AgentEdge>) => void;
   onConnect: (connection: Connection) => void;
   onAgentClick: (agentId: string) => void;
@@ -47,13 +48,14 @@ const nodeTypes = {
 };
 
 const edgeTypes = { relationship: RelationshipEdge };
+type CanvasNode = AgentNodeType | ProjectGroupNodeType;
 
 export function AgentCanvas({
   agents,
   edges,
   theme,
   defaultViewport,
-  onAgentsChange,
+  onAgentPositionChange,
   onEdgesChange,
   onConnect,
   onAgentClick,
@@ -63,22 +65,40 @@ export function AgentCanvas({
   onViewportChange,
 }: AgentCanvasProps) {
   const flow = useReactFlow();
+  const draggingAgentId = useRef<string | null>(null);
   const projectGroups = useMemo(() => buildProjectGroups(agents), [agents]);
-  const nodes = useMemo(() => [...projectGroups, ...agents], [agents, projectGroups]);
+  const externalNodes = useMemo<CanvasNode[]>(
+    () => [...projectGroups, ...agents],
+    [agents, projectGroups],
+  );
+  const [canvasNodes, setCanvasNodes, onCanvasNodesChange] = useNodesState(externalNodes);
+
+  useEffect(() => {
+    setCanvasNodes((current) => {
+      const draggedNode = current.find((node) => node.id === draggingAgentId.current);
+      return externalNodes.map((node) =>
+        node.id === draggedNode?.id ? { ...node, position: draggedNode.position } : node,
+      );
+    });
+  }, [externalNodes, setCanvasNodes]);
+
   return (
     <ReactFlow
-      nodes={nodes}
+      nodes={canvasNodes}
       edges={edges}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       defaultViewport={defaultViewport}
       minZoom={0.2}
       maxZoom={1.8}
-      onNodesChange={(changes) => {
-        const changedNodes = changes.applyTo(nodes);
-        onAgentsChange(
-          changedNodes.filter((node): node is AgentNodeType => node.type === 'agent'),
-        );
+      onNodesChange={onCanvasNodesChange}
+      onNodeDragStart={(_, node) => {
+        if (node.type === 'agent') draggingAgentId.current = node.id;
+      }}
+      onNodeDragStop={(_, node) => {
+        if (node.type !== 'agent') return;
+        draggingAgentId.current = null;
+        onAgentPositionChange(node.id, node.position);
       }}
       onEdgesChange={onEdgesChange}
       onConnect={onConnect}

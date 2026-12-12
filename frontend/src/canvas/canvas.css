@@ -302,6 +302,7 @@
 
 .react-flow__node-agent {
   z-index: 3 !important;
+  will-change: transform;
 }
 
 .react-flow__edges {
