@@ -5,3 +5,6 @@ class AgentsConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
     name = "agents"
 
+    def ready(self):
+        from .db import sqlite  # noqa: F401
+

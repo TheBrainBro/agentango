@@ -1,0 +1,130 @@
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from django.core.exceptions import ValidationError
+from django.db import transaction
+
+from agents.models import (
+    Approval,
+    ApprovalStatus,
+    Event,
+    Message,
+    ProjectEventCursor,
+    Session,
+)
+
+
+@dataclass(frozen=True)
+class EventInput:
+    type: str
+    occurred_at: datetime
+    payload: dict[str, Any] = field(default_factory=dict)
+    command_id: str = ""
+    event_id: UUID | None = None
+
+
+@transaction.atomic
+def append_events(*, project_id: UUID, agent_id: UUID, session_id: UUID, events: list[EventInput]):
+    if not events:
+        return []
+
+    session = (
+        Session.objects.select_for_update()
+        .select_related("agent")
+        .get(id=session_id, project_id=project_id, agent_id=agent_id)
+    )
+    cursor, _ = ProjectEventCursor.objects.select_for_update().get_or_create(
+        project_id=project_id, defaults={"next_sequence": 1}
+    )
+    created = []
+    for item in events:
+        event = Event(
+            id=item.event_id or None,
+            project_id=project_id,
+            agent_id=agent_id,
+            session=session,
+            session_sequence=session.next_event_sequence,
+            project_sequence=cursor.next_sequence,
+            type=item.type,
+            origin=session.origin,
+            occurred_at=item.occurred_at,
+            command_id=item.command_id,
+            payload=item.payload,
+        )
+        if item.event_id is None:
+            event.id = Event._meta.get_field("id").get_default()
+        event.full_clean()
+        event.save(force_insert=True)
+        _apply_projection(event)
+        created.append(event)
+        session.next_event_sequence += 1
+        cursor.next_sequence += 1
+
+    session.last_event_at = max(item.occurred_at for item in events)
+    session.save(update_fields=["next_event_sequence", "last_event_at", "updated_at"])
+    cursor.save(update_fields=["next_sequence"])
+    return created
+
+
+def _apply_projection(event: Event):
+    payload = event.payload
+    if event.type == "message.created":
+        required = {"role", "content", "commandId"}
+        _require_payload(event, required)
+        message = Message(
+            project=event.project,
+            agent=event.agent,
+            session=event.session,
+            event=event,
+            role=payload["role"],
+            content=payload["content"],
+            command_id=payload["commandId"],
+            created_at=event.occurred_at,
+        )
+        message.full_clean()
+        message.save(force_insert=True)
+    elif event.type == "approval.requested":
+        _require_payload(event, {"approvalId", "title", "summary"})
+        approval = Approval(
+            id=payload["approvalId"],
+            project=event.project,
+            agent=event.agent,
+            session=event.session,
+            requested_event=event,
+            title=payload["title"],
+            summary=payload["summary"],
+            requested_at=event.occurred_at,
+        )
+        approval.full_clean()
+        approval.save(force_insert=True)
+    elif event.type == "approval.resolved":
+        _require_payload(event, {"approvalId", "resolution"})
+        try:
+            approval = Approval.objects.select_for_update().get(
+                id=payload["approvalId"],
+                project=event.project,
+                agent=event.agent,
+                session=event.session,
+                status=ApprovalStatus.PENDING,
+            )
+        except Approval.DoesNotExist as error:
+            raise ValidationError(
+                "The pending approval was not found in this event scope."
+            ) from error
+        resolution = payload["resolution"]
+        if resolution not in {ApprovalStatus.APPROVED, ApprovalStatus.REJECTED}:
+            raise ValidationError({"payload": "Approval resolution must be approved or rejected."})
+        approval.status = resolution
+        approval.resolved_event = event
+        approval.resolved_at = event.occurred_at
+        approval.full_clean()
+        approval.save(update_fields=["status", "resolved_event", "resolved_at"])
+
+
+def _require_payload(event: Event, required: set[str]):
+    missing = required - event.payload.keys()
+    if missing:
+        fields = ", ".join(sorted(missing))
+        raise ValidationError({"payload": f"Missing fields for {event.type}: {fields}."})
