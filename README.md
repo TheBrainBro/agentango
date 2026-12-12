@@ -27,6 +27,8 @@ Selecting an agent opens a centered inspector with Activity, Environments and Ha
 
 Focus provides a dedicated workspace for one agent with its conversation and activity, an instruction composer and a simulated change summary. Inbox contains only explicit demo approvals, blockers, decisions and ready-for-review items. Opening an Inbox item navigates to the related Focus context without approving or changing any external system. The active view, project and Focus selection are stored locally with a versioned schema, while unsent drafts remain limited to the current browser session.
 
+Canvas relationships are typed as messages, dependencies, handoffs or review requests. Dragging between agents in the same project opens a confirmation dialog for a summary and optional artifact references. Selecting a relationship shows its simulated payload, status and artifacts. Cross-project, self and duplicate relationships are rejected, and no relationship delivers a real message or changes an external system.
+
 ## Requirements
 
 - Node.js 20.19 or newer.

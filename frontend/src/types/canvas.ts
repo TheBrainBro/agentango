@@ -35,7 +35,18 @@ export type AgentData = {
 };
 
 export type AgentNode = Node<AgentData, 'agent'>;
-export type AgentEdge = Edge;
+export type RelationshipKind = 'message' | 'dependency' | 'handoff' | 'review';
+export type RelationshipStatus = 'sent' | 'pending' | 'acknowledged' | 'active';
+
+export type RelationshipData = {
+  kind: RelationshipKind;
+  summary: string;
+  status: RelationshipStatus;
+  artifacts: string[];
+  createdAt: string;
+};
+
+export type AgentEdge = Edge<RelationshipData, 'relationship'>;
 export type StoredCanvasState = {
   version: 1;
   nodes: AgentNode[];

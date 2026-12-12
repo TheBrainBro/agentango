@@ -1,6 +1,5 @@
 import {
   ReactFlowProvider,
-  addEdge,
   useReactFlow,
   type Connection,
   type EdgeChangeset,
@@ -23,6 +22,14 @@ import './style.css';
 
 import { AgentCanvas } from './canvas/AgentCanvas';
 import { defaultViewport, loadCanvasState, saveCanvasState } from './canvas/storage';
+import { RelationshipDetails } from './canvas/RelationshipDetails';
+import { RelationshipDialog } from './canvas/RelationshipDialog';
+import {
+  createRelationshipEdge,
+  emptyRelationshipDraft,
+  validateRelationship,
+  type RelationshipDraft,
+} from './canvas/relationship';
 import { AgentCreationDialog } from './agents/AgentCreationDialog';
 import { CanvasContextMenu } from './agents/CanvasContextMenu';
 import {
@@ -82,6 +89,10 @@ function App() {
     normalizeTheme(loadStoredValue<unknown>('agentango.theme', 'dark')),
   );
   const [edgeInfo, setEdgeInfo] = useState<AgentEdge | null>(null);
+  const [pendingConnection, setPendingConnection] = useState<Connection | null>(null);
+  const [relationshipDraft, setRelationshipDraft] = useState<RelationshipDraft>(emptyRelationshipDraft);
+  const [relationshipError, setRelationshipError] = useState<string | null>(null);
+  const [relationshipNotice, setRelationshipNotice] = useState<string | null>(null);
   const flow = useReactFlow();
 
   const selectedAgent = nodes.find((node) => node.id === selected);
@@ -187,16 +198,31 @@ function App() {
 
   const handleConnect = useCallback(
     (connection: Connection) => {
-      const source = nodes.find((node) => node.id === connection.source);
-      const target = nodes.find((node) => node.id === connection.target);
-      if (!source || !target || source.data.project !== target.data.project) return;
-
-      setEdges((current) =>
-        addEdge({ ...connection, animated: true, label: 'Connection' }, current),
-      );
+      const error = validateRelationship(connection, 'message', nodes, []);
+      if (error) {
+        setRelationshipNotice(error === 'same-agent' ? 'An agent cannot relate to itself.' : error === 'cross-project' ? 'Relationships cannot cross project boundaries.' : 'The selected agents are unavailable.');
+        return;
+      }
+      setRelationshipNotice(null);
+      setRelationshipError(null);
+      setRelationshipDraft(emptyRelationshipDraft);
+      setPendingConnection(connection);
     },
     [nodes],
   );
+
+  const createPendingRelationship = () => {
+    if (!pendingConnection) return;
+    const error = validateRelationship(pendingConnection, relationshipDraft.kind, nodes, edges);
+    if (error) {
+      setRelationshipError(error === 'duplicate' ? 'This relationship already exists.' : 'This relationship is not allowed.');
+      return;
+    }
+    setEdges((current) => [...current, createRelationshipEdge(pendingConnection, relationshipDraft, crypto.randomUUID())]);
+    setPendingConnection(null);
+    setRelationshipDraft(emptyRelationshipDraft);
+    setRelationshipError(null);
+  };
 
   const handleEdgesChange = (changes: EdgeChangeset<AgentEdge>) => {
     setEdges((current) => changes.applyTo(current));
@@ -215,16 +241,11 @@ function App() {
 
     addEvent(sourceId, `Sent demo handoff: ${summary}`);
     addEvent(targetId, `Received demo handoff: ${summary}`);
-    setEdges((current) => [
-      ...current,
-      {
-        id: crypto.randomUUID(),
-        source: sourceId,
-        target: targetId,
-        label: 'Handoff',
-        animated: true,
-      },
-    ]);
+    setEdges((current) => {
+      const connection: Connection = { source: sourceId, target: targetId, sourceHandle: null, targetHandle: null };
+      if (validateRelationship(connection, 'handoff', nodes, current)) return current;
+      return [...current, createRelationshipEdge(connection, { kind: 'handoff', summary, artifacts: '' }, crypto.randomUUID())];
+    });
   };
 
   return (
@@ -288,6 +309,7 @@ function App() {
         <small>Not connected in demo</small>
       </aside>
       <main>
+        {relationshipNotice && <div className="canvas-notice" role="alert">{relationshipNotice}<button aria-label="Dismiss relationship warning" onClick={() => setRelationshipNotice(null)}><X size={14} /></button></div>}
         {view === 'Canvas' ? (
           <AgentCanvas
             agents={filteredNodes}
@@ -372,6 +394,21 @@ function App() {
           onCreate={addAgent}
         />
       )}
+      {pendingConnection && (() => {
+        const source = nodes.find((node) => node.id === pendingConnection.source);
+        const target = nodes.find((node) => node.id === pendingConnection.target);
+        return source && target ? (
+          <RelationshipDialog
+            source={source}
+            target={target}
+            draft={relationshipDraft}
+            error={relationshipError}
+            onChange={(draft) => { setRelationshipDraft(draft); setRelationshipError(null); }}
+            onCancel={() => { setPendingConnection(null); setRelationshipError(null); }}
+            onCreate={createPendingRelationship}
+          />
+        ) : null;
+      })()}
       {settings && (
         <div className="overlay">
           <section className="dialog" role="dialog" aria-label="Settings">
@@ -416,23 +453,7 @@ function App() {
           </section>
         </div>
       )}
-      {edgeInfo && (
-        <div className="overlay">
-          <section className="dialog" role="dialog" aria-label="Connection details">
-            <header>
-              <strong>{edgeInfo.label || 'Connection'}</strong>
-              <button aria-label="Close" onClick={() => setEdgeInfo(null)}>
-                <X size={18} />
-              </button>
-            </header>
-            <div className="body">
-              {nodes.find((node) => node.id === edgeInfo.source)?.data.name} to{' '}
-              {nodes.find((node) => node.id === edgeInfo.target)?.data.name}
-              <p className="muted">Demo relationship. No live messages.</p>
-            </div>
-          </section>
-        </div>
-      )}
+      {edgeInfo && <RelationshipDetails edge={edgeInfo} agents={nodes} onClose={() => setEdgeInfo(null)} />}
     </div>
   );
 }

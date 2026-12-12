@@ -1,6 +1,7 @@
 import type { Viewport } from '@xyflow/react';
 
 import type { AgentEdge, AgentNode, StoredCanvasState } from '../types/canvas';
+import { normalizeRelationshipEdge } from './relationship';
 
 const STORAGE_KEY = 'agentango.canvas.v1';
 export const defaultViewport: Viewport = { x: 0, y: 0, zoom: 0.85 };
@@ -64,7 +65,7 @@ export function loadCanvasState(
       return fallback ? { ...node, data: { ...fallback.data, ...node.data } } : node;
     });
 
-    return { ...parsedValue, nodes };
+    return { ...parsedValue, nodes, edges: parsedValue.edges.map(normalizeRelationshipEdge) };
   } catch {
     return { version: 1, nodes: fallbackNodes, edges: fallbackEdges, viewport: defaultViewport };
   }

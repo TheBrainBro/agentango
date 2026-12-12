@@ -15,6 +15,7 @@ import type { AgentEdge, AgentNode as AgentNodeType } from '../types/canvas';
 import { AgentNode } from './AgentNode';
 import { buildProjectGroups } from './layout';
 import { ProjectGroupNode } from './ProjectGroupNode';
+import { RelationshipEdge } from './RelationshipEdge';
 
 import './canvas.css';
 
@@ -45,6 +46,8 @@ const nodeTypes = {
   projectGroup: ProjectGroupNode,
 };
 
+const edgeTypes = { relationship: RelationshipEdge };
+
 export function AgentCanvas({
   agents,
   edges,
@@ -67,6 +70,7 @@ export function AgentCanvas({
       nodes={nodes}
       edges={edges}
       nodeTypes={nodeTypes}
+      edgeTypes={edgeTypes}
       defaultViewport={defaultViewport}
       minZoom={0.2}
       maxZoom={1.8}
