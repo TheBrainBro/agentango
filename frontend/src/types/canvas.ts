@@ -1,7 +1,7 @@
-import type { Edge, Node, Viewport } from '@xyflow/react';
+import type { Edge, Node } from '@xyflow/react';
 import type { DataOrigin, RuntimeStatus } from '../runtime/contract';
 
-export type AgentProvider = 'Claude' | 'Claude Code' | 'Codex' | 'Simulator';
+export type AgentProvider = 'Claude Code' | 'Codex' | 'Simulator';
 export type AgentStatus = 'Working' | 'Waiting' | 'Needs attention' | 'Idle';
 
 export type ActionKind = 'approval' | 'blocker' | 'decision' | 'review';
@@ -13,13 +13,6 @@ export type AgentAction = {
   summary: string;
   age: string;
   resolvable?: boolean;
-};
-
-export type ChangeSummary = {
-  files: number;
-  additions: number;
-  deletions: number;
-  diff: string[];
 };
 
 export type AgentData = {
@@ -34,16 +27,12 @@ export type AgentData = {
   repository: string;
   status: AgentStatus;
   task: string;
-  issue?: number;
   definition: string;
   events: string[];
   actions?: AgentAction[];
-  changes?: ChangeSummary;
   origin: DataOrigin;
   sessionId?: string;
   sessionStatus?: RuntimeStatus;
-  runtimeEventCount?: number;
-  runtimeActionIds?: string[];
 };
 
 export type AgentNode = Node<AgentData, 'agent'>;
@@ -59,10 +48,3 @@ export type RelationshipData = {
 };
 
 export type AgentEdge = Edge<RelationshipData, 'relationship'>;
-export type StoredCanvasState = {
-  version: 1;
-  nodes: AgentNode[];
-  edges: AgentEdge[];
-  viewport: Viewport;
-};
-

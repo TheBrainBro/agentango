@@ -83,19 +83,3 @@ export function createRelationshipEdge(
     data,
   };
 }
-
-export function normalizeRelationshipEdge(edge: AgentEdge): AgentEdge {
-  if (edge.data?.kind) {
-    return { ...edge, type: 'relationship', label: relationshipLabels[edge.data.kind], animated: relationshipIsAnimated(edge.data) };
-  }
-  const label = String(edge.label ?? 'Connection').toLowerCase();
-  const kind: RelationshipKind = label === 'handoff' ? 'handoff' : label === 'review' ? 'review' : 'message';
-  const data: RelationshipData = {
-    kind,
-    summary: 'Legacy local relationship',
-    status: relationshipStatuses[kind],
-    artifacts: [],
-    createdAt: new Date(0).toISOString(),
-  };
-  return { ...edge, type: 'relationship', label: relationshipLabels[kind], animated: relationshipIsAnimated(data), data };
-}

@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { fixtureAgents, fixtureEdges } from '../test/fixtures';
 import {
   createRelationshipEdge,
-  normalizeRelationshipEdge,
   relationshipIsAnimated,
   validateRelationship,
 } from './relationship';
@@ -27,10 +26,5 @@ describe('agent relationships', () => {
   it('keeps dependencies static and animates pending handoffs', () => {
     expect(relationshipIsAnimated({ kind: 'dependency', summary: '', status: 'active', artifacts: [], createdAt: '' })).toBe(false);
     expect(relationshipIsAnimated({ kind: 'handoff', summary: '', status: 'pending', artifacts: [], createdAt: '' })).toBe(true);
-  });
-
-  it('migrates legacy relationship labels', () => {
-    const legacy = normalizeRelationshipEdge({ id: 'legacy', source: 'a', target: 'b', label: 'Handoff' } as never);
-    expect(legacy).toMatchObject({ type: 'relationship', label: 'Handoff', data: { kind: 'handoff', status: 'pending', summary: 'Legacy local relationship' } });
   });
 });

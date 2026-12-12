@@ -10,7 +10,7 @@ describe('agent creation', () => {
     expect(
       validateAgentDraft({
         name: ' ',
-        provider: 'Claude',
+        provider: 'Claude Code',
         model: '',
         reasoningEffort: '',
         approvalMode: 'ask',
