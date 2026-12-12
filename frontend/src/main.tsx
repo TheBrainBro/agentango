@@ -7,20 +7,16 @@ import {
   type XYPosition,
 } from '@xyflow/react';
 import {
-  Activity,
   ArrowUpRight,
   Folder,
-  Maximize2,
   Network,
-  PanelRight,
   Plus,
-  Send,
   Settings,
   Moon,
   Sun,
   X,
 } from 'lucide-react';
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import '@xyflow/react/dist/style.css';
@@ -36,6 +32,13 @@ import {
   type AgentDraft,
 } from './agents/creation';
 import { demoAgents, demoEdges } from './data/demo';
+import { AgentInspector } from './inspector/AgentInspector';
+import {
+  getEligibleHandoffAgents,
+  getInspectorSession,
+  initialInspectorState,
+  inspectorReducer,
+} from './inspector/state';
 import { loadStoredValue } from './storage';
 import { normalizeTheme, type Theme } from './theme';
 import type { AgentEdge, AgentNode } from './types/canvas';
@@ -48,9 +51,7 @@ type ContextMenu = {
 };
 
 const views = ['Canvas', 'Focus', 'Inbox'] as const;
-const inspectorTabs = ['Activity', 'Environments', 'Handoff'] as const;
 type View = (typeof views)[number];
-type InspectorTab = (typeof inspectorTabs)[number];
 
 function App() {
   const initialCanvas = useMemo(() => loadCanvasState(demoAgents, demoEdges), []);
@@ -59,8 +60,10 @@ function App() {
   const [viewport, setViewport] = useState(initialCanvas.viewport);
   const [selected, setSelected] = useState<string | null>(null);
   const [view, setView] = useState<View>('Canvas');
-  const [tab, setTab] = useState<InspectorTab>('Activity');
-  const [dock, setDock] = useState(false);
+  const [inspectorState, dispatchInspector] = useReducer(
+    inspectorReducer,
+    initialInspectorState,
+  );
   const [project, setProject] = useState('All projects');
   const [menu, setMenu] = useState<ContextMenu | null>(null);
   const [creating, setCreating] = useState(false);
@@ -72,13 +75,14 @@ function App() {
   const [theme, setTheme] = useState<Theme>(() =>
     normalizeTheme(loadStoredValue<unknown>('agentango.theme', 'dark')),
   );
-  const [message, setMessage] = useState('');
   const [edgeInfo, setEdgeInfo] = useState<AgentEdge | null>(null);
-  const [handoffTarget, setHandoffTarget] = useState('');
-  const [handoffText, setHandoffText] = useState('');
   const flow = useReactFlow();
 
   const agent = nodes.find((node) => node.id === selected);
+  const inspectorSession = agent
+    ? getInspectorSession(inspectorState, agent.id)
+    : null;
+  const handoffPeers = agent ? getEligibleHandoffAgents(nodes, agent) : [];
   const projects = Array.from(new Set(nodes.map((node) => node.data.project))).sort();
   const repositories = Array.from(
     new Set(
@@ -111,10 +115,6 @@ function App() {
 
   const openAgent = (id: string) => {
     setSelected(id);
-    setTab('Activity');
-    setMessage('');
-    setHandoffTarget('');
-    setHandoffText('');
   };
 
   const addAgent = (draft: AgentDraft) => {
@@ -147,6 +147,7 @@ function App() {
   }, []);
 
   const closeContextMenu = useCallback(() => setMenu(null), []);
+  const closeInspector = useCallback(() => setSelected(null), []);
 
   const addEvent = (id: string, text: string) => {
     setNodes((current) =>
@@ -175,146 +176,33 @@ function App() {
     setEdges((current) => changes.applyTo(current));
   };
 
-  const submitInstruction = (event: FormEvent) => {
-    event.preventDefault();
-    if (agent && message.trim()) {
-      addEvent(agent.id, `Demo instruction: ${message.trim()}`);
-      setMessage('');
-    }
+  const submitInstruction = (agentId: string, instruction: string) => {
+    if (instruction) addEvent(agentId, `Demo instruction: ${instruction}`);
   };
 
-  const sendHandoff = () => {
-    if (!agent || !handoffTarget || !handoffText.trim()) return;
+  const sendHandoff = (sourceId: string, targetId: string, summary: string) => {
+    const source = nodes.find((node) => node.id === sourceId);
+    const target = nodes.find((node) => node.id === targetId);
+    if (!source || !target || source.data.project !== target.data.project || !summary) {
+      return;
+    }
 
-    addEvent(agent.id, `Sent demo handoff: ${handoffText.trim()}`);
-    addEvent(handoffTarget, `Received demo handoff: ${handoffText.trim()}`);
+    addEvent(sourceId, `Sent demo handoff: ${summary}`);
+    addEvent(targetId, `Received demo handoff: ${summary}`);
     setEdges((current) => [
       ...current,
       {
         id: crypto.randomUUID(),
-        source: agent.id,
-        target: handoffTarget,
+        source: sourceId,
+        target: targetId,
         label: 'Handoff',
         animated: true,
       },
     ]);
-    setHandoffText('');
   };
 
-  const inspector =
-    agent && (
-      <section
-        className={`inspector ${dock ? 'docked' : 'floating'}`}
-        role="dialog"
-        aria-label="Agent details"
-      >
-        <header>
-          <div className={`mark small ${agent.data.provider.toLowerCase()}`}>
-            {agent.data.provider === 'Claude' ? 'CL' : 'CX'}
-          </div>
-          <div className="grow">
-            <strong>{agent.data.name}</strong>
-            <small>
-              {agent.data.provider} · {agent.data.project}
-            </small>
-          </div>
-          <button
-            title={dock ? 'Float inspector' : 'Dock inspector'}
-            onClick={() => setDock(!dock)}
-          >
-            {dock ? <Maximize2 size={18} /> : <PanelRight size={18} />}
-          </button>
-          <button aria-label="Close" onClick={() => setSelected(null)}>
-            <X size={18} />
-          </button>
-        </header>
-        <nav className="tabs">
-          {inspectorTabs.map((inspectorTab) => (
-            <button
-              key={inspectorTab}
-              className={tab === inspectorTab ? 'active' : ''}
-              onClick={() => setTab(inspectorTab)}
-            >
-              {inspectorTab}
-            </button>
-          ))}
-        </nav>
-        <div className="body">
-          {tab === 'Activity' && (
-            <>
-              <label>Agent definition</label>
-              <p>{agent.data.definition || 'No definition yet.'}</p>
-              <label>Activity</label>
-              {agent.data.events.map((event, index) => (
-                <div className="event" key={`${event}-${index}`}>
-                  <Activity size={14} />
-                  {event}
-                </div>
-              ))}
-              <form onSubmit={submitInstruction}>
-                <textarea
-                  value={message}
-                  onChange={(event) => setMessage(event.target.value)}
-                  placeholder="Send an instruction..."
-                />
-                <button className="primary" type="submit">
-                  <Send size={15} /> Send
-                </button>
-              </form>
-            </>
-          )}
-          {tab === 'Environments' && (
-            <>
-              <p className="muted">Illustrative workflow only. No Git operations are connected.</p>
-              {['Work branch', 'Develop', 'Staging', 'Preproduction', 'Production'].map(
-                (environment) => (
-                  <div className="event" key={environment}>
-                    {environment}
-                    <span className="muted">Not connected</span>
-                  </div>
-                ),
-              )}
-            </>
-          )}
-          {tab === 'Handoff' && (
-            <>
-              <label>Send a demo handoff</label>
-              <select
-                value={handoffTarget}
-                onChange={(event) => setHandoffTarget(event.target.value)}
-              >
-                <option value="">Select an agent</option>
-                {nodes
-                  .filter(
-                    (node) =>
-                      node.id !== agent.id && node.data.project === agent.data.project,
-                  )
-                  .map((node) => (
-                    <option key={node.id} value={node.id}>
-                      {node.data.name}
-                    </option>
-                  ))}
-              </select>
-              <textarea
-                placeholder="Handoff summary"
-                value={handoffText}
-                onChange={(event) => setHandoffText(event.target.value)}
-              />
-              <button
-                className="primary"
-                disabled={!handoffTarget || !handoffText.trim()}
-                onClick={sendHandoff}
-              >
-                Send handoff
-              </button>
-            </>
-          )}
-        </div>
-      </section>
-    );
-
   return (
-    <div className="app">
+    <div className={`app ${agent && inspectorState.docked ? 'has-docked-inspector' : ''}`}>
       <header className="top">
         <div className="brand">
           <Network size={22} /> Agentango <small>DEMO</small>
@@ -418,8 +306,21 @@ function App() {
           onCreate={() => openCreation('canvas', { x: menu.flowX, y: menu.flowY })}
         />
       )}
-      {agent && !dock && <div className="backdrop" onClick={() => setSelected(null)} />}
-      {inspector}
+      {agent && !inspectorState.docked && (
+        <div className="backdrop" onClick={closeInspector} />
+      )}
+      {agent && inspectorSession && (
+        <AgentInspector
+          agent={agent}
+          peers={handoffPeers}
+          docked={inspectorState.docked}
+          session={inspectorSession}
+          onAction={dispatchInspector}
+          onClose={closeInspector}
+          onInstruction={submitInstruction}
+          onHandoff={sendHandoff}
+        />
+      )}
       {creating && (
         <AgentCreationDialog
           draft={creationDraft}
