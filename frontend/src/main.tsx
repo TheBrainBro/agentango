@@ -10,8 +10,6 @@ import {
   Network,
   Plus,
   Settings,
-  Moon,
-  Sun,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
@@ -45,7 +43,6 @@ import { InboxView } from './inbox/InboxView';
 import { Onboarding } from './onboarding/Onboarding';
 import { AgentInspector } from './inspector/AgentInspector';
 import {
-  getEligibleHandoffAgents,
   getInspectorSession,
   initialInspectorState,
   inspectorReducer,
@@ -56,8 +53,10 @@ import { normalizeTheme, type Theme } from './theme';
 import type { AgentEdge, AgentNode } from './types/canvas';
 import { applyRuntimeEvent } from './runtime/projection';
 import { RemoteRuntimeAdapter } from './runtime/RemoteRuntimeAdapter';
+import { needsNewSession } from './runtime/session';
 import { AgentangoApi } from './api/client';
 import type { ApiAgent, ProjectBootstrap } from './api/contracts';
+import { SettingsDialog } from './settings/SettingsDialog';
 
 type ContextMenu = {
   clientX: number;
@@ -109,13 +108,13 @@ function App() {
   const inspectorSession = agent
     ? getInspectorSession(inspectorState, agent.id)
     : null;
-  const handoffPeers = agent ? getEligibleHandoffAgents(nodes, agent) : [];
   const projects = Array.from(new Set(nodes.map((node) => node.data.project))).sort();
   const projectLabels = new Map(nodes.map((node) => [node.data.project, node.data.projectName ?? node.data.project]));
   const projectSubscriptionKey = projects.join('\u0000');
-  const repositories = localBootstraps
-      .find((item) => item.project.name === creationDraft.project)?.repositories.map((item) => item.name) ?? []
-  const creationProjects = localBootstraps.map((item) => item.project.name);
+  const creationProjects = localBootstraps.map((item) => ({
+    name: item.project.name,
+    repositories: item.repositories.map((repository) => repository.name),
+  }));
   const filteredNodes = useMemo(
     () =>
       project === 'All projects'
@@ -205,7 +204,7 @@ function App() {
     const bootstrap = localBootstraps.find((item) => item.project.name === draft.project);
     const repository = bootstrap?.repositories.find((item) => item.name === draft.repository);
     if (!bootstrap || !repository) {
-      setRuntimeError('Choose an existing local project and repository.');
+      setRuntimeError('Choose an existing local project and codebase.');
       return;
     }
     const position = creationPosition ?? flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
@@ -225,6 +224,12 @@ function App() {
   };
 
   const openCreation = (mode: 'toolbar' | 'canvas', position: XYPosition) => {
+    const firstProject = localBootstraps[0];
+    setCreationDraft({
+      ...emptyAgentDraft,
+      project: firstProject?.project.name ?? '',
+      repository: firstProject?.repositories[0]?.name ?? '',
+    });
     setCreationMode(mode);
     setCreationPosition(position);
     setMenu(null);
@@ -273,9 +278,18 @@ function App() {
 
   const submitInstruction = (agentId: string, instruction: string) => {
     const target = nodes.find((node) => node.id === agentId);
-    if (!target?.data.sessionId || !instruction) return;
+    if (!target || !instruction) return;
     setRuntimeError(null);
-    void runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId, commandId: crypto.randomUUID(), instruction })
+    if (needsNewSession(target.data)) {
+      void runtime.start({ projectId: target.data.project, agentId, provider: 'Simulator', instruction })
+        .then((session) => setNodes((current) => current.map((candidate) => candidate.id === agentId ? {
+          ...candidate,
+          data: { ...candidate.data, task: instruction, sessionId: session.id, sessionStatus: session.status, status: 'Working' },
+        } : candidate)))
+        .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+      return;
+    }
+    void runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId!, commandId: crypto.randomUUID(), instruction })
       .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
@@ -296,28 +310,10 @@ function App() {
       .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
-  const sendHandoff = (sourceId: string, targetId: string, summary: string) => {
-    const source = nodes.find((node) => node.id === sourceId);
-    const target = nodes.find((node) => node.id === targetId);
-    if (!source || !target || source.data.project !== target.data.project || !summary) {
-      return;
-    }
-
-    submitInstruction(sourceId, `Send handoff to ${target.data.name}: ${summary}`);
-    submitInstruction(targetId, `Received handoff from ${source.data.name}: ${summary}`);
-    setEdges((current) => {
-      const connection: Connection = { source: sourceId, target: targetId, sourceHandle: null, targetHandle: null };
-      if (validateRelationship(connection, 'handoff', nodes, current)) return current;
-      return [...current, createRelationshipEdge(connection, { kind: 'handoff', summary, artifacts: '' }, crypto.randomUUID())];
-    });
-  };
-
   return (
     <div className={`app ${agent && inspectorState.docked ? 'has-docked-inspector' : ''}`}>
       <header className="top">
-        <div className="brand">
-          <Network size={22} /> Agentango <small>LOCAL · SIMULATOR RUNTIME</small>
-        </div>
+        <div className="brand"><Network size={22} /> Agentango</div>
         <nav>
           {views.map((nextView) => (
             <button
@@ -369,8 +365,6 @@ function App() {
             {projectName === 'All projects' ? projectName : projectLabels.get(projectName)}
           </button>
         ))}
-        <label>Provider usage</label>
-        <small>Real provider usage is not connected yet</small>
       </aside>
       <main>
         {runtimeError && <div className="canvas-notice" role="alert">{runtimeError}<button aria-label="Dismiss runtime error" onClick={() => setRuntimeError(null)}><X size={14} /></button></div>}
@@ -444,20 +438,23 @@ function App() {
       {agent && inspectorSession && (
         <AgentInspector
           agent={agent}
-          peers={handoffPeers}
           docked={inspectorState.docked}
           session={inspectorSession}
           onAction={dispatchInspector}
           onClose={closeInspector}
           onInstruction={submitInstruction}
-          onHandoff={sendHandoff}
+          onOpenFocus={() => {
+            setSelected(agent.id);
+            setSelectedAction(null);
+            setView('Focus');
+            setInspectorOpen(false);
+          }}
         />
       )}
       {creating && (
         <AgentCreationDialog
           draft={creationDraft}
           projects={creationProjects}
-          repositories={repositories}
           creationMode={creationMode}
           onChange={setCreationDraft}
           onCancel={closeCreation}
@@ -479,50 +476,7 @@ function App() {
           />
         ) : null;
       })()}
-      {settings && (
-        <div className="overlay">
-          <section className="dialog" role="dialog" aria-label="Settings">
-            <header>
-              <strong>Settings</strong>
-              <button aria-label="Close" onClick={() => setSettings(false)}>
-                <X size={18} />
-              </button>
-            </header>
-            <div className="body">
-              <fieldset className="theme-setting">
-                <legend>Appearance</legend>
-                <div className="theme-options">
-                  <button
-                    type="button"
-                    className={theme === 'dark' ? 'active' : ''}
-                    aria-pressed={theme === 'dark'}
-                    onClick={() => setTheme('dark')}
-                  >
-                    <Moon size={16} /> Dark
-                  </button>
-                  <button
-                    type="button"
-                    className={theme === 'light' ? 'active' : ''}
-                    aria-pressed={theme === 'light'}
-                    onClick={() => setTheme('light')}
-                  >
-                    <Sun size={16} /> Light
-                  </button>
-                </div>
-              </fieldset>
-              <label className="preference-toggle">
-                <input
-                  type="checkbox"
-                  checked={sound}
-                  onChange={(event) => setSound(event.target.checked)}
-                />
-                Notification sounds (preference only)
-              </label>
-              <p className="muted">Native notifications and provider usage are not connected.</p>
-            </div>
-          </section>
-        </div>
-      )}
+      {settings && <SettingsDialog theme={theme} sound={sound} onThemeChange={setTheme} onSoundChange={setSound} onClose={() => setSettings(false)} />}
       {edgeInfo && <RelationshipDetails edge={edgeInfo} agents={nodes} onClose={() => setEdgeInfo(null)} />}
     </div>
   );
@@ -544,6 +498,9 @@ function runtimeErrorMessage(error: unknown): string {
 function nodeFromApi(agent: ApiAgent, bootstrap: ProjectBootstrap, position: XYPosition): AgentNode {
   const repository = bootstrap.repositories.find((item) => item.id === agent.repositoryId);
   const session = bootstrap.sessions.find((item) => item.agentId === agent.id);
+  const firstTask = session
+    ? bootstrap.events.find((event) => event.sessionId === session.id && event.type === 'message.created' && event.role === 'user')
+    : undefined;
   return {
     id: agent.id,
     type: 'agent',
@@ -557,11 +514,12 @@ function nodeFromApi(agent: ApiAgent, bootstrap: ProjectBootstrap, position: XYP
       repository: repository?.name ?? 'No repository',
       repositoryId: repository?.id ?? null,
       status: session ? runtimeStatusToAgentStatus(session.status) : 'Idle',
-      task: agent.definition.split('\n')[0] || 'No active task',
+      task: firstTask?.type === 'message.created' ? firstTask.content : agent.definition.split('\n')[0] || 'Ready for a new task',
       definition: agent.definition,
       events: [],
       origin: session?.origin ?? 'unavailable',
       sessionId: session?.id,
+      sessionStatus: session?.status,
     },
   };
 }

@@ -5,7 +5,7 @@ import type { AgentNode } from '../types/canvas';
 export const AGENT_WIDTH = 248;
 export const AGENT_HEIGHT = 164;
 const GROUP_PADDING_X = 72;
-const GROUP_PADDING_TOP = 112;
+const GROUP_PADDING_TOP = 88;
 const GROUP_PADDING_BOTTOM = 64;
 const GROUP_MIN_WIDTH = 440;
 const GROUP_MIN_HEIGHT = 330;

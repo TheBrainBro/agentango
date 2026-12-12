@@ -21,10 +21,10 @@ export const emptyAgentDraft: AgentDraft = {
 export function validateAgentDraft(draft: AgentDraft): AgentDraftErrors {
   const errors: AgentDraftErrors = {};
 
-  if (!draft.name.trim()) errors.name = 'Enter a descriptive agent name.';
-  if (!draft.project.trim()) errors.project = 'Choose or enter a project.';
-  if (!draft.repository.trim()) errors.repository = 'Choose or enter a repository.';
-  if (!draft.instruction.trim()) errors.instruction = 'Enter an initial instruction.';
+  if (!draft.name.trim()) errors.name = 'Enter an agent name.';
+  if (!draft.project.trim()) errors.project = 'Choose a project.';
+  if (!draft.repository.trim()) errors.repository = 'Choose a codebase.';
+  if (!draft.instruction.trim()) errors.instruction = 'Describe the first task.';
 
   return errors;
 }

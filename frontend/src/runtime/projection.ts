@@ -17,7 +17,10 @@ export function applyRuntimeEvent(agents: AgentNode[], event: RuntimeEvent): Age
   return agents.map((agent) => {
     if (agent.id !== event.agentId || agent.data.project !== event.projectId) return agent;
     const data = { ...agent.data, origin: event.origin, sessionId: event.sessionId };
-    if (event.type === 'session.status_changed') data.status = statusMap[event.status];
+    if (event.type === 'session.status_changed') {
+      data.status = statusMap[event.status];
+      data.sessionStatus = event.status;
+    }
     if (event.type === 'message.created') appendTransientEvent(data, `${event.role === 'user' ? 'You' : 'Agent'}: ${event.content}`);
     if (event.type === 'activity.reported') appendTransientEvent(data, event.summary);
     if (event.type === 'session.cancelled') appendTransientEvent(data, 'Session cancelled');

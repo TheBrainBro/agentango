@@ -40,13 +40,13 @@ The canvas provides project and repository context, independently draggable agen
 
 Provider marks remain Agentango-specific placeholders while redistribution terms for official assets and the project license are undecided.
 
-An empty installation opens a persistent setup flow for the first project, repository, agent and Simulator session. Additional agents can be created from the toolbar at the center of the current view or from the canvas context menu at an exact position.
+An empty installation opens a persistent setup flow for the first project, codebase, agent and task. Additional agents can be created from the toolbar at the center of the current view or from the canvas context menu at an exact position. Runtime implementation details remain hidden from the product-facing forms.
 
 The interface uses dark mode by default. Dark and light preferences can be changed in Settings and are stored locally in the browser.
 
-Selecting an agent opens a centered inspector with Activity, Environments and Handoff sections. The inspector can be docked to the right without losing the active tab or unsent drafts, and each agent keeps its own in-memory inspector state for the current browser session. Instructions are persisted through the Simulator runtime. Environment actions and handoff delivery remain unavailable.
+Selecting an agent opens a centered inspector with Activity and Environments sections and a direct route to Focus. The inspector can be docked to the right without losing the active tab or unsent drafts, and each agent keeps its own in-memory inspector state for the current browser session. Agents are reusable identities: completing a task leaves the agent idle, and assigning another task starts a new persistent session. Environment configuration and handoff delivery remain deferred.
 
-Focus provides a dedicated workspace for one agent with its persistent conversation and activity, an instruction composer and a change summary placeholder. Inbox projects persistent approvals from Django. Opening an item navigates to the related Focus context without approving or changing any external system by itself. The active view, project and Focus selection are stored locally with a versioned schema, while unsent drafts remain limited to the current browser session.
+Focus provides a dedicated project view for one agent with its current task, persistent conversation and activity, and a task composer. Inbox projects persistent approvals from Django. Opening an item navigates to the related Focus context without approving or changing any external system by itself. The active view, project and Focus selection are stored locally with a versioned schema, while unsent drafts remain limited to the current browser session.
 
 Canvas relationships are typed as messages, dependencies, handoffs or review requests. Dragging between agents in the same project opens a confirmation dialog for a summary and optional artifact references. Selecting a relationship shows its simulated payload, status and artifacts. Cross-project, self and duplicate relationships are rejected, and no relationship delivers a real message or changes an external system.
 
