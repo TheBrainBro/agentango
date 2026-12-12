@@ -1,6 +1,7 @@
 import json
 import uuid
 from pathlib import Path
+from unittest.mock import patch
 
 from django.db import OperationalError
 from django.test import Client, TestCase
@@ -51,6 +52,25 @@ class LocalApiTests(TestCase):
         self.assertEqual(payload["cursor"], 1)
         self.assertEqual([item["id"] for item in payload["agents"]], [str(self.agent.id)])
         self.assertNotIn(str(other[2].id), response.content.decode())
+
+    @patch("agents.api.views.provider_catalog")
+    def test_provider_catalog_exposes_availability(self, catalog):
+        catalog.return_value = [
+            {
+                "id": "claude-code",
+                "name": "Claude Code",
+                "available": True,
+                "authenticated": True,
+                "version": "2.1.346",
+                "reason": None,
+                "capabilities": {"start": "supported"},
+            }
+        ]
+
+        response = self.client.get("/api/v1/providers/", HTTP_ORIGIN=self.origin)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["results"][0]["name"], "Claude Code")
 
     def test_creates_persistent_project_and_repository(self):
         project_response = self.post(

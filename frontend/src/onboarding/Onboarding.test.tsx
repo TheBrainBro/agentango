@@ -8,6 +8,7 @@ describe('local onboarding', () => {
   it('persists the first project, repository, agent and session in order', async () => {
     const calls: string[] = [];
     const api = {
+      providers: vi.fn(async () => { calls.push('providers'); return [{ id: 'claude-code', name: 'Claude Code', available: true, authenticated: true }]; }),
       createProject: vi.fn(async () => { calls.push('project'); return { id: 'project-1' }; }),
       createRepository: vi.fn(async () => { calls.push('repository'); return { id: 'repository-1' }; }),
       createAgent: vi.fn(async () => { calls.push('agent'); return { id: 'agent-1' }; }),
@@ -28,7 +29,7 @@ describe('local onboarding', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create project' }));
 
     await waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
-    expect(calls).toEqual(['project', 'repository', 'agent', 'session']);
+    expect(calls).toEqual(['providers', 'project', 'repository', 'agent', 'session']);
   });
 
   it('derives the internal repository name from the project location', () => {
