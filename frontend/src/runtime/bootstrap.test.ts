@@ -24,6 +24,17 @@ describe('nodes from the project bootstrap', () => {
     expect(agent.data.actions).toEqual([expect.objectContaining({ id: 'approval-1', resolvable: true })]);
   });
 
+  it('shows the newest session even when only an older one has events', () => {
+    const data = bootstrap('starting');
+    data.approvals = [];
+    data.events = [{
+      schemaVersion: 1, eventId: 'event-1', sequence: 1, projectSequence: 1, occurredAt: '2026-12-12T00:00:00Z',
+      projectId: 'project-1', agentId: 'agent-1', sessionId: 'session-0', origin: 'live', type: 'session.status_changed', status: 'cancelled',
+    }];
+
+    expect(nodesFromBootstrap(data)[0].data).toMatchObject({ sessionId: 'session-1', sessionStatus: 'starting', status: 'Working' });
+  });
+
   it('ignores approvals left unanswered by a session that ended', () => {
     expect(nodesFromBootstrap(bootstrap('failed'))[0].data.actions).toEqual([]);
   });

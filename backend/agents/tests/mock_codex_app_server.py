@@ -89,6 +89,19 @@ for raw_line in sys.stdin:
                     },
                 }
             )
+        elif instruction == "reconnect":
+            send(
+                {
+                    "method": "error",
+                    "params": {
+                        "threadId": "thread-mock",
+                        "turnId": active_turn_id,
+                        "error": {"message": "Reconnecting 1/5"},
+                        "willRetry": True,
+                    },
+                }
+            )
+            complete_turn(active_turn_id)
         elif instruction == "wait for cancellation":
             continue
         elif instruction == "print a large file":

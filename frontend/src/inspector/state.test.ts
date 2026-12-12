@@ -40,6 +40,13 @@ describe('inspector state', () => {
     );
   });
 
+  it('restores a rejected instruction unless something else was written', () => {
+    const restored = inspectorReducer(initialInspectorState, { type: 'restore-instruction', agentId: 'agent-campaign', value: 'Run tests' });
+    const kept = inspectorReducer(restored, { type: 'restore-instruction', agentId: 'agent-campaign', value: 'Older text' });
+
+    expect(getInspectorSession(kept, 'agent-campaign').instructionDraft).toBe('Run tests');
+  });
+
   it('clears only the selected agent composer', () => {
     const withDrafts = inspectorReducer(
       inspectorReducer(initialInspectorState, {

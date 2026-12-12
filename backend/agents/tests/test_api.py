@@ -210,6 +210,19 @@ class LocalApiTests(TestCase):
 
         self.assertIn(f'"projectId":"{self.project.id}"', encoded)
 
+    def test_session_for_an_agent_of_another_project_is_not_found(self):
+        _, _, other_agent, _ = create_domain("Other")
+        response = self.post(
+            f"/api/v1/projects/{self.project.id}/sessions/",
+            {
+                "agentId": str(other_agent.id),
+                "instruction": "Start",
+                "commandId": str(uuid.uuid4()),
+            },
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["error"]["code"], "not_found")
+
     def test_agent_can_be_archived_after_its_session_finishes(self):
         self.session.status = "completed"
         self.session.ended_at = timezone.now()

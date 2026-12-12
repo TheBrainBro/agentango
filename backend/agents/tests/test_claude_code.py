@@ -121,6 +121,35 @@ class ClaudeCodeProviderTests(TransactionTestCase):
         self.assertEqual(self.session.status, RuntimeStatus.FAILED)
         self.assertIn("session.failed", self.event_types())
 
+    def test_keeps_waiting_while_another_approval_is_pending(self):
+        async def pending(count):
+            for _ in range(200):
+                if len(self.provider.pending_approvals) == count:
+                    return list(self.provider.pending_approvals)
+                await asyncio.sleep(0.01)
+            self.fail(f"There were never {count} pending approvals.")
+
+        async def scenario():
+            requests = [
+                asyncio.create_task(self.provider._can_use_tool("Bash", {"command": name}, None))
+                for name in ("first", "second")
+            ]
+            approvals = await pending(2)
+            for approval_id in approvals:
+                await self.provider.resolve_approval(approval_id, "approved")
+                await asyncio.wait(requests, return_when=asyncio.FIRST_COMPLETED)
+            await asyncio.gather(*requests)
+
+        async_to_sync(scenario)()
+
+        statuses = Event.objects.filter(
+            session=self.session, type="session.status_changed"
+        ).order_by("session_sequence")
+        self.assertEqual(
+            [event.payload["status"] for event in statuses][-2:],
+            ["waiting_for_approval", "running"],
+        )
+
     def test_cancelling_a_turn_is_not_reported_as_a_failure(self):
         async def scenario():
             task = asyncio.create_task(self.provider.start("wait", "command-1"))

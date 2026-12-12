@@ -33,6 +33,38 @@ describe('local onboarding', () => {
     expect(calls).toEqual(['providers', 'project', 'repository', 'agent', 'session']);
   });
 
+  it('can be retried with another location after the first task could not start', async () => {
+    const api = {
+      providers: vi.fn(async () => [{ id: 'codex', name: 'Codex', available: true, authenticated: true, configuration: { models: [], reasoningEfforts: [], approvalModes: ['ask'] } }]),
+      createProject: vi.fn(async () => ({ id: 'project-1' })),
+      createRepository: vi.fn(async (_projectId: string, input: { localPath: string }) => ({ id: input.localPath })),
+      createAgent: vi.fn(async () => ({ id: 'agent-1' })),
+      deleteAgent: vi.fn(async () => undefined),
+      startSession: vi.fn().mockRejectedValueOnce(new Error('The codebase folder does not exist.')).mockResolvedValue({ id: 'session-1' }),
+    };
+    const onComplete = vi.fn(async () => undefined);
+    render(<Onboarding api={api as unknown as AgentangoApi} onComplete={onComplete} />);
+    await waitFor(() => expect(screen.getByLabelText('Agent provider')).toHaveValue('Codex'));
+
+    fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Alpha' } });
+    fireEvent.change(screen.getByLabelText('Project location'), { target: { value: '/wrong/app' } });
+    fireEvent.change(screen.getByLabelText('Agent name'), { target: { value: 'Builder' } });
+    fireEvent.change(screen.getByLabelText('What should this agent do first?'), { target: { value: 'Inspect' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('does not exist');
+
+    fireEvent.change(screen.getByLabelText('Project location'), { target: { value: '/right/app' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }));
+
+    await waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
+    expect(api.createProject).toHaveBeenCalledOnce();
+    expect(api.deleteAgent).toHaveBeenCalledWith('project-1', 'agent-1');
+    expect(api.createRepository.mock.calls.map(([, input]) => input)).toEqual([
+      { name: 'app', localPath: '/wrong/app' },
+      { name: 'app-2', localPath: '/right/app' },
+    ]);
+  });
+
   it('derives the internal repository name from the project location', () => {
     expect(repositoryNameFromPath('/Users/name/Workspace/agentango/')).toBe('agentango');
     expect(repositoryNameFromPath('C:\\Projects\\agentango')).toBe('agentango');

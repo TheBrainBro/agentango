@@ -8,6 +8,7 @@ class FakeEventSource {
   static instances: FakeEventSource[] = [];
   onerror: (() => void) | null = null;
   closed = false;
+  readyState = 1;
   private listeners: Array<(message: MessageEvent<string>) => void> = [];
   constructor() { FakeEventSource.instances.push(this); }
   addEventListener(_type: string, listener: (message: MessageEvent<string>) => void) { this.listeners.push(listener); }
@@ -65,5 +66,32 @@ describe('remote runtime subscriptions', () => {
 
     expect(FakeEventSource.instances[0].closed).toBe(true);
     expect(received).toEqual([3, 4, 5]);
+  });
+
+  it('opens a new stream when the browser gives up on the old one', () => {
+    vi.useFakeTimers();
+    try {
+      const unsubscribe = new RemoteRuntimeAdapter(api, vi.fn()).subscribe('project-1', vi.fn());
+      const [first] = FakeEventSource.instances;
+
+      // A network failure: the browser reconnects by itself.
+      first.readyState = 0;
+      first.onerror?.();
+      vi.runAllTimers();
+      expect(FakeEventSource.instances).toHaveLength(1);
+
+      first.readyState = 2;
+      first.onerror?.();
+      vi.runAllTimers();
+      expect(FakeEventSource.instances).toHaveLength(2);
+
+      FakeEventSource.instances[1].readyState = 2;
+      FakeEventSource.instances[1].onerror?.();
+      unsubscribe();
+      vi.runAllTimers();
+      expect(FakeEventSource.instances).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
