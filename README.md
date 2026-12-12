@@ -68,20 +68,29 @@ This installs frontend dependencies from `package-lock.json`, creates `backend/.
 
 ## Run locally
 
-Start the backend:
+Start the backend and frontend together:
+
+```sh
+make migrate
+make dev
+```
+
+The API binds only to `127.0.0.1:8000`, and Vite prints the frontend URL. Stop both processes with `Ctrl+C`.
+
+To run them separately, start the backend:
 
 ```sh
 make migrate
 make dev-backend
 ```
 
-The API binds only to `127.0.0.1:8000`. Verify it with:
+Verify the backend with:
 
 ```sh
 curl http://127.0.0.1:8000/api/health/
 ```
 
-In a second terminal, start the frontend:
+Then start the frontend in a second terminal:
 
 ```sh
 make dev-frontend
