@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+import json
+import sys
+
+
+def send(message):
+    print(json.dumps(message, separators=(",", ":")), flush=True)
+
+
+def complete_turn(turn_id, content="Mock Codex response"):
+    send(
+        {
+            "method": "item/agentMessage/delta",
+            "params": {
+                "threadId": "thread-mock",
+                "turnId": turn_id,
+                "itemId": "message-1",
+                "delta": content,
+            },
+        }
+    )
+    send(
+        {
+            "method": "item/completed",
+            "params": {
+                "threadId": "thread-mock",
+                "turnId": turn_id,
+                "item": {"id": "message-1", "type": "agentMessage", "text": content},
+            },
+        }
+    )
+    send(
+        {
+            "method": "turn/completed",
+            "params": {
+                "threadId": "thread-mock",
+                "turn": {"id": turn_id, "items": [], "status": "completed"},
+            },
+        }
+    )
+
+
+approval_request_id = None
+active_turn_id = None
+for raw_line in sys.stdin:
+    message = json.loads(raw_line)
+    method = message.get("method")
+    request_id = message.get("id")
+    params = message.get("params") or {}
+    if method == "initialize":
+        send({"id": request_id, "result": {"serverInfo": {"name": "mock", "version": "1"}}})
+    elif method == "initialized":
+        continue
+    elif method in {"thread/start", "thread/resume"}:
+        thread_id = params.get("threadId", "thread-mock")
+        send({"id": request_id, "result": {"thread": {"id": thread_id}}})
+    elif method == "account/rateLimits/read":
+        send(
+            {
+                "id": request_id,
+                "result": {
+                    "rateLimits": {
+                        "limitId": "codex",
+                        "primary": {"usedPercent": 25, "resetsAt": 4102444800},
+                    }
+                },
+            }
+        )
+    elif method == "turn/start":
+        instruction = params["input"][0]["text"]
+        active_turn_id = "turn-mock"
+        send({"id": request_id, "result": {"turn": {"id": active_turn_id}}})
+        if instruction == "invalid json":
+            print("not-json", flush=True)
+            break
+        if instruction == "request approval":
+            approval_request_id = 900
+            send(
+                {
+                    "id": approval_request_id,
+                    "method": "item/commandExecution/requestApproval",
+                    "params": {
+                        "threadId": "thread-mock",
+                        "turnId": active_turn_id,
+                        "itemId": "command-1",
+                        "startedAtMs": 1,
+                        "command": "git status",
+                    },
+                }
+            )
+        elif instruction == "wait for cancellation":
+            continue
+        else:
+            complete_turn(active_turn_id)
+    elif request_id == approval_request_id:
+        complete_turn(active_turn_id, f"Approval decision: {message['result']['decision']}")
+    elif method == "turn/interrupt":
+        send({"id": request_id, "result": {}})
+        send(
+            {
+                "method": "turn/completed",
+                "params": {
+                    "threadId": "thread-mock",
+                    "turn": {"id": active_turn_id, "items": [], "status": "interrupted"},
+                },
+            }
+        )

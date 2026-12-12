@@ -1,11 +1,17 @@
+import asyncio
 import json
+from pathlib import Path
 from subprocess import CompletedProcess
 from unittest.mock import patch
 
-from django.test import SimpleTestCase
+from asgiref.sync import async_to_sync, sync_to_async
+from django.test import SimpleTestCase, TransactionTestCase
+from django.utils import timezone
 
-from agents.runtime.availability import claude_code_availability
+from agents.models import Agent, Approval, Event, Project, Repository, RuntimeStatus, Session
+from agents.runtime.availability import claude_code_availability, codex_availability
 from agents.runtime.claude_code import _approval_summary
+from agents.runtime.codex_app_server import CodexAppServerProvider
 
 
 class ClaudeCodeAvailabilityTests(SimpleTestCase):
@@ -40,3 +46,150 @@ class ClaudeCodeAvailabilityTests(SimpleTestCase):
 
         self.assertIn("git status", summary)
         self.assertNotIn("must-not-appear", summary)
+
+
+class CodexAvailabilityTests(SimpleTestCase):
+    @patch("agents.runtime.availability.shutil.which", return_value=None)
+    def test_reports_missing_cli_without_reading_credentials(self, _which):
+        availability = codex_availability()
+
+        self.assertFalse(availability.available)
+        self.assertFalse(availability.authenticated)
+        self.assertEqual(availability.reason, "Codex is not installed.")
+
+    @patch("agents.runtime.availability.shutil.which", return_value="/usr/bin/codex")
+    @patch("agents.runtime.availability.subprocess.run")
+    def test_uses_official_login_status(self, run, _which):
+        run.side_effect = [
+            CompletedProcess([], 0, stdout="codex-cli 0.177.1\n", stderr=""),
+            CompletedProcess([], 0, stdout="Logged in using ChatGPT\n", stderr=""),
+        ]
+
+        availability = codex_availability()
+
+        self.assertTrue(availability.available)
+        self.assertTrue(availability.authenticated)
+        self.assertEqual(run.call_args_list[1].args[0], ["/usr/bin/codex", "login", "status"])
+
+
+class CodexAppServerProviderTests(TransactionTestCase):
+    reset_sequences = True
+
+    def setUp(self):
+        self.project = Project.objects.create(name="Codex test", slug="codex-test")
+        self.repository = Repository.objects.create(
+            project=self.project,
+            name="agentango",
+            local_path=str(Path(__file__).parents[3]),
+        )
+        self.agent = Agent.objects.create(
+            project=self.project,
+            repository=self.repository,
+            name="Codex agent",
+            provider="Codex",
+        )
+        self.session = Session.objects.create(
+            project=self.project,
+            agent=self.agent,
+            provider="Codex",
+            status=RuntimeStatus.STARTING,
+            started_at=timezone.now(),
+        )
+        self.executable = str(Path(__file__).with_name("mock_codex_app_server.py"))
+
+    def provider(self):
+        return CodexAppServerProvider(
+            self.session.id,
+            self.project.id,
+            self.agent.id,
+            self.repository.local_path,
+            executable=self.executable,
+        )
+
+    def test_streams_success_and_supported_rate_limits(self):
+        async_to_sync(self.provider().start)("say hello", "command-1")
+
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.provider_session_id, "thread-mock")
+        self.assertEqual(
+            self.session.status,
+            RuntimeStatus.WAITING_FOR_INPUT,
+            list(Event.objects.filter(session=self.session).values("type", "payload")),
+        )
+        self.assertTrue(
+            Event.objects.filter(
+                session=self.session,
+                type="message.created",
+                payload__content="Mock Codex response",
+            ).exists()
+        )
+        rate_limit = Event.objects.filter(
+            session=self.session, type="rate_limit.reported"
+        ).first()
+        self.assertEqual(rate_limit.payload["rateLimitType"], "codex")
+        self.assertEqual(rate_limit.payload["utilization"], 0.25)
+
+    def test_waits_for_explicit_approval_and_returns_decision(self):
+        async def scenario():
+            provider = self.provider()
+            task = asyncio.create_task(provider.start("request approval", "command-1"))
+            approval = None
+            for _ in range(100):
+                find_approval = sync_to_async(
+                    Approval.objects.filter(session=self.session).first
+                )
+                approval = await find_approval()
+                if approval:
+                    break
+                await asyncio.sleep(0.01)
+            self.assertIsNotNone(approval)
+            await provider.resolve_approval(approval.id, "rejected")
+            await task
+
+        async_to_sync(scenario)()
+
+        message = Event.objects.filter(
+            session=self.session, type="message.created", payload__role="assistant"
+        ).get()
+        self.assertEqual(message.payload["content"], "Approval decision: decline")
+
+    def test_records_invalid_server_output_as_recoverable_failure(self):
+        async_to_sync(self.provider().start)("invalid json", "command-1")
+
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.FAILED)
+        failure = Event.objects.get(session=self.session, type="session.failed")
+        self.assertEqual(failure.payload["code"], "provider_failure")
+        self.assertTrue(failure.payload["recoverable"])
+
+    def test_interrupts_the_active_turn_before_cancelling(self):
+        async def scenario():
+            provider = self.provider()
+            task = asyncio.create_task(
+                provider.start("wait for cancellation", "command-1")
+            )
+            for _ in range(100):
+                if provider.turn_id:
+                    break
+                await asyncio.sleep(0.01)
+            self.assertEqual(provider.turn_id, "turn-mock")
+            await provider.cancel()
+            await task
+
+        async_to_sync(scenario)()
+
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.CANCELLED)
+        self.assertTrue(
+            Event.objects.filter(session=self.session, type="session.cancelled").exists()
+        )
+
+    def test_resumes_existing_thread(self):
+        self.session.provider_session_id = "thread-existing"
+        self.session.save(update_fields=["provider_session_id"])
+
+        async_to_sync(self.provider().start)(
+            "continue", "command-2", resume_id="thread-existing"
+        )
+
+        self.assertTrue(Event.objects.filter(session=self.session, type="session.resumed").exists())
