@@ -1,4 +1,4 @@
-import { Activity, ArrowRight, MessageSquare, Plus, Send, Square } from 'lucide-react';
+import { Activity, Archive, MessageSquare, Plus, Send, Square, Trash2 } from 'lucide-react';
 import type { FormEvent } from 'react';
 
 import type { AgentInspectorSession, InspectorAction } from '../inspector/state';
@@ -12,10 +12,11 @@ type FocusViewProps = {
   session?: AgentInspectorSession;
   onSelectAgent: (agentId: string) => void;
   onCreateAgent: () => void;
-  onOpenInspector: () => void;
   onAction: (action: InspectorAction) => void;
   onInstruction: (agentId: string, instruction: string) => void;
   onCancel: (agentId: string) => void;
+  onArchive: (agentId: string) => void;
+  onDelete: (agentId: string) => void;
   onResolveApproval: (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => void;
 };
 
@@ -26,10 +27,11 @@ export function FocusView({
   session,
   onSelectAgent,
   onCreateAgent,
-  onOpenInspector,
   onAction,
   onInstruction,
   onCancel,
+  onArchive,
+  onDelete,
   onResolveApproval,
 }: FocusViewProps) {
   if (!agent || !session) {
@@ -61,18 +63,24 @@ export function FocusView({
           <p>{agent.data.projectName ?? agent.data.project} · {agent.data.status}</p>
         </div>
         <div className="focus-actions">
+          <button className="danger" disabled={!agent.data.sessionId || agent.data.status === 'Idle'} onClick={() => onCancel(agent.id)}><Square size={14} /> Cancel</button>
           <label htmlFor="focus-agent">Agent</label>
           <select id="focus-agent" value={agent.id} onChange={(event) => onSelectAgent(event.target.value)}>
             {agents.map((option) => <option key={option.id} value={option.id}>{option.data.name}</option>)}
           </select>
-          <button onClick={onOpenInspector}>Details <ArrowRight size={15} /></button>
-          <button disabled={!agent.data.sessionId || agent.data.status === 'Idle'} onClick={() => onCancel(agent.id)}><Square size={14} /> Cancel</button>
+          <button disabled={agent.data.status !== 'Idle'} onClick={() => onArchive(agent.id)}><Archive size={14} /> Archive</button>
+          <button className="danger-ghost" disabled={agent.data.status !== 'Idle'} onClick={() => onDelete(agent.id)}><Trash2 size={14} /> Delete</button>
         </div>
       </header>
       <section className="focus-task">
         <span className="section-eyebrow">Current task</span>
         <strong>{agent.data.status === 'Idle' ? 'Ready for a new task' : agent.data.task}</strong>
         <small>An agent can complete many tasks over time. Each new task starts a separate session.</small>
+      </section>
+      <section className="focus-details" aria-label="Agent details">
+        <div><span className="section-eyebrow">Provider</span><strong>{agent.data.provider}</strong></div>
+        <div><span className="section-eyebrow">Codebase</span><strong>{agent.data.repository}</strong></div>
+        <div><span className="section-eyebrow">Environments</span><small>No environment workflow is configured.</small></div>
       </section>
       {highlightedAction && (
         <section className={`focus-context action-${highlightedAction.kind}`} aria-label="Selected inbox item">

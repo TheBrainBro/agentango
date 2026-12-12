@@ -65,7 +65,7 @@ type ContextMenu = {
   flowY: number;
 };
 
-const views = ['Canvas', 'Focus', 'Inbox'] as const;
+const views = ['Inbox', 'Canvas', 'Focus'] as const;
 type View = (typeof views)[number];
 function App() {
   const initialNavigation = useMemo(() => loadNavigationState(), []);
@@ -304,6 +304,32 @@ function App() {
       .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
+  const removeAgentFromView = (agentId: string) => {
+    setNodes((current) => current.filter((node) => node.id !== agentId));
+    setEdges((current) => current.filter((edge) => edge.source !== agentId && edge.target !== agentId));
+    setSelected((current) => current === agentId ? null : current);
+    setSelectedAction(null);
+    setInspectorOpen(false);
+  };
+
+  const archiveAgent = (agentId: string) => {
+    const target = nodes.find((node) => node.id === agentId);
+    if (!target) return;
+    setRuntimeError(null);
+    void api.archiveAgent(target.data.project, agentId)
+      .then(() => removeAgentFromView(agentId))
+      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+  };
+
+  const deleteAgent = (agentId: string) => {
+    const target = nodes.find((node) => node.id === agentId);
+    if (!target || !window.confirm(`Delete ${target.data.name} and all of its history permanently? This cannot be undone.`)) return;
+    setRuntimeError(null);
+    void api.deleteAgent(target.data.project, agentId)
+      .then(() => removeAgentFromView(agentId))
+      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+  };
+
   const resolveApproval = (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => {
     const target = nodes.find((node) => node.id === agentId);
     if (!target?.data.sessionId) return;
@@ -406,10 +432,11 @@ function App() {
               setSelectedAction(null);
             }}
             onCreateAgent={() => openCreation('toolbar', flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }))}
-            onOpenInspector={() => setInspectorOpen(true)}
             onAction={dispatchInspector}
             onInstruction={submitInstruction}
             onCancel={cancelSession}
+            onArchive={archiveAgent}
+            onDelete={deleteAgent}
             onResolveApproval={resolveApproval}
           />
         ) : (

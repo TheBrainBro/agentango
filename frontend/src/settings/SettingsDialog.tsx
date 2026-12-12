@@ -17,7 +17,6 @@ export function SettingsDialog({ theme, sound, onThemeChange, onSoundChange, onC
         <header>
           <span>
             <strong id="settings-title">Settings</strong>
-            <small>Personalize your Agentango experience.</small>
           </span>
           <button type="button" aria-label="Close settings" onClick={onClose}><X size={18} /></button>
         </header>
@@ -25,7 +24,6 @@ export function SettingsDialog({ theme, sound, onThemeChange, onSoundChange, onC
           <section className="settings-section">
             <div>
               <strong>Appearance</strong>
-              <small>Choose how Agentango looks on this device.</small>
             </div>
             <div className="theme-options" role="group" aria-label="Appearance">
               <button type="button" className={theme === 'dark' ? 'active' : ''} aria-pressed={theme === 'dark'} onClick={() => onThemeChange('dark')}><Moon size={16} /> Dark</button>

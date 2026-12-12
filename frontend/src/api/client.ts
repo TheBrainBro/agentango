@@ -15,15 +15,17 @@ export class AgentangoApi {
   bootstrap(projectId: string): Promise<ProjectBootstrap> { return this.request(`/projects/${projectId}/bootstrap/`); }
   events(projectId: string, after: number): Promise<EventPage> { return this.request(`/projects/${projectId}/events/?afterProjectSequence=${after}&limit=500`); }
   createAgent(projectId: string, input: { repositoryId: string | null; name: string; provider: string; definition: string }): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/`, input); }
+  archiveAgent(projectId: string, agentId: string): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/${agentId}/`, { status: 'archived' }, 'PATCH'); }
+  deleteAgent(projectId: string, agentId: string): Promise<void> { return this.mutate(`/projects/${projectId}/agents/${agentId}/`, undefined, 'DELETE'); }
   startSession(projectId: string, agentId: string, instruction: string, commandId: string): Promise<ApiSession> { return this.mutate(`/projects/${projectId}/sessions/`, { agentId, instruction, commandId }); }
   sendInstruction(projectId: string, sessionId: string, instruction: string, commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/instructions/`, { instruction, commandId }); }
   resumeSession(projectId: string, sessionId: string, instruction: string, commandId: string): Promise<ApiSession> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/resume/`, { instruction, commandId }); }
   cancel(projectId: string, sessionId: string, commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/cancel/`, { commandId }); }
   resolveApproval(projectId: string, approvalId: string, resolution: 'approved' | 'rejected', commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/approvals/${approvalId}/resolve/`, { resolution, commandId }); }
   streamUrl(projectId: string, after: number): string { return `${API_BASE}/projects/${projectId}/events/stream/?afterProjectSequence=${after}`; }
-  private async mutate<T>(path: string, body: unknown): Promise<T> {
+  private async mutate<T>(path: string, body: unknown, method = 'POST'): Promise<T> {
     if (!this.csrfToken) this.csrfToken = (await this.request<{ csrfToken: string }>('/csrf/')).csrfToken;
-    return this.request(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': this.csrfToken }, body: JSON.stringify(body) });
+    return this.request(path, { method, headers: { 'Content-Type': 'application/json', 'X-CSRFToken': this.csrfToken }, body: body === undefined ? undefined : JSON.stringify(body) });
   }
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
     const response = await fetch(`${API_BASE}${path}`, { credentials: 'same-origin', ...init });

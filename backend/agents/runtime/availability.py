@@ -73,4 +73,27 @@ def claude_code_availability() -> ProviderAvailability:
 
 
 def provider_catalog() -> list[dict]:
-    return [asdict(claude_code_availability())]
+    return [
+        asdict(claude_code_availability()),
+        asdict(
+            ProviderAvailability(
+                "codex",
+                "Codex",
+                False,
+                False,
+                None,
+                "Codex integration is planned in issue #18.",
+                {
+                    "start": "unsupported",
+                    "resume": "unsupported",
+                    "send": "unsupported",
+                    "cancel": "unsupported",
+                    "approvals": "unsupported",
+                    "messages": "unsupported",
+                    "artifacts": "unsupported",
+                    "usage": "unsupported",
+                    "externalSessions": "unsupported",
+                },
+            )
+        ),
+    ]
