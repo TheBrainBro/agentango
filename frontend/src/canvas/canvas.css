@@ -31,7 +31,7 @@
 
 .canvas-agent-content header {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr);
+  grid-template-columns: 38px minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 10px;
   row-gap: 5px;
@@ -40,8 +40,8 @@
 .provider-mark,
 .canvas-agent-far span {
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   flex: 0 0 auto;
   place-items: center;
   border-radius: 11px;
@@ -50,9 +50,7 @@
   letter-spacing: 0.04em;
 }
 
-.provider-mark {
-  grid-row: 1 / span 2;
-}
+.provider-mark { grid-row: 1 / span 2; background: #edf0ff; color: #4454bd; }
 
 .provider-claude .provider-mark,
 .provider-claude .canvas-agent-far span {
@@ -101,26 +99,10 @@
   font-size: 9px;
   font-weight: 700;
   white-space: nowrap;
-  grid-column: 2;
-  justify-self: start;
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  justify-self: end;
 }
-
-.data-origin {
-  border: 1px solid #d7dae2;
-  border-radius: 999px;
-  color: #747985;
-  display: inline-flex;
-  font-size: 9px;
-  font-style: normal;
-  letter-spacing: .04em;
-  margin-left: auto;
-  padding: 2px 5px;
-  text-transform: uppercase;
-}
-
-.origin-simulated { border-color: #9b8de0; }
-.origin-live { border-color: #2f9e6f; color: #27845e; }
-.origin-unavailable { border-style: dashed; }
 
 .status-working .agent-status {
   background: #e6f7f0;
@@ -156,23 +138,13 @@
   font-size: 10px;
 }
 
-.canvas-agent-content footer {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: auto;
-  color: #777d8b;
-  font-size: 10px;
-}
-
 .canvas-agent-far {
   display: none;
   height: 100%;
   place-items: center;
 }
 
-.canvas-agent[data-zoom-level='middle'] .agent-task small,
-.canvas-agent[data-zoom-level='middle'] footer {
+.canvas-agent[data-zoom-level='middle'] .agent-task small {
   display: none;
 }
 
@@ -224,8 +196,10 @@
   place-items: center;
   border: 1px solid rgba(91, 77, 189, 0.13);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.82);
-  color: #5549a9;
+  background: hsl(var(--project-hue) 52% 92% / .9);
+  color: hsl(var(--project-hue) 42% 42%);
+  font-size: 11px;
+  font-weight: 800;
 }
 
 .project-group strong,
@@ -245,35 +219,10 @@
   font-size: 10px;
 }
 
-.project-summary {
-  display: flex;
-  align-items: flex-end;
-  gap: 4px;
+.project-attention {
   margin-left: auto;
-  color: #737986;
-  font-size: 10px;
-}
-
-.project-summary em {
   color: #a25e14;
-  font-style: normal;
-}
-
-.repository-list {
-  position: absolute;
-  top: 72px;
-  left: 24px;
-  display: flex;
-  gap: 6px;
-}
-
-.repository-list span {
-  border: 1px solid rgba(102, 111, 132, 0.13);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.66);
-  padding: 4px 8px;
-  color: #7a808d;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .project-group[data-overview='true'] {
@@ -286,9 +235,6 @@
   transform-origin: top left;
 }
 
-.project-group[data-overview='true'] .repository-list {
-  display: none;
-}
 
 .react-flow__node-agent:focus-visible {
   outline: 3px solid rgba(91, 77, 189, 0.35);
@@ -409,9 +355,7 @@ html[data-theme='dark'] .project-group[data-overview='true'] {
 }
 
 html:not([data-theme]) .project-icon,
-html:not([data-theme]) .repository-list span,
-html[data-theme='dark'] .project-icon,
-html[data-theme='dark'] .repository-list span {
+html[data-theme='dark'] .project-icon {
   border-color: rgba(154, 164, 188, 0.16);
   background: rgba(35, 39, 49, 0.88);
   color: #a99df2;
@@ -419,10 +363,8 @@ html[data-theme='dark'] .repository-list span {
 
 html:not([data-theme]) .agent-heading small,
 html:not([data-theme]) .agent-task small,
-html:not([data-theme]) .canvas-agent-content footer,
 html[data-theme='dark'] .agent-heading small,
-html[data-theme='dark'] .agent-task small,
-html[data-theme='dark'] .canvas-agent-content footer {
+html[data-theme='dark'] .agent-task small {
   color: #959dab;
 }
 

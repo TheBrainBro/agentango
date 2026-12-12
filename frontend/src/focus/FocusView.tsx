@@ -1,8 +1,9 @@
-import { Activity, ArrowRight, FileDiff, MessageSquare, Plus, Send, Square } from 'lucide-react';
+import { Activity, ArrowRight, MessageSquare, Plus, Send, Square } from 'lucide-react';
 import type { FormEvent } from 'react';
 
 import type { AgentInspectorSession, InspectorAction } from '../inspector/state';
 import type { AgentNode } from '../types/canvas';
+import { presentRuntimeEvent } from '../runtime/presentation';
 
 type FocusViewProps = {
   agents: AgentNode[];
@@ -57,7 +58,7 @@ export function FocusView({
         <div>
           <span className="section-eyebrow">Focused agent</span>
           <h1>{agent.data.name}</h1>
-          <p>{agent.data.provider} · {agent.data.projectName ?? agent.data.project} · {agent.data.repository}</p>
+          <p>{agent.data.projectName ?? agent.data.project} · {agent.data.status}</p>
         </div>
         <div className="focus-actions">
           <label htmlFor="focus-agent">Agent</label>
@@ -68,6 +69,11 @@ export function FocusView({
           <button disabled={!agent.data.sessionId || agent.data.status === 'Idle'} onClick={() => onCancel(agent.id)}><Square size={14} /> Cancel</button>
         </div>
       </header>
+      <section className="focus-task">
+        <span className="section-eyebrow">Current task</span>
+        <strong>{agent.data.status === 'Idle' ? 'Ready for a new task' : agent.data.task}</strong>
+        <small>An agent can complete many tasks over time. Each new task starts a separate session.</small>
+      </section>
       {highlightedAction && (
         <section className={`focus-context action-${highlightedAction.kind}`} aria-label="Selected inbox item">
           <strong>{highlightedAction.title}</strong>
@@ -85,31 +91,23 @@ export function FocusView({
           <header><MessageSquare size={17} /><strong>Conversation and activity</strong></header>
           <ol className="focus-timeline">
             {agent.data.events.map((event, index) => (
-              <li key={`${event}-${index}`}><Activity size={14} /><span><small>Event {index + 1}</small>{event}</span></li>
+              <li key={`${event}-${index}`}><Activity size={14} /><span><small>Event {index + 1}</small>{presentRuntimeEvent(event)}</span></li>
             ))}
+            {agent.data.events.length === 0 && <li className="empty-state">No activity yet.</li>}
           </ol>
           <form className="focus-composer" onSubmit={submit}>
-            <label htmlFor={`focus-instruction-${agent.id}`}>Instruction</label>
+            <label htmlFor={`focus-instruction-${agent.id}`}>What should this agent do next?</label>
             <textarea
               id={`focus-instruction-${agent.id}`}
               value={session.instructionDraft}
               onChange={(event) => onAction({ type: 'set-instruction', agentId: agent.id, value: event.target.value })}
-              placeholder="Send an instruction..."
+              placeholder={agent.data.status === 'Idle' ? 'Describe the next task...' : 'Add context or ask for the next step...'}
             />
             <div className="composer-footer">
-              <small>Simulated provider session. No external process is connected.</small>
-              <button className="primary" type="submit" disabled={!session.instructionDraft.trim()}><Send size={15} /> Send</button>
+              <small>{agent.data.status === 'Idle' ? 'Starting this task creates a new session.' : 'This continues the current session.'}</small>
+              <button className="primary" type="submit" disabled={!session.instructionDraft.trim()}><Send size={15} /> {agent.data.status === 'Idle' ? 'Start task' : 'Send'}</button>
             </div>
           </form>
-        </section>
-        <section className="focus-panel changes-panel">
-          <header><FileDiff size={17} /><strong>Changes</strong></header>
-          {agent.data.changes ? (
-            <>
-              <p className="change-summary">{agent.data.changes.files} files <span>+{agent.data.changes.additions}</span> <i>-{agent.data.changes.deletions}</i></p>
-              <pre>{agent.data.changes.diff.join('\n')}</pre>
-            </>
-          ) : <p className="empty-state">No changes reported by this agent.</p>}
         </section>
       </div>
     </div>

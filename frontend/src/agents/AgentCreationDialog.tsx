@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { AlertCircle, Sparkles, X } from 'lucide-react';
+import { Sparkles, X } from 'lucide-react';
 
 import {
   validateAgentDraft,
@@ -9,8 +9,7 @@ import {
 
 type AgentCreationDialogProps = {
   draft: AgentDraft;
-  projects: string[];
-  repositories: string[];
+  projects: Array<{ name: string; repositories: string[] }>;
   creationMode: 'toolbar' | 'canvas';
   onChange: (draft: AgentDraft) => void;
   onCancel: () => void;
@@ -20,7 +19,6 @@ type AgentCreationDialogProps = {
 export function AgentCreationDialog({
   draft,
   projects,
-  repositories,
   creationMode,
   onChange,
   onCancel,
@@ -28,8 +26,8 @@ export function AgentCreationDialog({
 }: AgentCreationDialogProps) {
   const [errors, setErrors] = useState<AgentDraftErrors>({});
   const nameRef = useRef<HTMLInputElement>(null);
-  const projectRef = useRef<HTMLInputElement>(null);
-  const repositoryRef = useRef<HTMLInputElement>(null);
+  const projectRef = useRef<HTMLSelectElement>(null);
+  const repositoryRef = useRef<HTMLSelectElement>(null);
   const instructionRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -39,6 +37,9 @@ export function AgentCreationDialog({
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
   }, [onCancel]);
+
+  const selectedProject = projects.find((project) => project.name === draft.project);
+  const codebases = selectedProject?.repositories ?? [];
 
   const update = <Key extends keyof AgentDraft>(key: Key, value: AgentDraft[Key]) => {
     onChange({ ...draft, [key]: value });
@@ -91,7 +92,7 @@ export function AgentCreationDialog({
         </header>
         <form className="body creation-form" onSubmit={submit} noValidate>
           <div className="form-field">
-            <label htmlFor="agent-name">Descriptive name</label>
+            <label htmlFor="agent-name">Agent name</label>
             <input
               ref={nameRef}
               id="agent-name"
@@ -100,57 +101,48 @@ export function AgentCreationDialog({
               aria-invalid={Boolean(errors.name)}
               aria-describedby={errors.name ? 'agent-name-error' : undefined}
               autoFocus
+              placeholder="Developer"
             />
+            <small>A short name to identify this agent.</small>
             {errors.name && <span id="agent-name-error" className="field-error" role="alert">{errors.name}</span>}
           </div>
-          <div className="form-grid">
-            <div className="form-field">
-              <label htmlFor="agent-provider">Provider</label>
-              <input id="agent-provider" value="Simulator" disabled />
-            </div>
-            <div className="form-field">
+          <div className="form-field">
               <label htmlFor="agent-project">Project</label>
-              <input
-                ref={projectRef}
-                id="agent-project"
-                list="agent-project-options"
-                value={draft.project}
-                onChange={(event) => update('project', event.target.value)}
-                aria-invalid={Boolean(errors.project)}
-                aria-describedby={errors.project ? 'agent-project-error' : undefined}
-              />
-              <datalist id="agent-project-options">
-                {projects.map((project) => <option key={project} value={project} />)}
-              </datalist>
+              <select ref={projectRef} id="agent-project" value={draft.project} onChange={(event) => {
+                const nextProject = projects.find((project) => project.name === event.target.value);
+                onChange({ ...draft, project: event.target.value, repository: nextProject?.repositories[0] ?? '' });
+              }} aria-invalid={Boolean(errors.project)} aria-describedby={errors.project ? 'agent-project-error' : undefined}>
+                <option value="" disabled>Choose a project</option>
+                {projects.map((project) => <option key={project.name} value={project.name}>{project.name}</option>)}
+              </select>
+              <small>The project where this agent will work.</small>
               {errors.project && (
                 <span id="agent-project-error" className="field-error" role="alert">{errors.project}</span>
               )}
-            </div>
           </div>
-          <div className="form-field">
-            <label htmlFor="agent-repository">Repository</label>
-            <input
+          {codebases.length > 1 && <div className="form-field">
+            <label htmlFor="agent-repository">Codebase</label>
+            <select
               ref={repositoryRef}
               id="agent-repository"
-              list="agent-repository-options"
               value={draft.repository}
               onChange={(event) => update('repository', event.target.value)}
               aria-invalid={Boolean(errors.repository)}
               aria-describedby={errors.repository ? 'agent-repository-error' : undefined}
-            />
-            <datalist id="agent-repository-options">
-              {repositories.map((repository) => (
-                <option key={repository} value={repository} />
+            >
+              {codebases.map((repository) => (
+                <option key={repository} value={repository}>{repository}</option>
               ))}
-            </datalist>
+            </select>
+            <small>Choose a codebase when this project contains more than one.</small>
             {errors.repository && (
               <span id="agent-repository-error" className="field-error" role="alert">
                 {errors.repository}
               </span>
             )}
-          </div>
+          </div>}
           <div className="form-field">
-            <label htmlFor="agent-instruction">Initial instruction</label>
+            <label htmlFor="agent-instruction">What should this agent do first?</label>
             <textarea
               ref={instructionRef}
               id="agent-instruction"
@@ -160,16 +152,13 @@ export function AgentCreationDialog({
               aria-describedby={errors.instruction ? 'agent-instruction-error' : undefined}
               placeholder="Describe the first task for this agent"
             />
+            <small>This becomes the agent's first task.</small>
             {errors.instruction && (
               <span id="agent-instruction-error" className="field-error" role="alert">
                 {errors.instruction}
               </span>
             )}
           </div>
-          <p className="simulation-note">
-            <AlertCircle size={14} />
-            Creates a persistent Simulator session. External providers and worktrees are not connected yet.
-          </p>
           <div className="dialog-actions">
             <button type="button" onClick={onCancel}>Cancel</button>
             <button className="primary" type="submit">

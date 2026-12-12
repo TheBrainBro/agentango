@@ -1,44 +1,30 @@
 import { useViewportStore, type NodeProps } from '@xyflow/react';
-import { FolderKanban, GitFork } from 'lucide-react';
-
+import type { CSSProperties } from 'react';
 import type { ProjectGroupNode as ProjectGroupNodeType } from './layout';
+
+export function projectInitials(name: string): string {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+}
 
 export function ProjectGroupNode({ data }: NodeProps<ProjectGroupNodeType>) {
   const zoom = useViewportStore((state) => state.transform[2]);
-  const repositoryLabel =
-    data.repositories.length === 1
-      ? data.repositories[0]
-      : `${data.repositories.length} repositories`;
+  const initials = projectInitials(data.project);
+  const hue = Array.from(data.project).reduce((value, character) => value + character.charCodeAt(0), 0) % 360;
 
   return (
     <section
       className="project-group"
       data-overview={zoom < 0.55 ? 'true' : 'false'}
-      aria-label={`${data.project}, ${data.agentCount} agents, ${repositoryLabel}`}
+      aria-label={data.project}
     >
       <header>
-        <span className="project-icon">
-          <FolderKanban size={17} />
-        </span>
+        <span className="project-icon" style={{ '--project-hue': hue } as CSSProperties}>{initials}</span>
         <span>
           <strong>{data.project}</strong>
-          <small>
-            <GitFork size={12} />
-            {repositoryLabel}
-          </small>
+          <small>Project</small>
         </span>
-        <span className="project-summary">
-          {data.agentCount} {data.agentCount === 1 ? 'agent' : 'agents'}
-          {data.attentionCount > 0 && (
-            <em>{data.attentionCount} needs attention</em>
-          )}
-        </span>
+        {data.attentionCount > 0 && <span className="project-attention">Needs attention</span>}
       </header>
-      <div className="repository-list" aria-label="Repositories">
-        {data.repositories.map((repository) => (
-          <span key={repository}>{repository}</span>
-        ))}
-      </div>
     </section>
   );
 }

@@ -1,10 +1,9 @@
-import { Maximize2, PanelRight, X } from 'lucide-react';
+import { ArrowRight, Maximize2, PanelRight, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 import type { AgentNode } from '../types/canvas';
 import { ActivityTab } from './ActivityTab';
 import { EnvironmentsTab } from './EnvironmentsTab';
-import { HandoffTab } from './HandoffTab';
 import {
   inspectorTabs,
   type AgentInspectorSession,
@@ -13,32 +12,27 @@ import {
 
 type AgentInspectorProps = {
   agent: AgentNode;
-  peers: AgentNode[];
   docked: boolean;
   session: AgentInspectorSession;
   onAction: (action: InspectorAction) => void;
   onClose: () => void;
   onInstruction: (agentId: string, instruction: string) => void;
-  onHandoff: (sourceId: string, targetId: string, summary: string) => void;
+  onOpenFocus: () => void;
 };
 
 type AgentScopedAction =
   | { type: 'set-tab'; tab: AgentInspectorSession['activeTab'] }
   | { type: 'set-instruction'; value: string }
-  | { type: 'set-handoff-target'; value: string }
-  | { type: 'set-handoff-draft'; value: string }
-  | { type: 'clear-instruction' }
-  | { type: 'clear-handoff' };
+  | { type: 'clear-instruction' };
 
 export function AgentInspector({
   agent,
-  peers,
   docked,
   session,
   onAction,
   onClose,
   onInstruction,
-  onHandoff,
+  onOpenFocus,
 }: AgentInspectorProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -70,18 +64,19 @@ export function AgentInspector({
       aria-labelledby="agent-inspector-title"
     >
       <header className="inspector-header">
-        <div className={`mark small ${agent.data.provider.toLowerCase()}`}>
-          {agent.data.provider === 'Claude' ? 'CL' : 'CX'}
+        <div className="mark small agent-initials">
+          {agent.data.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}
         </div>
         <div className="grow">
           <strong id="agent-inspector-title">{agent.data.name}</strong>
-          <small>
-            {agent.data.provider} · {agent.data.project} · {agent.data.repository}
-          </small>
+          <small>{agent.data.projectName ?? agent.data.project}</small>
         </div>
         <span className={`inspector-status status-${agent.data.status.toLowerCase().replaceAll(' ', '-')}`}>
           {agent.data.status}
         </span>
+        <button type="button" className="open-focus" onClick={onOpenFocus}>
+          Focus <ArrowRight size={15} />
+        </button>
         <button
           type="button"
           aria-label={docked ? 'Float inspector' : 'Dock inspector'}
@@ -123,24 +118,6 @@ export function AgentInspector({
           />
         )}
         {session.activeTab === 'Environments' && <EnvironmentsTab />}
-        {session.activeTab === 'Handoff' && (
-          <HandoffTab
-            agent={agent}
-            peers={peers}
-            target={session.handoffTarget}
-            draft={session.handoffDraft}
-            onTargetChange={(value) =>
-              dispatchForAgent({ type: 'set-handoff-target', value })
-            }
-            onDraftChange={(value) =>
-              dispatchForAgent({ type: 'set-handoff-draft', value })
-            }
-            onSubmit={() => {
-              onHandoff(agent.id, session.handoffTarget, session.handoffDraft.trim());
-              dispatchForAgent({ type: 'clear-handoff' });
-            }}
-          />
-        )}
       </div>
     </section>
   );
