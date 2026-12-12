@@ -18,6 +18,7 @@ type AgentInspectorProps = {
   onClose: () => void;
   onInstruction: (agentId: string, instruction: string) => void;
   onOpenFocus: () => void;
+  onResolveApproval: (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => void;
 };
 
 type AgentScopedAction =
@@ -33,6 +34,7 @@ export function AgentInspector({
   onClose,
   onInstruction,
   onOpenFocus,
+  onResolveApproval,
 }: AgentInspectorProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -115,6 +117,7 @@ export function AgentInspector({
               onInstruction(agent.id, session.instructionDraft.trim());
               dispatchForAgent({ type: 'clear-instruction' });
             }}
+            onResolveApproval={(approvalId, resolution) => onResolveApproval(agent.id, approvalId, resolution)}
           />
         )}
         {session.activeTab === 'Environments' && <EnvironmentsTab />}

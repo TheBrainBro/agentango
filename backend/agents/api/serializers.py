@@ -69,6 +69,10 @@ class AgentSerializer(CleanModelSerializer):
     createdAt = serializers.DateTimeField(source="created_at", read_only=True)
     updatedAt = serializers.DateTimeField(source="updated_at", read_only=True)
     archivedAt = serializers.DateTimeField(source="archived_at", required=False, allow_null=True)
+    reasoningEffort = serializers.CharField(
+        source="reasoning_effort", required=False, allow_blank=True
+    )
+    approvalMode = serializers.CharField(source="approval_mode", required=False)
 
     class Meta:
         model = Agent
@@ -78,6 +82,9 @@ class AgentSerializer(CleanModelSerializer):
             "repositoryId",
             "name",
             "provider",
+            "model",
+            "reasoningEffort",
+            "approvalMode",
             "definition",
             "status",
             "createdAt",

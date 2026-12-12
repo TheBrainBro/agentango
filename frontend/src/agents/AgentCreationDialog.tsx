@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Sparkles, X } from 'lucide-react';
+import type { ProviderConfiguration } from '../api/contracts';
 
 import {
   validateAgentDraft,
@@ -11,7 +12,7 @@ type AgentCreationDialogProps = {
   draft: AgentDraft;
   projects: Array<{ name: string; repositories: string[] }>;
   creationMode: 'toolbar' | 'canvas';
-  providers: Array<{ name: AgentDraft['provider']; available: boolean; reason: string | null }>;
+  providers: Array<{ name: AgentDraft['provider']; available: boolean; reason: string | null; configuration: ProviderConfiguration }>;
   onChange: (draft: AgentDraft) => void;
   onCancel: () => void;
   onCreate: (draft: AgentDraft) => void;
@@ -42,6 +43,7 @@ export function AgentCreationDialog({
   }, [onCancel]);
 
   const selectedProject = projects.find((project) => project.name === draft.project);
+  const selectedProvider = providers.find((provider) => provider.name === draft.provider);
   const codebases = selectedProject?.repositories ?? [];
 
   const update = <Key extends keyof AgentDraft>(key: Key, value: AgentDraft[Key]) => {
@@ -97,11 +99,33 @@ export function AgentCreationDialog({
         <form className="body creation-form" onSubmit={submit} noValidate>
           <div className="form-field">
             <label htmlFor="agent-provider">Provider</label>
-            <select ref={providerRef} id="agent-provider" value={draft.provider} onChange={(event) => update('provider', event.target.value as AgentDraft['provider'])} aria-invalid={Boolean(errors.provider)}>
+            <select ref={providerRef} id="agent-provider" value={draft.provider} onChange={(event) => onChange({ ...draft, provider: event.target.value as AgentDraft['provider'], model: '', reasoningEffort: '' })} aria-invalid={Boolean(errors.provider)}>
               {providers.map((provider) => <option key={provider.name} value={provider.name} disabled={!provider.available}>{provider.name}{provider.available ? '' : ' (unavailable)'}</option>)}
             </select>
             <small>{providers.find((provider) => provider.name === draft.provider)?.reason ?? 'The local runtime used by this agent.'}</small>
             {errors.provider && <span className="field-error" role="alert">{errors.provider}</span>}
+          </div>
+          <div className="runtime-preferences">
+            <div className="form-field">
+              <label htmlFor="agent-model">Model</label>
+              <select id="agent-model" value={draft.model} onChange={(event) => update('model', event.target.value)}>
+                {selectedProvider?.configuration.models.map((model) => <option key={model.id || 'default'} value={model.id}>{model.name}</option>)}
+              </select>
+            </div>
+            <div className="form-field">
+              <label htmlFor="agent-effort">Reasoning effort</label>
+              <select id="agent-effort" value={draft.reasoningEffort} onChange={(event) => update('reasoningEffort', event.target.value)}>
+                {selectedProvider?.configuration.reasoningEfforts.map((effort) => <option key={effort || 'default'} value={effort}>{effort || 'Provider default'}</option>)}
+              </select>
+            </div>
+            <div className="form-field">
+              <label htmlFor="agent-approval-mode">Approvals</label>
+              <select id="agent-approval-mode" value={draft.approvalMode} onChange={(event) => update('approvalMode', event.target.value as AgentDraft['approvalMode'])}>
+                <option value="ask">Ask every time</option>
+                <option value="auto_review">Auto review safe actions</option>
+              </select>
+              <small>Auto review never disables the provider sandbox.</small>
+            </div>
           </div>
           <div className="form-field">
             <label htmlFor="agent-name">Agent name</label>

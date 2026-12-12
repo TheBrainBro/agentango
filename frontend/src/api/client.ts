@@ -14,7 +14,7 @@ export class AgentangoApi {
   createRepository(projectId: string, input: { name: string; localPath: string }): Promise<ApiRepository> { return this.mutate(`/projects/${projectId}/repositories/`, input); }
   bootstrap(projectId: string): Promise<ProjectBootstrap> { return this.request(`/projects/${projectId}/bootstrap/`); }
   events(projectId: string, after: number): Promise<EventPage> { return this.request(`/projects/${projectId}/events/?afterProjectSequence=${after}&limit=500`); }
-  createAgent(projectId: string, input: { repositoryId: string | null; name: string; provider: string; definition: string }): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/`, input); }
+  createAgent(projectId: string, input: { repositoryId: string | null; name: string; provider: string; model: string; reasoningEffort: string; approvalMode: string; definition: string }): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/`, input); }
   archiveAgent(projectId: string, agentId: string): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/${agentId}/`, { status: 'archived' }, 'PATCH'); }
   deleteAgent(projectId: string, agentId: string): Promise<void> { return this.mutate(`/projects/${projectId}/agents/${agentId}/`, undefined, 'DELETE'); }
   startSession(projectId: string, agentId: string, instruction: string, commandId: string): Promise<ApiSession> { return this.mutate(`/projects/${projectId}/sessions/`, { agentId, instruction, commandId }); }

@@ -1,5 +1,5 @@
-import { Activity, Archive, MessageSquare, Plus, Send, Square, Trash2 } from 'lucide-react';
-import type { FormEvent } from 'react';
+import { Activity, Archive, Bot, GitBranch, MessageSquare, Plus, Send, Square, Trash2 } from 'lucide-react';
+import { useEffect, type FormEvent } from 'react';
 
 import type { AgentInspectorSession, InspectorAction } from '../inspector/state';
 import type { AgentNode } from '../types/canvas';
@@ -30,6 +30,11 @@ export function FocusView({
   onDelete,
   onResolveApproval,
 }: FocusViewProps) {
+  useEffect(() => {
+    if (!highlightedActionId) return;
+    const target = document.getElementById(`approval-${highlightedActionId}`);
+    target?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  }, [highlightedActionId]);
   if (!agent || !session) {
     return (
       <div className="mode-empty">
@@ -48,7 +53,11 @@ export function FocusView({
     onInstruction(agent.id, instruction);
     onAction({ type: 'clear-instruction', agentId: agent.id });
   };
-  const highlightedAction = agent.data.actions?.find((action) => action.id === highlightedActionId);
+  const pendingApprovals = agent.data.actions?.filter((action) => action.kind === 'approval' && action.resolvable) ?? [];
+  const visibleEvents = agent.data.events.flatMap((event, index) => {
+    const presentation = presentRuntimeEvent(event);
+    return presentation ? [{ key: `${event}-${index}`, presentation }] : [];
+  });
 
   return (
     <div className="focus-view">
@@ -56,9 +65,11 @@ export function FocusView({
         <div>
           <span className="section-eyebrow">Focused agent</span>
           <h1>{agent.data.name}</h1>
-          <p>{agent.data.projectName ?? agent.data.project} · {agent.data.status}</p>
+          <p className={`focus-status status-${agent.data.status.toLowerCase().replaceAll(' ', '-')}`}>{agent.data.status}</p>
         </div>
         <div className="focus-actions">
+          <span className="focus-meta"><Bot size={15} /> {agent.data.provider}{agent.data.model ? ` · ${agent.data.model}` : ''}</span>
+          <span className="focus-meta"><GitBranch size={15} /> {agent.data.repository}</span>
           <button className="danger" disabled={!agent.data.sessionId || agent.data.status === 'Idle'} onClick={() => onCancel(agent.id)}><Square size={14} /> Cancel</button>
           <button disabled={agent.data.status !== 'Idle'} onClick={() => onArchive(agent.id)}><Archive size={14} /> Archive</button>
           <button className="danger-ghost" disabled={agent.data.status !== 'Idle'} onClick={() => onDelete(agent.id)}><Trash2 size={14} /> Delete</button>
@@ -69,32 +80,21 @@ export function FocusView({
         <strong>{agent.data.status === 'Idle' ? 'Ready for a new task' : agent.data.task}</strong>
         <small>An agent can complete many tasks over time. Each new task starts a separate session.</small>
       </section>
-      <section className="focus-details" aria-label="Agent details">
-        <div><span className="section-eyebrow">Provider</span><strong>{agent.data.provider}</strong></div>
-        <div><span className="section-eyebrow">Codebase</span><strong>{agent.data.repository}</strong></div>
-        <div><span className="section-eyebrow">Environments</span><small>No environment workflow is configured.</small></div>
-      </section>
-      {highlightedAction && (
-        <section className={`focus-context action-${highlightedAction.kind}`} aria-label="Selected inbox item">
-          <strong>{highlightedAction.title}</strong>
-          <span>{highlightedAction.summary}</span>
-          {highlightedAction.kind === 'approval' && highlightedAction.resolvable && (
-            <div className="focus-context-actions">
-              <button onClick={() => onResolveApproval(agent.id, highlightedAction.id, 'rejected')}>Reject</button>
-              <button className="primary" onClick={() => onResolveApproval(agent.id, highlightedAction.id, 'approved')}>Approve</button>
-            </div>
-          )}
-        </section>
-      )}
       <div className="focus-grid">
         <section className="focus-panel conversation-panel">
           <header><MessageSquare size={17} /><strong>Conversation and activity</strong></header>
           <ol className="focus-timeline">
-            {agent.data.events.map((event, index) => (
-              <li key={`${event}-${index}`}><Activity size={14} /><span><small>Event {index + 1}</small>{presentRuntimeEvent(event)}</span></li>
+            {visibleEvents.map(({ key, presentation }) => (
+              <li className="timeline-entry" key={key}><Activity size={14} /><span><small>{presentation.label}</small>{presentation.content}</span></li>
             ))}
-            {agent.data.events.length === 0 && <li className="empty-state">No activity yet.</li>}
+            {visibleEvents.length === 0 && <li className="empty-state">No activity yet.</li>}
           </ol>
+          {pendingApprovals.map((approval) => (
+            <section id={`approval-${approval.id}`} key={approval.id} className={`focus-context action-approval ${highlightedActionId === approval.id ? 'highlighted' : ''}`} aria-label="Approval required">
+              <strong>{approval.title}</strong><span>{approval.summary}</span>
+              <div className="focus-context-actions"><button onClick={() => onResolveApproval(agent.id, approval.id, 'rejected')}>Reject</button><button className="primary" onClick={() => onResolveApproval(agent.id, approval.id, 'approved')}>Approve</button></div>
+            </section>
+          ))}
           <form className="focus-composer" onSubmit={submit}>
             <label htmlFor={`focus-instruction-${agent.id}`}>What should this agent do next?</label>
             <textarea

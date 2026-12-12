@@ -51,4 +51,15 @@ describe('Focus view', () => {
     expect(screen.getByRole('heading', { name: 'No agents in this project' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /create agent/i }).parentElement).toBe(container.querySelector('.mode-empty > div'));
   });
+
+  it('shows pending approvals next to the conversation controls', () => {
+    const agent = {
+      ...fixtureAgents[3],
+      data: { ...fixtureAgents[3].data, actions: [{ id: 'approval-1', kind: 'approval' as const, title: 'Allow command?', summary: 'Run tests', age: 'Now', resolvable: true }] },
+    };
+    render(<FocusView agent={agent} highlightedActionId="approval-1" session={{ activeTab: 'Activity', instructionDraft: '' }} onCreateAgent={vi.fn()} onAction={vi.fn()} onInstruction={vi.fn()} onCancel={vi.fn()} onArchive={vi.fn()} onDelete={vi.fn()} onResolveApproval={vi.fn()} />);
+
+    expect(screen.getByRole('region', { name: 'Approval required' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument();
+  });
 });

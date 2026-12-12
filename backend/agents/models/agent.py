@@ -14,6 +14,11 @@ class AgentStatus(models.TextChoices):
     ARCHIVED = "archived", "Archived"
 
 
+class ApprovalMode(models.TextChoices):
+    ASK = "ask", "Ask"
+    AUTO_REVIEW = "auto_review", "Auto review"
+
+
 class Agent(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="agents")
@@ -22,6 +27,11 @@ class Agent(models.Model):
     )
     name = models.CharField(max_length=200)
     provider = models.CharField(max_length=100)
+    model = models.CharField(max_length=100, blank=True)
+    reasoning_effort = models.CharField(max_length=32, blank=True)
+    approval_mode = models.CharField(
+        max_length=16, choices=ApprovalMode, default=ApprovalMode.ASK
+    )
     definition = models.TextField(blank=True)
     status = models.CharField(max_length=16, choices=AgentStatus, default=AgentStatus.IDLE)
     created_at = models.DateTimeField(auto_now_add=True)

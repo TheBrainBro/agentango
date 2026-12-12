@@ -524,6 +524,16 @@ html[data-theme='dark'] .environment-flow i {
   color: #747b88;
 }
 
+.focus-status.status-needs-attention {
+  display: inline-flex;
+  border: 1px solid #d99a35;
+  border-radius: 999px;
+  background: #fff1d5;
+  padding: 5px 9px;
+  color: #9b6410;
+  font-weight: 700;
+}
+
 .focus-actions {
   display: flex;
   flex-wrap: wrap;
@@ -531,6 +541,8 @@ html[data-theme='dark'] .environment-flow i {
   justify-content: flex-end;
   gap: 8px;
 }
+
+.focus-meta { display: inline-flex; align-items: center; gap: 6px; color: #737b89; font-size: 12px; }
 
 .danger { background: #b83b45; color: white; }
 .danger:hover { background: #9d3039; }
@@ -547,6 +559,7 @@ html[data-theme='dark'] .environment-flow i {
   background: #f1effd;
   padding: 12px 15px;
 }
+.focus-context.highlighted { box-shadow: 0 0 0 3px rgba(125, 108, 223, .2); }
 
 .focus-task { display: flex; flex-direction: column; gap: 5px; margin-bottom: 18px; border: 1px solid #e2e5ea; border-radius: 12px; background: white; padding: 15px 18px; }
 .focus-task .section-eyebrow { margin: 0; }
@@ -610,10 +623,15 @@ html[data-theme='dark'] .environment-flow i {
 
 .focus-timeline {
   flex: 1;
+  overflow: auto;
   margin: 0;
   padding: 18px 22px;
   list-style: none;
 }
+
+.timeline-entry { animation: timeline-enter 220ms ease-out both; }
+@keyframes timeline-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .timeline-entry { animation: none; } }
 
 .focus-timeline li {
   display: grid;
@@ -634,10 +652,16 @@ html[data-theme='dark'] .environment-flow i {
 }
 
 .focus-composer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
   margin: auto 18px 18px;
+  background: white;
   border-top: 1px solid #eceef2;
   padding-top: 16px;
 }
+
+.runtime-preferences { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 
 .changes-panel pre {
   overflow: auto;

@@ -8,7 +8,7 @@ describe('local onboarding', () => {
   it('persists the first project, repository, agent and session in order', async () => {
     const calls: string[] = [];
     const api = {
-      providers: vi.fn(async () => { calls.push('providers'); return [{ id: 'claude-code', name: 'Claude Code', available: true, authenticated: true }]; }),
+      providers: vi.fn(async () => { calls.push('providers'); return [{ id: 'claude-code', name: 'Claude Code', available: true, authenticated: true, configuration: { models: [{ id: '', name: 'Provider default' }], reasoningEfforts: [''], approvalModes: ['ask', 'auto_review'] } }]; }),
       createProject: vi.fn(async () => { calls.push('project'); return { id: 'project-1' }; }),
       createRepository: vi.fn(async () => { calls.push('repository'); return { id: 'repository-1' }; }),
       createAgent: vi.fn(async () => { calls.push('agent'); return { id: 'agent-1' }; }),
@@ -21,6 +21,7 @@ describe('local onboarding', () => {
     expect(screen.getByPlaceholderText('/Users/name/my-project')).toBeInTheDocument();
     expect(screen.getByText('How this project will appear')).toBeInTheDocument();
     expect(screen.getByText('A short name to identify this agent')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Agent provider')).toHaveValue('Claude Code');
 
     fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Project Alpha' } });
     fireEvent.change(screen.getByLabelText('Project location'), { target: { value: '/tmp/agentango' } });

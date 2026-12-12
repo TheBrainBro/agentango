@@ -63,7 +63,26 @@ The React/TypeScript/XYFlow frontend always uses Django as its canonical local s
 
 Django has persistent, project-scoped models for projects, repositories, agents, sessions, ordered events, message and approval projections, and configurable environment graphs. Stable UUIDs map to the normalized runtime identifiers. Session-local sequence numbers preserve the issue #16 contract, while project sequence numbers prepare durable replay. Event batches and their projections are written atomically. SQLite enables foreign keys, WAL, a busy timeout and normal synchronous mode.
 
-The local API exposes project-scoped resources, runtime mutations, snapshots, cursor-based replay and an SSE stream keyed by durable `project_sequence`. The frontend deduplicates events and repairs replayable gaps. Browser storage remains non-canonical and limited to canvas layout, visual relationships and UI preferences. Claude Code uses Anthropic's official Python Agent SDK with one process per active session, structured messages, explicit permissions, cancellation and persisted provider session IDs. Availability uses official CLI status commands without reading credentials. Agents are reusable identities and a new task starts a new session after the previous one reaches an idle state. Environments currently use an explanatory empty state instead of a fictitious fixed workflow, and Handoff remains absent until its durable lifecycle is implemented. Usage records and artifacts do not yet have dedicated persistent models. Codex, coordination delivery, handoff semantics, worktrees and automatic process recovery remain deferred to issues #18, #19, #20, #21 and #23. The application is not connected to GitHub, Git operations or native notifications.
+The local API exposes project-scoped resources, runtime mutations, snapshots, cursor-based replay and
+an SSE stream keyed by durable `project_sequence`. The frontend deduplicates events and repairs
+replayable gaps. Browser storage remains non-canonical and limited to canvas layout, visual
+relationships and UI preferences. Claude Code uses Anthropic's official Python Agent SDK with one
+process per active session. Codex uses one local App Server JSON-RPC subprocess per active session,
+with streamed messages, explicit command and file-change approvals, cancellation, persisted thread
+IDs for resume and server-reported rate-limit windows. Both providers use official CLI status commands
+without reading credentials. Agents are reusable identities and a new task starts a new session after
+the previous one reaches an idle state. Environments currently use an explanatory empty state instead
+of a fictitious fixed workflow, and Handoff remains absent until its durable lifecycle is implemented.
+Usage records and artifacts do not yet have dedicated persistent models. Coordination delivery,
+handoff semantics, worktrees and automatic process recovery remain deferred to issues #19, #20, #21
+and #23. The application is not connected to GitHub, Git operations or native notifications.
+
+Agent creation, including first-project setup, requires an explicit provider choice and stores optional
+model, reasoning effort and approval-mode preferences. Ask is the safe default. Auto review delegates
+decisions to the provider's supported review mode but does not bypass its sandbox. Focus and the Canvas
+inspector surface pending approvals next to the conversation controls; Inbox remains the cross-project
+attention summary. Runtime activity hides hook plumbing and presents messages, tools and explicit
+provider reasoning summaries without fabricating or reconstructing private reasoning.
 
 ## Next steps for Codex
 1. Inspect current checkout and Git status; preserve existing files/uncommitted work. Confirm origin and actual issue state. Do not overwrite or reinitialize blindly.

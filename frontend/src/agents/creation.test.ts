@@ -11,6 +11,9 @@ describe('agent creation', () => {
       validateAgentDraft({
         name: ' ',
         provider: 'Claude',
+        model: '',
+        reasoningEffort: '',
+        approvalMode: 'ask',
         project: '',
         repository: '',
         instruction: '\n',
