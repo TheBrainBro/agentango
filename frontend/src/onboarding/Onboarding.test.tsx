@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AgentangoApi } from '../api/client';
-import { Onboarding } from './Onboarding';
+import { Onboarding, repositoryNameFromPath } from './Onboarding';
 
 describe('local onboarding', () => {
   it('persists the first project, repository, agent and session in order', async () => {
@@ -17,13 +17,17 @@ describe('local onboarding', () => {
     render(<Onboarding api={api} onComplete={onComplete} />);
 
     fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Project Alpha' } });
-    fireEvent.change(screen.getByLabelText('Repository name'), { target: { value: 'agentango' } });
-    fireEvent.change(screen.getByLabelText('Absolute repository path'), { target: { value: '/tmp/agentango' } });
-    fireEvent.change(screen.getByLabelText('First agent name'), { target: { value: 'Builder' } });
-    fireEvent.change(screen.getByLabelText('Initial instruction'), { target: { value: 'Inspect the repository' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create workspace' }));
+    fireEvent.change(screen.getByLabelText('Project location'), { target: { value: '/tmp/agentango' } });
+    fireEvent.change(screen.getByLabelText('Agent name'), { target: { value: 'Builder' } });
+    fireEvent.change(screen.getByLabelText('What should this agent do first?'), { target: { value: 'Inspect the repository' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }));
 
     await waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
     expect(calls).toEqual(['project', 'repository', 'agent', 'session']);
+  });
+
+  it('derives the internal repository name from the project location', () => {
+    expect(repositoryNameFromPath('/Users/name/Workspace/agentango/')).toBe('agentango');
+    expect(repositoryNameFromPath('C:\\Projects\\agentango')).toBe('agentango');
   });
 });
