@@ -1,0 +1,33 @@
+import type { ApiAgent, ApiProject, ApiSession, EventPage, ProjectBootstrap } from './contracts';
+
+const API_BASE = '/api/v1';
+
+export class ApiError extends Error {
+  constructor(public code: string, message: string, public status: number) { super(message); this.name = 'ApiError'; }
+}
+
+export class AgentangoApi {
+  private csrfToken: string | null = null;
+  async projects(): Promise<ApiProject[]> { return (await this.request<{ results: ApiProject[] }>('/projects/')).results; }
+  bootstrap(projectId: string): Promise<ProjectBootstrap> { return this.request(`/projects/${projectId}/bootstrap/`); }
+  events(projectId: string, after: number): Promise<EventPage> { return this.request(`/projects/${projectId}/events/?afterProjectSequence=${after}&limit=500`); }
+  createAgent(projectId: string, input: { repositoryId: string | null; name: string; definition: string }): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/`, { ...input, provider: 'Simulator' }); }
+  startSession(projectId: string, agentId: string, instruction: string, commandId: string): Promise<ApiSession> { return this.mutate(`/projects/${projectId}/sessions/`, { agentId, instruction, commandId }); }
+  sendInstruction(projectId: string, sessionId: string, instruction: string, commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/instructions/`, { instruction, commandId }); }
+  cancel(projectId: string, sessionId: string, commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/cancel/`, { commandId }); }
+  resolveApproval(projectId: string, approvalId: string, resolution: 'approved' | 'rejected', commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/approvals/${approvalId}/resolve/`, { resolution, commandId }); }
+  streamUrl(projectId: string, after: number): string { return `${API_BASE}/projects/${projectId}/events/stream/?afterProjectSequence=${after}`; }
+  private async mutate<T>(path: string, body: unknown): Promise<T> {
+    if (!this.csrfToken) this.csrfToken = (await this.request<{ csrfToken: string }>('/csrf/')).csrfToken;
+    return this.request(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': this.csrfToken }, body: JSON.stringify(body) });
+  }
+  private async request<T>(path: string, init?: RequestInit): Promise<T> {
+    const response = await fetch(`${API_BASE}${path}`, { credentials: 'same-origin', ...init });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
+      throw new ApiError(payload?.error?.code ?? 'request_failed', payload?.error?.message ?? `Request failed with status ${response.status}.`, response.status);
+    }
+    if (response.status === 202 || response.status === 204) return undefined as T;
+    return response.json() as Promise<T>;
+  }
+}

@@ -1,0 +1,61 @@
+from django.urls import path
+
+from .views import (
+    AgentDetailView,
+    AgentListView,
+    ApprovalListView,
+    ApprovalResolutionView,
+    CsrfView,
+    EnvironmentGraphListView,
+    EventListView,
+    MessageListView,
+    ProjectBootstrapView,
+    ProjectDetailView,
+    ProjectListView,
+    RepositoryDetailView,
+    RepositoryListView,
+    SessionCancelView,
+    SessionDetailView,
+    SessionInstructionView,
+    SessionListView,
+    event_stream_view,
+)
+
+urlpatterns = [
+    path("csrf/", CsrfView.as_view()),
+    path("projects/", ProjectListView.as_view()),
+    path("projects/<uuid:project_id>/", ProjectDetailView.as_view()),
+    path("projects/<uuid:project_id>/bootstrap/", ProjectBootstrapView.as_view()),
+    path("projects/<uuid:project_id>/repositories/", RepositoryListView.as_view()),
+    path(
+        "projects/<uuid:project_id>/repositories/<uuid:repository_id>/",
+        RepositoryDetailView.as_view(),
+    ),
+    path("projects/<uuid:project_id>/agents/", AgentListView.as_view()),
+    path("projects/<uuid:project_id>/agents/<uuid:agent_id>/", AgentDetailView.as_view()),
+    path("projects/<uuid:project_id>/sessions/", SessionListView.as_view()),
+    path(
+        "projects/<uuid:project_id>/sessions/<uuid:session_id>/",
+        SessionDetailView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/sessions/<uuid:session_id>/instructions/",
+        SessionInstructionView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/sessions/<uuid:session_id>/cancel/",
+        SessionCancelView.as_view(),
+    ),
+    path("projects/<uuid:project_id>/events/", EventListView.as_view()),
+    path("projects/<uuid:project_id>/events/stream/", event_stream_view),
+    path("projects/<uuid:project_id>/messages/", MessageListView.as_view()),
+    path("projects/<uuid:project_id>/approvals/", ApprovalListView.as_view()),
+    path(
+        "projects/<uuid:project_id>/approvals/<uuid:approval_id>/resolve/",
+        ApprovalResolutionView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/environment-graphs/",
+        EnvironmentGraphListView.as_view(),
+    ),
+]

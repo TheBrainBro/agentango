@@ -57,7 +57,7 @@ export function FocusView({
         <div>
           <span className="section-eyebrow">Focused agent</span>
           <h1>{agent.data.name}</h1>
-          <p>{agent.data.provider} · {agent.data.project} · {agent.data.repository}</p>
+          <p>{agent.data.provider} · {agent.data.projectName ?? agent.data.project} · {agent.data.repository}</p>
         </div>
         <div className="focus-actions">
           <label htmlFor="focus-agent">Agent</label>

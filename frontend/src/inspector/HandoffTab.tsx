@@ -37,7 +37,7 @@ export function HandoffTab({
           value={target}
           onChange={(event) => onTargetChange(event.target.value)}
         >
-          <option value="">Select an agent in {agent.data.project}</option>
+          <option value="">Select an agent in {agent.data.projectName ?? agent.data.project}</option>
           {peers.map((peer) => (
             <option key={peer.id} value={peer.id}>
               {peer.data.name} · {peer.data.repository}

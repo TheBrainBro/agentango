@@ -32,12 +32,12 @@ export function AgentNode({ data, selected }: NodeProps<AgentNodeType>) {
     >
       <Handle type="target" position={Position.Left} aria-label="Incoming connection" />
       <div className="canvas-agent-far" aria-hidden="true">
-        <span>{data.provider === 'Claude' ? 'CL' : 'CX'}</span>
+        <span>{data.provider === 'Claude' ? 'CL' : data.provider === 'Codex' ? 'CX' : 'SM'}</span>
       </div>
       <div className="canvas-agent-content">
         <header>
           <span className="provider-mark" aria-hidden="true">
-            {data.provider === 'Claude' ? 'CL' : 'CX'}
+            {data.provider === 'Claude' ? 'CL' : data.provider === 'Codex' ? 'CX' : 'SM'}
           </span>
           <span className="agent-heading">
             <strong>{data.name}</strong>

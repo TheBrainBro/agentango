@@ -19,7 +19,7 @@ function isAgentNode(node: unknown): node is AgentNode {
     Number.isFinite(candidate.position.x) &&
     Number.isFinite(candidate.position.y) &&
     typeof data?.name === 'string' &&
-    (data.provider === 'Claude' || data.provider === 'Codex') &&
+    (data.provider === 'Claude' || data.provider === 'Codex' || data.provider === 'Simulator') &&
     typeof data.project === 'string' &&
     typeof data.repository === 'string' &&
     typeof data.task === 'string' &&

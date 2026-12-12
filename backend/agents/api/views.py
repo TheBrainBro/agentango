@@ -1,0 +1,342 @@
+from django.db import transaction
+from django.db.models import Max
+from django.http import StreamingHttpResponse
+from django.middleware.csrf import get_token
+from django.shortcuts import get_object_or_404
+from rest_framework import serializers, status
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from agents.api.pagination import page_limit, positive_cursor
+from agents.api.security import validate_local_origin
+from agents.api.serializers import (
+    AgentSerializer,
+    ApprovalSerializer,
+    EnvironmentGraphSerializer,
+    EventSerializer,
+    MessageSerializer,
+    ProjectSerializer,
+    RepositorySerializer,
+    SessionSerializer,
+)
+from agents.models import (
+    Agent,
+    Approval,
+    EnvironmentGraph,
+    Event,
+    Message,
+    Project,
+    Repository,
+    Session,
+)
+from agents.services import (
+    cancel_simulated_session,
+    resolve_simulated_approval,
+    send_simulated_instruction,
+    start_simulated_session,
+)
+from agents.services.event_stream import stream_project_events
+
+
+class CommandSerializer(serializers.Serializer):
+    commandId = serializers.UUIDField(source="command_id")
+
+
+class StartSessionSerializer(CommandSerializer):
+    agentId = serializers.UUIDField(source="agent_id")
+    instruction = serializers.CharField(allow_blank=False)
+
+
+class InstructionSerializer(CommandSerializer):
+    instruction = serializers.CharField(allow_blank=False)
+
+
+class ApprovalResolutionSerializer(CommandSerializer):
+    resolution = serializers.ChoiceField(choices=("approved", "rejected"))
+
+
+def project_or_404(project_id):
+    return get_object_or_404(Project, id=project_id)
+
+
+def filtered(queryset, request, fields):
+    for query_name, model_field in fields.items():
+        value = request.query_params.get(query_name)
+        if value:
+            queryset = queryset.filter(**{model_field: value})
+    return queryset
+
+
+class CsrfView(APIView):
+    authentication_classes = []
+
+    def get(self, request):
+        validate_local_origin(request)
+        return Response({"csrfToken": get_token(request)})
+
+
+class ProjectListView(APIView):
+    def get(self, request):
+        queryset = Project.objects.all().order_by("name", "id")[: page_limit(request)]
+        return Response({"results": ProjectSerializer(queryset, many=True).data})
+
+    def post(self, request):
+        serializer = ProjectSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        project = serializer.save()
+        return Response(ProjectSerializer(project).data, status=status.HTTP_201_CREATED)
+
+
+class ProjectDetailView(APIView):
+    def get(self, request, project_id):
+        return Response(ProjectSerializer(project_or_404(project_id)).data)
+
+
+class ProjectBootstrapView(APIView):
+    def get(self, request, project_id):
+        with transaction.atomic():
+            project = project_or_404(project_id)
+            repositories = list(Repository.objects.for_project(project.id).order_by("name", "id"))
+            agents = list(Agent.objects.for_project(project.id).order_by("name", "id"))
+            sessions = list(
+                Session.objects.for_project(project.id)
+                .select_related("agent")
+                .order_by("-started_at", "id")
+            )
+            approvals = list(
+                Approval.objects.for_project(project.id)
+                .select_related("agent", "session")
+                .filter(status="pending")
+                .order_by("requested_at", "id")
+            )
+            cursor = Event.objects.for_project(project.id).aggregate(value=Max("project_sequence"))[
+                "value"
+            ] or 0
+            events = list(
+                Event.objects.for_project(project.id)
+                .filter(project_sequence__gt=max(0, cursor - 500))
+                .order_by("project_sequence")
+            )
+        return Response(
+            {
+                "project": ProjectSerializer(project).data,
+                "repositories": RepositorySerializer(repositories, many=True).data,
+                "agents": AgentSerializer(agents, many=True).data,
+                "sessions": SessionSerializer(sessions, many=True).data,
+                "approvals": ApprovalSerializer(approvals, many=True).data,
+                "events": EventSerializer(events, many=True).data,
+                "cursor": cursor,
+            }
+        )
+
+
+class RepositoryListView(APIView):
+    def get(self, request, project_id):
+        project_or_404(project_id)
+        queryset = filtered(
+            Repository.objects.for_project(project_id), request, {"status": "status"}
+        ).order_by("name", "id")[: page_limit(request)]
+        return Response({"results": RepositorySerializer(queryset, many=True).data})
+
+    def post(self, request, project_id):
+        project = project_or_404(project_id)
+        serializer = RepositorySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        repository = serializer.save(project=project)
+        return Response(RepositorySerializer(repository).data, status=status.HTTP_201_CREATED)
+
+
+class RepositoryDetailView(APIView):
+    def get(self, request, project_id, repository_id):
+        repository = get_object_or_404(
+            Repository.objects.for_project(project_id), id=repository_id
+        )
+        return Response(RepositorySerializer(repository).data)
+
+
+class AgentListView(APIView):
+    def get(self, request, project_id):
+        project_or_404(project_id)
+        queryset = filtered(
+            Agent.objects.for_project(project_id),
+            request,
+            {"status": "status", "repositoryId": "repository_id"},
+        ).order_by("name", "id")[: page_limit(request)]
+        return Response({"results": AgentSerializer(queryset, many=True).data})
+
+    def post(self, request, project_id):
+        project = project_or_404(project_id)
+        serializer = AgentSerializer(data=request.data, context={"project": project})
+        serializer.is_valid(raise_exception=True)
+        agent = serializer.save(project=project)
+        return Response(AgentSerializer(agent).data, status=status.HTTP_201_CREATED)
+
+
+class AgentDetailView(APIView):
+    def get_object(self, project_id, agent_id):
+        return get_object_or_404(Agent.objects.for_project(project_id), id=agent_id)
+
+    def get(self, request, project_id, agent_id):
+        return Response(AgentSerializer(self.get_object(project_id, agent_id)).data)
+
+    def patch(self, request, project_id, agent_id):
+        project = project_or_404(project_id)
+        agent = self.get_object(project_id, agent_id)
+        serializer = AgentSerializer(
+            agent, data=request.data, partial=True, context={"project": project}
+        )
+        serializer.is_valid(raise_exception=True)
+        return Response(AgentSerializer(serializer.save()).data)
+
+
+class SessionListView(APIView):
+    def get(self, request, project_id):
+        project_or_404(project_id)
+        queryset = filtered(
+            Session.objects.for_project(project_id),
+            request,
+            {"agentId": "agent_id", "status": "status"},
+        ).order_by("-started_at", "id")[: page_limit(request)]
+        return Response({"results": SessionSerializer(queryset, many=True).data})
+
+    def post(self, request, project_id):
+        project_or_404(project_id)
+        serializer = StartSessionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        session = start_simulated_session(project_id=project_id, **serializer.validated_data)
+        return Response(SessionSerializer(session).data, status=status.HTTP_201_CREATED)
+
+
+class SessionDetailView(APIView):
+    def get(self, request, project_id, session_id):
+        session = get_object_or_404(Session.objects.for_project(project_id), id=session_id)
+        return Response(SessionSerializer(session).data)
+
+
+class SessionInstructionView(APIView):
+    def post(self, request, project_id, session_id):
+        session = get_object_or_404(Session.objects.for_project(project_id), id=session_id)
+        serializer = InstructionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        send_simulated_instruction(
+            project_id=project_id,
+            agent_id=session.agent_id,
+            session_id=session.id,
+            **serializer.validated_data,
+        )
+        return Response(status=status.HTTP_202_ACCEPTED)
+
+
+class SessionCancelView(APIView):
+    def post(self, request, project_id, session_id):
+        session = get_object_or_404(Session.objects.for_project(project_id), id=session_id)
+        serializer = CommandSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        cancel_simulated_session(
+            project_id=project_id,
+            agent_id=session.agent_id,
+            session_id=session.id,
+            **serializer.validated_data,
+        )
+        return Response(status=status.HTTP_202_ACCEPTED)
+
+
+class ApprovalResolutionView(APIView):
+    def post(self, request, project_id, approval_id):
+        approval = get_object_or_404(
+            Approval.objects.for_project(project_id), id=approval_id, status="pending"
+        )
+        serializer = ApprovalResolutionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        resolve_simulated_approval(
+            project_id=project_id,
+            agent_id=approval.agent_id,
+            session_id=approval.session_id,
+            approval_id=approval.id,
+            **serializer.validated_data,
+        )
+        return Response(status=status.HTTP_202_ACCEPTED)
+
+
+class EventListView(APIView):
+    def get(self, request, project_id):
+        project_or_404(project_id)
+        after = positive_cursor(request, "afterProjectSequence") or 0
+        limit = page_limit(request)
+        queryset = Event.objects.for_project(project_id).filter(project_sequence__gt=after)
+        queryset = filtered(
+            queryset,
+            request,
+            {"agentId": "agent_id", "sessionId": "session_id", "type": "type"},
+        ).order_by("project_sequence")[:limit]
+        events = list(queryset)
+        return Response(
+            {
+                "results": EventSerializer(events, many=True).data,
+                "nextCursor": events[-1].project_sequence if events else after,
+            }
+        )
+
+
+class MessageListView(APIView):
+    def get(self, request, project_id):
+        project_or_404(project_id)
+        after = positive_cursor(request, "afterProjectSequence") or 0
+        queryset = Message.objects.for_project(project_id).filter(
+            event__project_sequence__gt=after
+        )
+        queryset = filtered(
+            queryset, request, {"agentId": "agent_id", "sessionId": "session_id"}
+        ).order_by("event__project_sequence")[: page_limit(request)]
+        return Response({"results": MessageSerializer(queryset, many=True).data})
+
+
+class ApprovalListView(APIView):
+    def get(self, request, project_id):
+        project_or_404(project_id)
+        queryset = Approval.objects.for_project(project_id)
+        if request.query_params.get("pending") == "true":
+            queryset = queryset.filter(status="pending")
+        queryset = filtered(
+            queryset, request, {"agentId": "agent_id", "sessionId": "session_id"}
+        ).order_by("-requested_at", "id")[: page_limit(request)]
+        return Response({"results": ApprovalSerializer(queryset, many=True).data})
+
+
+class EnvironmentGraphListView(APIView):
+    def get(self, request, project_id):
+        project_or_404(project_id)
+        queryset = (
+            EnvironmentGraph.objects.for_project(project_id)
+            .prefetch_related("environments", "transitions")
+            .order_by("name", "version")[: page_limit(request)]
+        )
+        return Response({"results": EnvironmentGraphSerializer(queryset, many=True).data})
+
+
+async def event_stream_view(request, project_id):
+    if request.method != "GET":
+        return StreamingHttpResponse(status=405)
+    try:
+        validate_local_origin(request)
+    except PermissionDenied:
+        return StreamingHttpResponse(status=403)
+    exists = await Project.objects.filter(id=project_id).aexists()
+    if not exists:
+        return StreamingHttpResponse(status=404)
+    raw_cursor = request.headers.get("Last-Event-ID") or request.GET.get(
+        "afterProjectSequence", "0"
+    )
+    try:
+        cursor = int(raw_cursor)
+        if cursor < 0:
+            raise ValueError
+    except ValueError:
+        return StreamingHttpResponse(status=400)
+    response = StreamingHttpResponse(
+        stream_project_events(project_id, cursor), content_type="text/event-stream"
+    )
+    response["Cache-Control"] = "no-cache, no-transform"
+    response["X-Accel-Buffering"] = "no"
+    return response

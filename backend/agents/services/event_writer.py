@@ -14,6 +14,7 @@ from agents.models import (
     ProjectEventCursor,
     Session,
 )
+from agents.models.session import TERMINAL_RUNTIME_STATUSES, RuntimeStatus
 
 
 @dataclass(frozen=True)
@@ -70,7 +71,19 @@ def append_events(*, project_id: UUID, agent_id: UUID, session_id: UUID, events:
 
 def _apply_projection(event: Event):
     payload = event.payload
-    if event.type == "message.created":
+    if event.type == "session.status_changed":
+        if "status" not in payload:
+            return
+        status = payload["status"]
+        if status not in RuntimeStatus.values:
+            raise ValidationError({"payload": "Unknown runtime status."})
+        event.session.status = status
+        event.session.ended_at = (
+            event.occurred_at if status in TERMINAL_RUNTIME_STATUSES else None
+        )
+        event.session.full_clean()
+        event.session.save(update_fields=["status", "ended_at", "updated_at"])
+    elif event.type == "message.created":
         required = {"role", "content", "commandId"}
         _require_payload(event, required)
         message = Message(

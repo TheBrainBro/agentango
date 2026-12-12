@@ -50,7 +50,7 @@ export function buildProjectGroups(agents: AgentNode[]): ProjectGroupNode[] {
         y: minY - GROUP_PADDING_TOP,
       },
       data: {
-        project,
+        project: projectAgents[0].data.projectName ?? project,
         repositories,
         agentCount: projectAgents.length,
         attentionCount: projectAgents.filter(
