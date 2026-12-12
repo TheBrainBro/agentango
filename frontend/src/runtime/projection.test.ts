@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+
+import { demoAgents } from '../data/demo';
+import type { RuntimeEvent } from './contract';
+import { applyRuntimeEvent } from './projection';
+
+const base = {
+  schemaVersion: 1 as const,
+  eventId: 'event-1',
+  sequence: 1,
+  occurredAt: '2026-01-01T00:00:00.000Z',
+  projectId: 'Project Alpha',
+  agentId: 'agent-campaign',
+  sessionId: 'session-1',
+  origin: 'simulated' as const,
+};
+
+describe('runtime projections', () => {
+  it('derives attention state and inbox approval from events', () => {
+    const requested: RuntimeEvent = { ...base, type: 'approval.requested', approvalId: 'approval-1', title: 'Approval required', summary: 'Approve command' };
+    const waiting: RuntimeEvent = { ...base, eventId: 'event-2', sequence: 2, type: 'session.status_changed', status: 'waiting_for_approval' };
+    const agents = applyRuntimeEvent(applyRuntimeEvent(demoAgents, requested), waiting);
+    const agent = agents.find((candidate) => candidate.id === base.agentId);
+
+    expect(agent?.data.status).toBe('Needs attention');
+    expect(agent?.data.actions).toContainEqual(expect.objectContaining({ id: 'approval-1', kind: 'approval' }));
+  });
+
+  it('does not project events into another project', () => {
+    const event: RuntimeEvent = { ...base, projectId: 'Project Beta', type: 'activity.reported', summary: 'Private event' };
+    expect(applyRuntimeEvent(demoAgents, event)).toEqual(demoAgents);
+  });
+});
