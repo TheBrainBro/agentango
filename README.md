@@ -10,15 +10,28 @@ The repository contains the first development bootstrap:
 - Django REST Framework ASGI backend with local SQLite configuration.
 - Frontend and backend linting and automated tests.
 - A persistent visual workspace backed by the local Django API.
-- A normalized provider runtime contract, persistent test runtime and native Claude Code sessions.
+- A normalized provider runtime contract, persistent test runtime, Claude Code sessions and Codex
+  App Server sessions.
 - Persistent project, repository, agent, session, event and environment graph models.
 - A project-scoped REST API and Server-Sent Events stream with durable replay.
 
-The application connects to locally installed Claude Code through Anthropic's official Python Agent SDK. It does not yet connect to Codex, GitHub, Git operations or native notifications. Provider marks are provisional glyphs, not official logos.
+The application connects to locally installed Claude Code through Anthropic's official Python Agent
+SDK and to Codex through its App Server JSON-RPC protocol. It does not yet connect to GitHub, Git
+operations or native notifications. Provider marks are provisional glyphs, not official logos.
 
 ## Runtime
 
-The frontend uses a provider-neutral runtime contract for session start, instructions, cancellation, approvals, capabilities and ordered events. Django implements that contract with a persistent internal test runtime and a Claude Code provider. Claude Code runs as one SDK-managed subprocess per active Agentango session. Agentango checks availability through `claude --version` and authentication through `claude auth status`; it never reads or stores provider credentials.
+The frontend uses a provider-neutral runtime contract for session start, instructions, cancellation,
+approvals, capabilities and ordered events. Django implements that contract with a persistent internal
+test runtime, a Claude Code provider and a Codex provider. Claude Code runs as one SDK-managed
+subprocess per active Agentango session. Codex runs one local `codex app-server --stdio` subprocess
+per active session and uses the v2 thread and turn lifecycle. Agentango checks availability through
+the providers' official CLI status commands; it never reads or stores provider credentials.
+
+Codex command execution and file change requests are routed to Agentango as explicit approvals. The
+App Server request remains pending until the user approves or rejects it. Agentango requests Codex
+rate-limit snapshots and publishes only fields returned by the server, including supported reset times
+and utilization. Missing quota fields remain unavailable and are never estimated.
 
 Runtime data is marked as simulated at the point of use. Unsupported capabilities are shown as unavailable rather than estimated. Commands and event subscriptions are project-scoped, and mismatched project, agent and session identifiers are rejected.
 
@@ -96,9 +109,16 @@ Then start the frontend in a second terminal:
 make dev-frontend
 ```
 
-Open the local URL printed by Vite. Django is always the canonical data source. On an empty database, the application asks for the first project, codebase, agent and instruction. Install Claude Code and authenticate it with `claude auth login` before creating the first agent. Full process recovery after restarting Agentango and worktrees remain unavailable.
+Open the local URL printed by Vite. Django is always the canonical data source. On an empty database,
+the application asks for the first project, codebase, agent and instruction. Install and authenticate at
+least one provider before creating the first agent. For Claude Code, run `claude auth login`. For Codex,
+run `codex login`. Full process recovery after restarting Agentango and worktrees remain unavailable.
 
 Claude Code permissions are never granted automatically. Requests appear in Inbox and the active agent views, where they can be approved or rejected. A successful Claude turn remains available for follow-up input. Agentango persists the Claude session ID for explicit resume, but automatic recovery after an Agentango restart remains deferred.
+
+Codex follows the same explicit approval boundary. A successful turn remains available for follow-up
+input, and Agentango persists the Codex thread ID for explicit resume. Agentango does not import
+arbitrary external Codex threads or recover running App Server processes after a restart.
 
 ## Local API and event stream
 
