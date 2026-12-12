@@ -106,17 +106,7 @@ export function AgentCreationDialog({
           <div className="form-grid">
             <div className="form-field">
               <label htmlFor="agent-provider">Provider</label>
-              <select
-                id="agent-provider"
-                value={draft.provider}
-                onChange={(event) =>
-                  update('provider', event.target.value as AgentDraft['provider'])
-                }
-              >
-                <option value="Claude">Claude</option>
-                <option value="Codex">Codex</option>
-                <option value="Simulator">Simulator</option>
-              </select>
+              <input id="agent-provider" value="Simulator" disabled />
             </div>
             <div className="form-field">
               <label htmlFor="agent-project">Project</label>
@@ -178,13 +168,13 @@ export function AgentCreationDialog({
           </div>
           <p className="simulation-note">
             <AlertCircle size={14} />
-            Demo only. No provider session or worktree will be started.
+            Creates a persistent Simulator session. External providers and worktrees are not connected yet.
           </p>
           <div className="dialog-actions">
             <button type="button" onClick={onCancel}>Cancel</button>
             <button className="primary" type="submit">
               <Sparkles size={15} />
-              Create demo agent
+              Create agent
             </button>
           </div>
         </form>

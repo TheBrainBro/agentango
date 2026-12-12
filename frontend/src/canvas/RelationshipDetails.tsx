@@ -18,7 +18,7 @@ export function RelationshipDetails({ edge, agents, onClose }: RelationshipDetai
           <div className="relationship-meta"><span className={`relationship-kind kind-${data.kind}`}>{relationshipLabels[data.kind]}</span><span>{data.status}</span><time dateTime={data.createdAt}>{new Date(data.createdAt).toLocaleString()}</time></div>
           <section><span className="section-eyebrow">Payload</span><p>{data.summary}</p></section>
           <section><span className="section-eyebrow">Artifacts</span>{data.artifacts.length ? <ul className="artifact-list">{data.artifacts.map((artifact) => <li key={artifact}><FileText size={14} />{artifact}</li>)}</ul> : <p className="empty-state">No artifacts attached.</p>}</section>
-          <p className="simulation-note">Demo relationship only. No message was delivered and no external system changed.</p>
+          <p className="simulation-note">Visual relationship only. No runtime message was delivered and no external system changed.</p>
         </div>
       </section>
     </div>

@@ -109,7 +109,7 @@ export function FocusView({
               <p className="change-summary">{agent.data.changes.files} files <span>+{agent.data.changes.additions}</span> <i>-{agent.data.changes.deletions}</i></p>
               <pre>{agent.data.changes.diff.join('\n')}</pre>
             </>
-          ) : <p className="empty-state">No changes reported by this demo agent.</p>}
+          ) : <p className="empty-state">No changes reported by this agent.</p>}
         </section>
       </div>
     </div>

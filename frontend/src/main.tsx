@@ -22,10 +22,8 @@ import './style.css';
 
 import { AgentCanvas } from './canvas/AgentCanvas';
 import {
-  createCanvasStatePersistence,
   defaultViewport,
-  loadCanvasState,
-} from './canvas/storage';
+} from './canvas/localStorage';
 import { RelationshipDetails } from './canvas/RelationshipDetails';
 import { loadLocalCanvas, saveLocalCanvas } from './canvas/localStorage';
 import { RelationshipDialog } from './canvas/RelationshipDialog';
@@ -38,14 +36,13 @@ import {
 import { AgentCreationDialog } from './agents/AgentCreationDialog';
 import { CanvasContextMenu } from './agents/CanvasContextMenu';
 import {
-  createAgentNode,
   emptyAgentDraft,
   type AgentDraft,
 } from './agents/creation';
-import { demoAgents, demoEdges } from './data/demo';
 import { FocusView } from './focus/FocusView';
 import { selectFocusAgent } from './focus/selection';
 import { InboxView } from './inbox/InboxView';
+import { Onboarding } from './onboarding/Onboarding';
 import { AgentInspector } from './inspector/AgentInspector';
 import {
   getEligibleHandoffAgents,
@@ -59,7 +56,6 @@ import { normalizeTheme, type Theme } from './theme';
 import type { AgentEdge, AgentNode } from './types/canvas';
 import { applyRuntimeEvent } from './runtime/projection';
 import { RemoteRuntimeAdapter } from './runtime/RemoteRuntimeAdapter';
-import { SimulatorAdapter } from './runtime/simulator/SimulatorAdapter';
 import { AgentangoApi } from './api/client';
 import type { ApiAgent, ProjectBootstrap } from './api/contracts';
 
@@ -72,17 +68,11 @@ type ContextMenu = {
 
 const views = ['Canvas', 'Focus', 'Inbox'] as const;
 type View = (typeof views)[number];
-const localMode = new URLSearchParams(window.location.search).get('mode') === 'local';
-
 function App() {
-  const initialCanvas = useMemo(() => {
-    const stored = loadCanvasState(demoAgents, demoEdges);
-    return localMode ? { ...stored, nodes: [], edges: [] } : stored;
-  }, []);
   const initialNavigation = useMemo(() => loadNavigationState(), []);
-  const [nodes, setNodes] = useState<AgentNode[]>(initialCanvas.nodes);
-  const [edges, setEdges] = useState<AgentEdge[]>(initialCanvas.edges);
-  const [viewport, setViewport] = useState(initialCanvas.viewport);
+  const [nodes, setNodes] = useState<AgentNode[]>([]);
+  const [edges, setEdges] = useState<AgentEdge[]>([]);
+  const [viewport, setViewport] = useState(defaultViewport);
   const [selected, setSelected] = useState<string | null>(initialNavigation.selectedAgentId);
   const [selectedAction, setSelectedAction] = useState<string | null>(initialNavigation.selectedActionId);
   const [view, setView] = useState<View>(initialNavigation.view);
@@ -111,10 +101,7 @@ function App() {
   const [localBootstraps, setLocalBootstraps] = useState<ProjectBootstrap[]>([]);
   const [localLoaded, setLocalLoaded] = useState(false);
   const api = useMemo(() => new AgentangoApi(), []);
-  const runtime = useMemo(() => localMode
-    ? new RemoteRuntimeAdapter(api, setRuntimeError)
-    : new SimulatorAdapter(), [api]);
-  const canvasPersistence = useMemo(() => createCanvasStatePersistence(), []);
+  const runtime = useMemo(() => new RemoteRuntimeAdapter(api, setRuntimeError), [api]);
   const flow = useReactFlow();
 
   const selectedAgent = nodes.find((node) => node.id === selected);
@@ -126,20 +113,9 @@ function App() {
   const projects = Array.from(new Set(nodes.map((node) => node.data.project))).sort();
   const projectLabels = new Map(nodes.map((node) => [node.data.project, node.data.projectName ?? node.data.project]));
   const projectSubscriptionKey = projects.join('\u0000');
-  const repositories = localMode
-    ? localBootstraps
+  const repositories = localBootstraps
       .find((item) => item.project.name === creationDraft.project)?.repositories.map((item) => item.name) ?? []
-    : Array.from(
-    new Set(
-      nodes
-        .filter(
-          (node) =>
-            !creationDraft.project || node.data.project === creationDraft.project.trim(),
-        )
-        .map((node) => node.data.repository),
-    ),
-  ).sort();
-  const creationProjects = localMode ? localBootstraps.map((item) => item.project.name) : projects;
+  const creationProjects = localBootstraps.map((item) => item.project.name);
   const filteredNodes = useMemo(
     () =>
       project === 'All projects'
@@ -155,12 +131,9 @@ function App() {
   }, [edges, filteredNodes]);
   const focusAgent = selectFocusAgent(filteredNodes, selected);
 
-  useEffect(() => {
-    if (!localMode) return;
-    let active = true;
-    void api.projects().then(async (availableProjects) => {
+  const loadLocalData = useCallback(async () => {
+      const availableProjects = await api.projects();
       const bootstraps = await Promise.all(availableProjects.map((item) => api.bootstrap(item.id)));
-      if (!active) return;
       const loaded = bootstraps.flatMap(nodesFromBootstrap);
       const localCanvas = loadLocalCanvas(loaded);
       setLocalBootstraps(bootstraps);
@@ -170,15 +143,21 @@ function App() {
       setLocalLoaded(true);
       setProject((current) => current === 'All projects' || availableProjects.some((item) => item.id === current) ? current : 'All projects');
       for (const bootstrap of bootstraps) {
-        if (runtime instanceof RemoteRuntimeAdapter) runtime.setCursor(bootstrap.project.id, bootstrap.cursor);
+        runtime.setCursor(bootstrap.project.id, bootstrap.cursor);
       }
       setRuntimeError(null);
-    }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
-    return () => { active = false; };
   }, [api, runtime]);
 
   useEffect(() => {
-    if (localMode && nodes.length === 0) return;
+    let active = true;
+    void loadLocalData().catch((error: unknown) => {
+      if (active) setRuntimeError(runtimeErrorMessage(error));
+    });
+    return () => { active = false; };
+  }, [loadLocalData]);
+
+  useEffect(() => {
+    if (!localLoaded || projects.length === 0) return;
     const unsubscribers = projects.map((projectId) =>
       runtime.subscribe(projectId, (event) => {
         setNodes((current) => applyRuntimeEvent(current, event));
@@ -188,35 +167,8 @@ function App() {
   }, [projectSubscriptionKey, runtime]);
 
   useEffect(() => {
-    if (localMode) return;
-    const agentsWithoutSessions = initialCanvas.nodes.filter((node) => !node.data.sessionId);
-    if (agentsWithoutSessions.length === 0) return;
-    void Promise.all(
-      agentsWithoutSessions.map(async (node) => {
-        const session = await runtime.start({
-          projectId: node.data.project,
-          agentId: node.id,
-          provider: node.data.provider,
-          instruction: node.data.definition,
-        });
-        setNodes((current) => current.map((candidate) =>
-          candidate.id === node.id
-            ? { ...candidate, data: { ...candidate.data, sessionId: session.id, origin: session.origin } }
-            : candidate,
-        ));
-      }),
-    ).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
-  }, [initialCanvas.nodes, runtime]);
-
-  useEffect(() => {
-    if (localMode) {
-      if (localLoaded) saveLocalCanvas(nodes, edges, viewport);
-      return;
-    }
-    canvasPersistence.schedule(nodes, edges, viewport);
-  }, [canvasPersistence, edges, localLoaded, nodes, viewport]);
-
-  useEffect(() => () => canvasPersistence.flush(), [canvasPersistence]);
+    if (localLoaded) saveLocalCanvas(nodes, edges, viewport);
+  }, [edges, localLoaded, nodes, viewport]);
 
   useEffect(() => {
     localStorage.setItem('agentango.sound', JSON.stringify(sound));
@@ -250,53 +202,26 @@ function App() {
   };
 
   const addAgent = (draft: AgentDraft) => {
-    if (localMode) {
-      const bootstrap = localBootstraps.find((item) => item.project.name === draft.project);
-      const repository = bootstrap?.repositories.find((item) => item.name === draft.repository);
-      if (!bootstrap || !repository) {
-        setRuntimeError('Choose an existing local project and repository.');
-        return;
-      }
-      const position = creationPosition ?? flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
-      void api.createAgent(bootstrap.project.id, { repositoryId: repository.id, name: draft.name.trim(), definition: draft.instruction.trim() })
-        .then(async (created) => {
-          const node = nodeFromApi(created, bootstrap, position);
-          setNodes((current) => [...current, node]);
-          setCreating(false);
-          setCreationDraft(emptyAgentDraft);
-          setProject('All projects');
-          openAgent(created.id);
-          const session = await runtime.start({ projectId: bootstrap.project.id, agentId: created.id, provider: 'Simulator', instruction: draft.instruction.trim() });
-          setNodes((current) => current.map((candidate) => candidate.id === created.id ? { ...candidate, data: { ...candidate.data, sessionId: session.id, status: 'Working' } } : candidate));
-        }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+    const bootstrap = localBootstraps.find((item) => item.project.name === draft.project);
+    const repository = bootstrap?.repositories.find((item) => item.name === draft.repository);
+    if (!bootstrap || !repository) {
+      setRuntimeError('Choose an existing local project and repository.');
       return;
     }
-    const id = crypto.randomUUID();
-    const position = creationPosition ?? flow.screenToFlowPosition({
-      x: window.innerWidth / 2,
-      y: window.innerHeight / 2,
-    });
-    const newAgent = createAgentNode(draft, position, id);
-
-    setNodes((current) => [...current, newAgent]);
-    setCreating(false);
-    setMenu(null);
-    setCreationDraft(emptyAgentDraft);
-    setCreationPosition(null);
-    setProject('All projects');
-    openAgent(id);
-    void runtime.start({
-      projectId: newAgent.data.project,
-      agentId: id,
-      provider: newAgent.data.provider,
-      instruction: newAgent.data.definition,
-    }).then((session) => {
-      setNodes((current) => current.map((candidate) =>
-        candidate.id === id
-          ? { ...candidate, data: { ...candidate.data, sessionId: session.id, origin: session.origin, status: 'Working' } }
-          : candidate,
-      ));
-    }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+    const position = creationPosition ?? flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+    void api.createAgent(bootstrap.project.id, { repositoryId: repository.id, name: draft.name.trim(), definition: draft.instruction.trim() })
+      .then(async (created) => {
+        const node = nodeFromApi(created, bootstrap, position);
+        setNodes((current) => [...current, node]);
+        setCreating(false);
+        setMenu(null);
+        setCreationDraft(emptyAgentDraft);
+        setCreationPosition(null);
+        setProject('All projects');
+        openAgent(created.id);
+        const session = await runtime.start({ projectId: bootstrap.project.id, agentId: created.id, provider: 'Simulator', instruction: draft.instruction.trim() });
+        setNodes((current) => current.map((candidate) => candidate.id === created.id ? { ...candidate, data: { ...candidate.data, sessionId: session.id, status: 'Working' } } : candidate));
+      }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
   const openCreation = (mode: 'toolbar' | 'canvas', position: XYPosition) => {
@@ -391,7 +316,7 @@ function App() {
     <div className={`app ${agent && inspectorState.docked ? 'has-docked-inspector' : ''}`}>
       <header className="top">
         <div className="brand">
-          <Network size={22} /> Agentango <small>{localMode ? 'CONNECTED LOCAL · SIMULATOR' : 'DEMO'}</small>
+          <Network size={22} /> Agentango <small>LOCAL · SIMULATOR RUNTIME</small>
         </div>
         <nav>
           {views.map((nextView) => (
@@ -445,12 +370,14 @@ function App() {
           </button>
         ))}
         <label>Provider usage</label>
-        <small>Not connected in demo</small>
+        <small>Real provider usage is not connected yet</small>
       </aside>
       <main>
         {runtimeError && <div className="canvas-notice" role="alert">{runtimeError}<button aria-label="Dismiss runtime error" onClick={() => setRuntimeError(null)}><X size={14} /></button></div>}
         {relationshipNotice && <div className="canvas-notice" role="alert">{relationshipNotice}<button aria-label="Dismiss relationship warning" onClick={() => setRelationshipNotice(null)}><X size={14} /></button></div>}
-        {view === 'Canvas' ? (
+        {localLoaded && localBootstraps.length === 0 ? (
+          <Onboarding api={api} onComplete={loadLocalData} />
+        ) : view === 'Canvas' ? (
           <AgentCanvas
             agents={filteredNodes}
             edges={filteredEdges}

@@ -700,6 +700,29 @@ html[data-theme='dark'] .environment-flow i {
   margin-top: 18px;
 }
 
+.onboarding {
+  overflow: auto;
+}
+
+.onboarding-form {
+  width: min(560px, 100%);
+  margin-top: 22px;
+  border: 1px solid #e4e6ec;
+  border-radius: 14px;
+  background: white;
+  padding: 22px;
+  text-align: left;
+  box-shadow: 0 12px 36px rgba(20, 25, 36, .08);
+}
+
+.onboarding-form label {
+  display: grid;
+  gap: 6px;
+  color: #565c68;
+  font-size: 12px;
+  font-weight: 650;
+}
+
 .canvas-notice {
   position: absolute;
   z-index: 8;

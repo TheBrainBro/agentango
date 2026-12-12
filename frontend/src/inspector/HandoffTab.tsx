@@ -58,7 +58,7 @@ export function HandoffTab({
         <p className="empty-state">No other agents are available in this project.</p>
       )}
       <div className="composer-footer">
-        <small>Only agents in the same project can receive this demo handoff.</small>
+        <small>Only agents in the same project can receive this local handoff.</small>
         <button className="primary" disabled={!canSend} onClick={onSubmit}>
           <Send size={15} /> Send handoff
         </button>
