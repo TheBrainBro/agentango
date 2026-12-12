@@ -1,0 +1,136 @@
+import asyncio
+from pathlib import Path
+from unittest.mock import patch
+
+from asgiref.sync import async_to_sync, sync_to_async
+from claude_agent_sdk import AssistantMessage, ResultMessage
+from claude_agent_sdk.types import TextBlock
+from django.test import TransactionTestCase
+from django.utils import timezone
+
+from agents.models import Agent, Event, Project, Repository, RuntimeStatus, Session
+from agents.runtime.claude_code import ClaudeCodeProvider
+
+
+def result(*, is_error=False):
+    return ResultMessage(
+        subtype="error_during_execution" if is_error else "success",
+        duration_ms=1,
+        duration_api_ms=1,
+        is_error=is_error,
+        num_turns=1,
+        session_id="claude-session",
+    )
+
+
+class FakeClaudeClient:
+    """Stands in for the SDK client. Like the CLI, an interrupt ends the turn with an error."""
+
+    def __init__(self, options=None):
+        self.prompts = []
+        self.interrupted = asyncio.Event()
+        self.disconnected = False
+
+    async def connect(self):
+        pass
+
+    async def query(self, prompt):
+        if prompt == "lose connection":
+            raise ConnectionError("The CLI exited.")
+        self.prompts.append(prompt)
+
+    async def receive_response(self):
+        prompt = self.prompts[-1]
+        if prompt == "wait":
+            await self.interrupted.wait()
+            yield result(is_error=True)
+            return
+        yield AssistantMessage(content=[TextBlock(text=f"Done: {prompt}")], model="mock")
+        yield result()
+
+    async def interrupt(self):
+        self.interrupted.set()
+        await asyncio.sleep(0.05)
+
+    async def disconnect(self):
+        self.disconnected = True
+
+
+class ClaudeCodeProviderTests(TransactionTestCase):
+    def setUp(self):
+        project = Project.objects.create(name="Claude test", slug="claude-test")
+        repository = Repository.objects.create(
+            project=project, name="agentango", local_path=str(Path(__file__).parents[3])
+        )
+        agent = Agent.objects.create(
+            project=project, repository=repository, name="Claude agent", provider="Claude Code"
+        )
+        self.session = Session.objects.create(
+            project=project,
+            agent=agent,
+            provider="Claude Code",
+            status=RuntimeStatus.STARTING,
+            started_at=timezone.now(),
+        )
+        client = patch("agents.runtime.claude_code.ClaudeSDKClient", FakeClaudeClient)
+        client.start()
+        self.addCleanup(client.stop)
+        self.provider = ClaudeCodeProvider(
+            self.session.id, project.id, agent.id, repository.local_path
+        )
+
+    def event_types(self):
+        return list(
+            Event.objects.filter(session=self.session)
+            .order_by("session_sequence")
+            .values_list("type", flat=True)
+        )
+
+    async def wait_for_status(self, status):
+        for _ in range(200):
+            if await sync_to_async(
+                Session.objects.filter(id=self.session.id, status=status).exists
+            )():
+                return
+            await asyncio.sleep(0.01)
+        self.fail(f"The session never reached {status}.")
+
+    def test_completes_a_turn_and_accepts_a_follow_up(self):
+        async def scenario():
+            await self.provider.start("first", "command-1")
+            await self.provider.send("second", "command-2")
+
+        async_to_sync(scenario)()
+
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.WAITING_FOR_INPUT)
+        replies = Event.objects.filter(session=self.session, payload__role="assistant")
+        self.assertEqual(
+            [event.payload["content"] for event in replies.order_by("session_sequence")],
+            ["Done: first", "Done: second"],
+        )
+
+    def test_failed_follow_up_marks_the_session_as_failed(self):
+        async def scenario():
+            await self.provider.start("first", "command-1")
+            await self.provider.send("lose connection", "command-2")
+
+        async_to_sync(scenario)()
+
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.FAILED)
+        self.assertIn("session.failed", self.event_types())
+
+    def test_cancelling_a_turn_is_not_reported_as_a_failure(self):
+        async def scenario():
+            task = asyncio.create_task(self.provider.start("wait", "command-1"))
+            await self.wait_for_status(RuntimeStatus.RUNNING)
+            await self.provider.cancel()
+            await task
+
+        async_to_sync(scenario)()
+
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.CANCELLED)
+        self.assertNotIn("session.failed", self.event_types())
+        self.assertTrue(self.provider.client.disconnected)

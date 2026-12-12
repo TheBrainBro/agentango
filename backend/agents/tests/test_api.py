@@ -4,13 +4,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 from asgiref.sync import async_to_sync
-from django.db import OperationalError
+from django.db import OperationalError, connection
 from django.test import Client, TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from agents.api.errors import api_exception_handler
 from agents.api.serializers import EventSerializer
-from agents.models import Approval, Event
+from agents.models import Agent, Approval, Event, Session
 from agents.services import EventInput, append_events
 from agents.services.event_stream import encode_sse
 
@@ -260,3 +261,35 @@ class LocalApiTests(TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.data["error"]["code"], "database_not_initialized")
         self.assertIn("make migrate", response.data["error"]["message"])
+
+    def test_validation_errors_say_what_is_wrong(self):
+        rule = self.mutate(
+            "delete", f"/api/v1/projects/{self.project.id}/agents/{self.agent.id}/"
+        ).json()["error"]
+        field = self.post("/api/v1/projects/", {"name": "", "slug": "empty"}).json()["error"]
+
+        self.assertEqual(rule["message"], "Cancel the active session before changing this agent.")
+        self.assertEqual(field["message"], "name: This field may not be blank.")
+        self.assertEqual(list(field["fields"]), ["name"])
+
+    def test_bootstrap_query_count_does_not_grow_with_the_project(self):
+        path = f"/api/v1/projects/{self.project.id}/bootstrap/"
+        with CaptureQueriesContext(connection) as small:
+            self.client.get(path)
+        for index in range(3):
+            agent = Agent.objects.create(
+                project=self.project,
+                repository=self.repository,
+                name=f"Agent {index}",
+                provider="Simulator",
+            )
+            Session.objects.create(
+                project=self.project,
+                agent=agent,
+                provider="Simulator",
+                started_at=timezone.now(),
+            )
+        with CaptureQueriesContext(connection) as large:
+            self.client.get(path)
+
+        self.assertEqual(len(large), len(small))
