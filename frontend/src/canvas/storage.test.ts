@@ -49,4 +49,10 @@ describe('canvas storage', () => {
     expect(restored.data.actions).toEqual(demoAgents[0].data.actions);
     expect(restored.data.changes).toEqual(demoAgents[0].data.changes);
   });
+
+  it('migrates legacy edges to typed relationships', () => {
+    const legacyEdge = { id: 'legacy', source: 'agent-campaign', target: 'agent-review', label: 'Review', animated: true };
+    localStorage.setItem('agentango.canvas.v1', JSON.stringify({ version: 1, nodes: demoAgents, edges: [legacyEdge], viewport: defaultViewport }));
+    expect(loadCanvasState(demoAgents, demoEdges).edges[0]).toMatchObject({ type: 'relationship', label: 'Review', data: { kind: 'review', status: 'pending' } });
+  });
 });

@@ -690,6 +690,98 @@ html[data-theme='dark'] .environment-flow i {
   margin-top: 18px;
 }
 
+.canvas-notice {
+  position: absolute;
+  z-index: 8;
+  top: 14px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transform: translateX(-50%);
+  border: 1px solid #e7bd70;
+  border-radius: 10px;
+  background: #fff7e7;
+  padding: 8px 10px 8px 14px;
+  color: #7f581b;
+  box-shadow: 0 8px 24px rgba(20, 25, 36, .12);
+}
+
+.relationship-dialog header > div,
+.relationship-details header > div {
+  flex: 1;
+}
+
+.relationship-dialog header small,
+.relationship-details header small {
+  display: block;
+  margin-top: 4px;
+}
+
+.relationship-error {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: #b63e3e;
+  font-size: 12px;
+}
+
+.relationship-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #727987;
+  font-size: 11px;
+}
+
+.relationship-meta time { margin-left: auto; }
+
+.relationship-kind {
+  border-radius: 999px;
+  background: #ece9fb;
+  padding: 5px 8px;
+  color: #5848b5;
+  font-weight: 700;
+}
+
+.relationship-kind.kind-handoff { background: #fff0df; color: #945c24; }
+.relationship-kind.kind-review { background: #e5f3ee; color: #236d57; }
+.relationship-kind.kind-dependency { background: #edf0f4; color: #596475; }
+
+.artifact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.artifact-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #e4e6eb;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+}
+
+html:not([data-theme]) .canvas-notice,
+html[data-theme='dark'] .canvas-notice {
+  border-color: #5b4826;
+  background: #2c2418;
+  color: #e7bd70;
+}
+
+html:not([data-theme]) .relationship-kind,
+html[data-theme='dark'] .relationship-kind { background: #2b2840; color: #b7abf8; }
+
+html:not([data-theme]) .artifact-list li,
+html[data-theme='dark'] .artifact-list li { border-color: #343946; background: #171a21; }
+
 html:not([data-theme]) .focus-panel,
 html:not([data-theme]) .inbox-item,
 html[data-theme='dark'] .focus-panel,

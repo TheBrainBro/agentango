@@ -129,17 +129,33 @@ export const demoAgents: AgentNode[] = [
 export const demoEdges: AgentEdge[] = [
   {
     id: 'edge-review',
+    type: 'relationship',
     source: 'agent-campaign',
     target: 'agent-review',
     label: 'Review',
     animated: true,
+    data: {
+      kind: 'review',
+      summary: 'Review the campaign engine implementation and test coverage.',
+      status: 'pending',
+      artifacts: ['campaign-engine.diff', 'test-results.txt'],
+      createdAt: '2026-12-11T10:15:00.000Z',
+    },
   },
   {
     id: 'edge-handoff',
+    type: 'relationship',
     source: 'agent-campaign',
     target: 'agent-frontend',
     label: 'Handoff',
     animated: true,
+    data: {
+      kind: 'handoff',
+      summary: 'Prepare the API contract for frontend integration.',
+      status: 'pending',
+      artifacts: ['api-contract.md'],
+      createdAt: '2026-12-11T10:20:00.000Z',
+    },
   },
 ];
 

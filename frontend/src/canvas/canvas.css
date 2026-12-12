@@ -300,6 +300,41 @@
   animation-duration: 1.8s;
 }
 
+.relationship-path {
+  stroke-width: 1.8;
+}
+
+.relationship-path.kind-message { stroke: #6f63c9; }
+.relationship-path.kind-dependency { stroke: #748092; stroke-dasharray: 6 5; }
+.relationship-path.kind-handoff { stroke: #c57b38; }
+.relationship-path.kind-review { stroke: #318169; }
+
+.relationship-label {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid #dfe2e8;
+  border-radius: 999px;
+  background: #fff;
+  padding: 4px 7px;
+  color: #626976;
+  font-size: 10px;
+  font-weight: 650;
+  pointer-events: none;
+}
+
+.relationship-label.selected {
+  box-shadow: 0 0 0 2px rgba(91, 77, 189, .2);
+}
+
+html:not([data-theme]) .relationship-label,
+html[data-theme='dark'] .relationship-label {
+  border-color: #3a404d;
+  background: #20242d;
+  color: #cbd0da;
+}
+
 .react-flow__controls,
 .react-flow__minimap {
   overflow: hidden;
