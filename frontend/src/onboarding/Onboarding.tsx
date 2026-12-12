@@ -22,12 +22,15 @@ export function Onboarding({ api, onComplete }: Props) {
     setSubmitting(true);
     setError(null);
     try {
+      const providers = await api.providers();
+      const provider = providers.find((candidate) => candidate.available && candidate.authenticated);
+      if (!provider) throw new Error(providers[0]?.reason ?? 'No local agent provider is available.');
       const project = await api.createProject({ name: projectName.trim(), slug: slugify(projectName) });
       const repository = await api.createRepository(project.id, {
         name: repositoryNameFromPath(localPath),
         localPath: localPath.trim(),
       });
-      const agent = await api.createAgent(project.id, { repositoryId: repository.id, name: agentName.trim(), definition: instruction.trim() });
+      const agent = await api.createAgent(project.id, { repositoryId: repository.id, name: agentName.trim(), provider: provider.name, definition: instruction.trim() });
       await api.startSession(project.id, agent.id, instruction.trim(), crypto.randomUUID());
       await onComplete();
     } catch (caught) {

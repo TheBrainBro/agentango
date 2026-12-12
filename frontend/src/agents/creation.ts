@@ -12,7 +12,7 @@ export type AgentDraftErrors = Partial<Record<keyof AgentDraft, string>>;
 
 export const emptyAgentDraft: AgentDraft = {
   name: '',
-  provider: 'Simulator',
+  provider: 'Claude Code',
   project: '',
   repository: '',
   instruction: '',
@@ -22,6 +22,7 @@ export function validateAgentDraft(draft: AgentDraft): AgentDraftErrors {
   const errors: AgentDraftErrors = {};
 
   if (!draft.name.trim()) errors.name = 'Enter an agent name.';
+  if (!draft.provider.trim()) errors.provider = 'Choose an available provider.';
   if (!draft.project.trim()) errors.project = 'Choose a project.';
   if (!draft.repository.trim()) errors.repository = 'Choose a codebase.';
   if (!draft.instruction.trim()) errors.instruction = 'Describe the first task.';

@@ -89,7 +89,7 @@ html[data-theme='light'] {
 .settings-section > div:first-child, .settings-row label { display: flex; flex: 1; flex-direction: column; gap: 4px; }
 .settings-row { flex-direction: row; align-items: center; }
 .settings-icon { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: #efedfc; color: #5848b5; }
-.switch { position: relative; width: 42px; height: 24px; border-radius: 999px; background: #d8dce4; padding: 3px; }
+.switch { position: relative; flex: 0 0 42px; justify-content: flex-start; width: 42px; min-width: 42px; height: 24px; border-radius: 999px; background: #d8dce4; padding: 3px; }
 .switch span { display: block; width: 18px; height: 18px; border-radius: 50%; background: white; box-shadow: 0 1px 4px #0003; transition: transform .18s ease; }
 .switch.on { background: #5848b5; }
 .switch.on span { transform: translateX(18px); }
@@ -427,6 +427,12 @@ html[data-theme='dark'] .simulation-note {
   font-size: 12px;
 }
 
+.activity-timeline li.empty-state,
+.focus-timeline li.empty-state {
+  display: block;
+  white-space: nowrap;
+}
+
 .environment-empty { display: flex; flex-direction: column; align-items: center; border: 1px dashed #d8dce5; border-radius: 13px; padding: 34px 28px; text-align: center; }
 .environment-empty-icon { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 12px; border-radius: 12px; background: #efedfc; color: #5848b5; }
 .environment-empty h2 { margin: 0 0 8px; font-size: 16px; }
@@ -519,17 +525,17 @@ html[data-theme='dark'] .environment-flow i {
 }
 
 .focus-actions {
-  display: grid;
-  grid-template-columns: auto minmax(180px, 260px) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
 }
 
-.focus-actions label {
-  color: #727987;
-  font-size: 11px;
-  font-weight: 650;
-}
+.danger { background: #b83b45; color: white; }
+.danger:hover { background: #9d3039; }
+.danger-ghost { color: #d75962; }
+.danger-ghost:hover { background: rgba(184, 59, 69, .12); }
 
 .focus-context {
   display: flex;
@@ -544,6 +550,25 @@ html[data-theme='dark'] .environment-flow i {
 
 .focus-task { display: flex; flex-direction: column; gap: 5px; margin-bottom: 18px; border: 1px solid #e2e5ea; border-radius: 12px; background: white; padding: 15px 18px; }
 .focus-task .section-eyebrow { margin: 0; }
+
+.focus-details {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.focus-details > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid #e2e5ea;
+  border-radius: 10px;
+  background: white;
+  padding: 13px 15px;
+}
+
+.focus-details .section-eyebrow { margin: 0; }
 
 .focus-context-actions {
   display: flex;
@@ -860,10 +885,12 @@ html[data-theme='dark'] .artifact-list li { border-color: #343946; background: #
 
 html:not([data-theme]) .focus-panel,
 html:not([data-theme]) .focus-task,
+html:not([data-theme]) .focus-details > div,
 html:not([data-theme]) .settings-section,
 html:not([data-theme]) .inbox-item,
 html[data-theme='dark'] .focus-panel,
 html[data-theme='dark'] .focus-task,
+html[data-theme='dark'] .focus-details > div,
 html[data-theme='dark'] .settings-section,
 html[data-theme='dark'] .inbox-item {
   border-color: #303541;
@@ -924,6 +951,10 @@ html[data-theme='dark'] .inbox-view > header > strong {
   .focus-header {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .focus-details {
+    grid-template-columns: 1fr;
   }
 }
 

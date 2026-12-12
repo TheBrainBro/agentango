@@ -55,7 +55,7 @@ import { applyRuntimeEvent } from './runtime/projection';
 import { RemoteRuntimeAdapter } from './runtime/RemoteRuntimeAdapter';
 import { needsNewSession } from './runtime/session';
 import { AgentangoApi } from './api/client';
-import type { ApiAgent, ProjectBootstrap } from './api/contracts';
+import type { ApiAgent, ApiProvider, ProjectBootstrap } from './api/contracts';
 import { SettingsDialog } from './settings/SettingsDialog';
 
 type ContextMenu = {
@@ -65,7 +65,7 @@ type ContextMenu = {
   flowY: number;
 };
 
-const views = ['Canvas', 'Focus', 'Inbox'] as const;
+const views = ['Inbox', 'Canvas', 'Focus'] as const;
 type View = (typeof views)[number];
 function App() {
   const initialNavigation = useMemo(() => loadNavigationState(), []);
@@ -98,6 +98,7 @@ function App() {
   const [relationshipNotice, setRelationshipNotice] = useState<string | null>(null);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [localBootstraps, setLocalBootstraps] = useState<ProjectBootstrap[]>([]);
+  const [providers, setProviders] = useState<ApiProvider[]>([]);
   const [localLoaded, setLocalLoaded] = useState(false);
   const api = useMemo(() => new AgentangoApi(), []);
   const runtime = useMemo(() => new RemoteRuntimeAdapter(api, setRuntimeError), [api]);
@@ -131,11 +132,12 @@ function App() {
   const focusAgent = selectFocusAgent(filteredNodes, selected);
 
   const loadLocalData = useCallback(async () => {
-      const availableProjects = await api.projects();
+      const [availableProjects, availableProviders] = await Promise.all([api.projects(), api.providers()]);
       const bootstraps = await Promise.all(availableProjects.map((item) => api.bootstrap(item.id)));
       const loaded = bootstraps.flatMap(nodesFromBootstrap);
       const localCanvas = loadLocalCanvas(loaded);
       setLocalBootstraps(bootstraps);
+      setProviders(availableProviders);
       setNodes(localCanvas.nodes);
       setEdges(localCanvas.edges);
       setViewport(localCanvas.viewport);
@@ -208,7 +210,7 @@ function App() {
       return;
     }
     const position = creationPosition ?? flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
-    void api.createAgent(bootstrap.project.id, { repositoryId: repository.id, name: draft.name.trim(), definition: draft.instruction.trim() })
+    void api.createAgent(bootstrap.project.id, { repositoryId: repository.id, name: draft.name.trim(), provider: draft.provider, definition: draft.instruction.trim() })
       .then(async (created) => {
         const node = nodeFromApi(created, bootstrap, position);
         setNodes((current) => [...current, node]);
@@ -218,7 +220,7 @@ function App() {
         setCreationPosition(null);
         setProject('All projects');
         openAgent(created.id);
-        const session = await runtime.start({ projectId: bootstrap.project.id, agentId: created.id, provider: 'Simulator', instruction: draft.instruction.trim() });
+        const session = await runtime.start({ projectId: bootstrap.project.id, agentId: created.id, provider: created.provider, instruction: draft.instruction.trim() });
         setNodes((current) => current.map((candidate) => candidate.id === created.id ? { ...candidate, data: { ...candidate.data, sessionId: session.id, status: 'Working' } } : candidate));
       }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
@@ -229,6 +231,7 @@ function App() {
       ...emptyAgentDraft,
       project: firstProject?.project.name ?? '',
       repository: firstProject?.repositories[0]?.name ?? '',
+      provider: (providers.find((provider) => provider.available && provider.authenticated)?.name ?? 'Claude Code') as AgentDraft['provider'],
     });
     setCreationMode(mode);
     setCreationPosition(position);
@@ -281,7 +284,7 @@ function App() {
     if (!target || !instruction) return;
     setRuntimeError(null);
     if (needsNewSession(target.data)) {
-      void runtime.start({ projectId: target.data.project, agentId, provider: 'Simulator', instruction })
+      void runtime.start({ projectId: target.data.project, agentId, provider: target.data.provider, instruction })
         .then((session) => setNodes((current) => current.map((candidate) => candidate.id === agentId ? {
           ...candidate,
           data: { ...candidate.data, task: instruction, sessionId: session.id, sessionStatus: session.status, status: 'Working' },
@@ -298,6 +301,32 @@ function App() {
     if (!target?.data.sessionId) return;
     setRuntimeError(null);
     void runtime.cancel({ projectId: target.data.project, agentId, sessionId: target.data.sessionId, commandId: crypto.randomUUID() })
+      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+  };
+
+  const removeAgentFromView = (agentId: string) => {
+    setNodes((current) => current.filter((node) => node.id !== agentId));
+    setEdges((current) => current.filter((edge) => edge.source !== agentId && edge.target !== agentId));
+    setSelected((current) => current === agentId ? null : current);
+    setSelectedAction(null);
+    setInspectorOpen(false);
+  };
+
+  const archiveAgent = (agentId: string) => {
+    const target = nodes.find((node) => node.id === agentId);
+    if (!target) return;
+    setRuntimeError(null);
+    void api.archiveAgent(target.data.project, agentId)
+      .then(() => removeAgentFromView(agentId))
+      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+  };
+
+  const deleteAgent = (agentId: string) => {
+    const target = nodes.find((node) => node.id === agentId);
+    if (!target || !window.confirm(`Delete ${target.data.name} and all of its history permanently? This cannot be undone.`)) return;
+    setRuntimeError(null);
+    void api.deleteAgent(target.data.project, agentId)
+      .then(() => removeAgentFromView(agentId))
       .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
@@ -394,19 +423,15 @@ function App() {
           />
         ) : view === 'Focus' ? (
           <FocusView
-            agents={filteredNodes}
             agent={focusAgent}
             highlightedActionId={selectedAction}
             session={focusAgent ? getInspectorSession(inspectorState, focusAgent.id) : undefined}
-            onSelectAgent={(agentId) => {
-              setSelected(agentId);
-              setSelectedAction(null);
-            }}
             onCreateAgent={() => openCreation('toolbar', flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }))}
-            onOpenInspector={() => setInspectorOpen(true)}
             onAction={dispatchInspector}
             onInstruction={submitInstruction}
             onCancel={cancelSession}
+            onArchive={archiveAgent}
+            onDelete={deleteAgent}
             onResolveApproval={resolveApproval}
           />
         ) : (
@@ -456,6 +481,7 @@ function App() {
           draft={creationDraft}
           projects={creationProjects}
           creationMode={creationMode}
+          providers={providers.map((provider) => ({ name: provider.name as AgentDraft['provider'], available: provider.available && provider.authenticated, reason: provider.reason }))}
           onChange={setCreationDraft}
           onCancel={closeCreation}
           onCreate={addAgent}
@@ -508,7 +534,7 @@ function nodeFromApi(agent: ApiAgent, bootstrap: ProjectBootstrap, position: XYP
     position,
     data: {
       name: agent.name,
-      provider: 'Simulator',
+      provider: agent.provider as AgentNode['data']['provider'],
       project: bootstrap.project.id,
       projectName: bootstrap.project.name,
       repository: repository?.name ?? 'No repository',

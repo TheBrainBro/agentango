@@ -1,4 +1,4 @@
-.PHONY: install migrate dev-frontend dev-backend lint test build check
+.PHONY: install migrate dev dev-frontend dev-backend lint test build check
 
 install:
 	cd frontend && npm ci
@@ -7,6 +7,9 @@ install:
 
 migrate:
 	backend/.venv/bin/python backend/manage.py migrate
+
+dev:
+	$(MAKE) --no-print-directory -j2 dev-backend dev-frontend
 
 dev-frontend:
 	cd frontend && npm run dev

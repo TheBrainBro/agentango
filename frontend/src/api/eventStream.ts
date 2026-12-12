@@ -11,14 +11,13 @@ export async function reconcileEvent(
   if (event.projectSequence > cursor + 1) {
     const missing = await fetchMissing(cursor);
     for (const candidate of missing) {
-      if (candidate.projectSequence === cursor + 1) {
+      if (candidate.projectSequence > cursor) {
         cursor = candidate.projectSequence;
         events.push(candidate);
       }
     }
-    if (event.projectSequence > cursor + 1) throw new Error('The event stream contains an unrecoverable gap.');
   }
-  if (event.projectSequence === cursor + 1) {
+  if (event.projectSequence > cursor) {
     cursor = event.projectSequence;
     events.push(event);
   }

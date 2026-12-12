@@ -30,7 +30,10 @@ describe('event stream reconciliation', () => {
     expect(result.events.map((item) => item.projectSequence)).toEqual([2, 3, 4]);
   });
 
-  it('rejects a gap that replay cannot fill', async () => {
-    await expect(reconcileEvent(1, event(4), async () => [event(2)])).rejects.toThrow('unrecoverable gap');
+  it('advances across events removed by permanent deletion', async () => {
+    await expect(reconcileEvent(1, event(4), async () => [event(2)])).resolves.toEqual({
+      cursor: 4,
+      events: [event(2), event(4)],
+    });
   });
 });

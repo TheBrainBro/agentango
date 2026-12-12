@@ -1,7 +1,7 @@
 import type { Edge, Node, Viewport } from '@xyflow/react';
 import type { DataOrigin, RuntimeStatus } from '../runtime/contract';
 
-export type AgentProvider = 'Claude' | 'Codex' | 'Simulator';
+export type AgentProvider = 'Claude' | 'Claude Code' | 'Codex' | 'Simulator';
 export type AgentStatus = 'Working' | 'Waiting' | 'Needs attention' | 'Idle';
 
 export type ActionKind = 'approval' | 'blocker' | 'decision' | 'review';

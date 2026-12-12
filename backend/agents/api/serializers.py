@@ -129,9 +129,9 @@ class EventSerializer(serializers.ModelSerializer):
     projectSequence = serializers.IntegerField(source="project_sequence")
     occurredAt = serializers.DateTimeField(source="occurred_at")
     recordedAt = serializers.DateTimeField(source="recorded_at")
-    projectId = serializers.UUIDField(source="project.id")
-    agentId = serializers.UUIDField(source="agent.id")
-    sessionId = serializers.UUIDField(source="session.id")
+    projectId = serializers.UUIDField(source="project_id")
+    agentId = serializers.UUIDField(source="agent_id")
+    sessionId = serializers.UUIDField(source="session_id")
     sequence = serializers.IntegerField(source="session_sequence")
     commandId = serializers.CharField(source="command_id")
 
