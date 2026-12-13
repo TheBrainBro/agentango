@@ -115,6 +115,7 @@ class ProjectBootstrapView(APIView):
             approvals = list(
                 Approval.objects.for_project(project.id)
                 .filter(status="pending")
+                .select_related("requested_event")
                 .order_by("requested_at", "id")
             )
             project_cursor = ProjectEventCursor.objects.filter(project=project).first()
@@ -330,7 +331,7 @@ class MessageListView(APIView):
 class ApprovalListView(APIView):
     def get(self, request, project_id):
         project_or_404(project_id)
-        queryset = Approval.objects.for_project(project_id)
+        queryset = Approval.objects.for_project(project_id).select_related("requested_event")
         if request.query_params.get("pending") == "true":
             queryset = queryset.filter(status="pending")
         queryset = filtered(

@@ -14,7 +14,7 @@ export const fixtureAgents: AgentNode[] = [
       status: 'Working',
       task: 'Implement campaign engine',
       definition: 'Implement the campaign engine.',
-      events: ['Session initialized', 'Plan approved', 'Running tests'],
+      events: [{ id: 'session-initialized', type: 'activity', content: 'Session initialized' }, { id: 'plan-approved', type: 'activity', content: 'Plan approved' }, { id: 'running-tests', type: 'activity', content: 'Running tests' }],
       origin: 'simulated',
       actions: [
         {
@@ -37,10 +37,10 @@ export const fixtureAgents: AgentNode[] = [
       provider: 'Codex',
       project: 'Project Alpha',
       repository: 'campaign-service',
-      status: 'Waiting',
+      status: 'Idle',
       task: 'Review implementation',
       definition: 'Review implementation and tests.',
-      events: ['Review requested'],
+      events: [{ id: 'review-requested', type: 'activity', content: 'Review requested' }],
       origin: 'simulated',
     },
   },
@@ -54,10 +54,10 @@ export const fixtureAgents: AgentNode[] = [
       provider: 'Claude Code',
       project: 'Project Alpha',
       repository: 'customer-console',
-      status: 'Needs attention',
+      status: 'Blocked',
       task: 'Prepare API handoff',
       definition: 'Prepare the API handoff.',
-      events: ['Decision requested'],
+      events: [{ id: 'decision-requested', type: 'activity', content: 'Decision requested' }],
       origin: 'simulated',
       actions: [
         {
@@ -90,7 +90,7 @@ export const fixtureAgents: AgentNode[] = [
       status: 'Idle',
       task: 'Update developer guide',
       definition: 'Maintain developer documentation.',
-      events: ['Session initialized'],
+      events: [{ id: 'session-initialized', type: 'activity', content: 'Session initialized' }],
       origin: 'simulated',
       actions: [
         {

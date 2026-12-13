@@ -5,14 +5,14 @@ from unittest.mock import patch
 from asgiref.sync import async_to_sync, sync_to_async
 from claude_agent_sdk import AssistantMessage, ResultMessage
 from claude_agent_sdk.types import TextBlock
-from django.test import TransactionTestCase
+from django.test import SimpleTestCase, TransactionTestCase
 from django.utils import timezone
 
 from agents.models import Agent, Event, Project, Repository, RuntimeStatus, Session
-from agents.runtime.claude_code import ClaudeCodeProvider
+from agents.runtime.claude_code import ClaudeCodeProvider, _turn_error
 
 
-def result(*, is_error=False):
+def result(*, is_error=False, **fields):
     return ResultMessage(
         subtype="error_during_execution" if is_error else "success",
         duration_ms=1,
@@ -20,6 +20,7 @@ def result(*, is_error=False):
         is_error=is_error,
         num_turns=1,
         session_id="claude-session",
+        **fields,
     )
 
 
@@ -30,6 +31,7 @@ class FakeClaudeClient:
         self.prompts = []
         self.interrupted = asyncio.Event()
         self.disconnected = False
+        self.models = []
 
     async def connect(self):
         pass
@@ -48,12 +50,37 @@ class FakeClaudeClient:
         yield AssistantMessage(content=[TextBlock(text=f"Done: {prompt}")], model="mock")
         yield result()
 
+    async def set_model(self, model):
+        self.models.append(model)
+
     async def interrupt(self):
         self.interrupted.set()
         await asyncio.sleep(0.05)
 
     async def disconnect(self):
         self.disconnected = True
+
+
+class TurnErrorTests(SimpleTestCase):
+    def test_gives_the_reason_of_the_provider(self):
+        cases = [
+            ({"errors": ["[ede_diagnostic] internal", "Not signed in."]}, "Not signed in."),
+            ({"errors": "Not signed in."}, "Not signed in."),
+            ({"result": "API Error: overloaded"}, "API Error: overloaded"),
+            ({"errors": [" "], "result": "API Error: overloaded"}, "API Error: overloaded"),
+            ({"api_error_status": 529}, "The Claude API returned an error (HTTP 529)."),
+            (
+                {"terminal_reason": "aborted_tools", "errors": ["Request was aborted."]},
+                "Claude Code was interrupted before it finished.",
+            ),
+            (
+                {"errors": ["[ede_diagnostic] internal"]},
+                "Claude Code stopped before finishing, and did not say why.",
+            ),
+        ]
+        for fields, expected in cases:
+            with self.subTest(fields=fields):
+                self.assertEqual(_turn_error(result(is_error=True, **fields)), expected)
 
 
 class ClaudeCodeProviderTests(TransactionTestCase):
@@ -109,6 +136,33 @@ class ClaudeCodeProviderTests(TransactionTestCase):
             [event.payload["content"] for event in replies.order_by("session_sequence")],
             ["Done: first", "Done: second"],
         )
+
+    def test_changes_the_model_only_when_another_one_is_chosen(self):
+        async def scenario():
+            await self.provider.start("first", "command-1")
+            await self.provider.send("second", "command-2", "opus")
+            await self.provider.send("third", "command-3", "opus")
+            await self.provider.send("fourth", "command-4", None)
+
+        async_to_sync(scenario)()
+
+        self.assertEqual(self.provider.client.models, ["opus", None])
+
+    def test_does_not_run_the_instruction_when_cancelled_while_changing_the_model(self):
+        async def scenario():
+            await self.provider.start("first", "command-1")
+            client = self.provider.client
+
+            async def cancel_meanwhile(_model):
+                await self.provider.cancel()
+
+            client.set_model = cancel_meanwhile
+            await self.provider.send("second", "command-2", "opus")
+            return client.prompts
+
+        self.assertEqual(async_to_sync(scenario)(), ["first"])
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.CANCELLED)
 
     def test_failed_follow_up_marks_the_session_as_failed(self):
         async def scenario():

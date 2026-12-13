@@ -34,7 +34,7 @@ export function SettingsDialog({ theme, sound, onThemeChange, onSoundChange, onC
             <span className="settings-icon"><Bell size={17} /></span>
             <label htmlFor="notification-sounds">
               <strong>Notification sounds</strong>
-              <small>Play a sound for important agent events.</small>
+              <small>Play a sound when an agent needs your approval or stops with an error. Agentango must be open in the browser.</small>
             </label>
             <button id="notification-sounds" type="button" role="switch" aria-checked={sound} className={`switch ${sound ? 'on' : ''}`} onClick={() => onSoundChange(!sound)}><span /></button>
           </section>

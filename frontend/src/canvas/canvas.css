@@ -3,6 +3,7 @@
 }
 
 .canvas-agent {
+  position: relative;
   width: 248px;
   height: 164px;
   border: 1px solid rgba(92, 102, 124, 0.2);
@@ -109,9 +110,9 @@
   color: #147451;
 }
 
-.status-needs-attention .agent-status {
-  background: #fff0dd;
-  color: #9b5b0e;
+.status-blocked .agent-status {
+  background: #fdebec;
+  color: #b4232a;
 }
 
 .agent-task {
@@ -219,12 +220,6 @@
   font-size: 10px;
 }
 
-.project-attention {
-  margin-left: auto;
-  color: #a25e14;
-  font-size: 10px;
-}
-
 .project-group[data-overview='true'] {
   border-color: rgba(91, 77, 189, 0.28);
   background: rgba(247, 247, 252, 0.86);
@@ -235,6 +230,26 @@
   transform-origin: top left;
 }
 
+
+/* Only the opacity changes, so the browser can animate it without painting the canvas again. */
+.needs-attention::after {
+  position: absolute;
+  inset: -1px;
+  border: 2px solid #e5484d;
+  border-radius: inherit;
+  content: '';
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .needs-attention::after {
+    animation: attention-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes attention-pulse {
+  50% { opacity: 0.15; }
+}
 
 .react-flow__node-agent:focus-visible {
   outline: 3px solid rgba(91, 77, 189, 0.35);
@@ -372,6 +387,18 @@ html:not([data-theme]) .agent-status,
 html[data-theme='dark'] .agent-status {
   background: #2a2e38;
   color: #b7bdc8;
+}
+
+html:not([data-theme]) .status-working .agent-status,
+html[data-theme='dark'] .status-working .agent-status {
+  background: rgba(38, 155, 114, .2);
+  color: #6fdcb0;
+}
+
+html:not([data-theme]) .status-blocked .agent-status,
+html[data-theme='dark'] .status-blocked .agent-status {
+  background: rgba(229, 72, 77, .2);
+  color: #f7999d;
 }
 
 html:not([data-theme]) .react-flow__controls,

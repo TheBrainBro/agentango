@@ -2,6 +2,8 @@ import { ArrowRight, Maximize2, PanelRight, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 import type { AgentNode } from '../types/canvas';
+import { AgentState } from '../conversation/AgentState';
+import type { ModelOption } from '../conversation/Composer';
 import { ActivityTab } from './ActivityTab';
 import { EnvironmentsTab } from './EnvironmentsTab';
 import {
@@ -13,10 +15,12 @@ import {
 type AgentInspectorProps = {
   agent: AgentNode;
   docked: boolean;
+  models: ModelOption[];
   session: AgentInspectorSession;
   onAction: (action: InspectorAction) => void;
   onClose: () => void;
   onInstruction: (agentId: string, instruction: string) => void;
+  onModelChange: (agentId: string, model: string) => void;
   onOpenFocus: () => void;
   onResolveApproval: (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => void;
 };
@@ -29,10 +33,12 @@ type AgentScopedAction =
 export function AgentInspector({
   agent,
   docked,
+  models,
   session,
   onAction,
   onClose,
   onInstruction,
+  onModelChange,
   onOpenFocus,
   onResolveApproval,
 }: AgentInspectorProps) {
@@ -70,12 +76,9 @@ export function AgentInspector({
           {agent.data.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}
         </div>
         <div className="grow">
-          <strong id="agent-inspector-title">{agent.data.name}</strong>
+          <div className="inspector-title"><strong id="agent-inspector-title">{agent.data.name}</strong><AgentState data={agent.data} /></div>
           <small>{agent.data.projectName ?? agent.data.project}</small>
         </div>
-        <span className={`inspector-status status-${agent.data.status.toLowerCase().replaceAll(' ', '-')}`}>
-          {agent.data.status}
-        </span>
         <button type="button" className="open-focus" onClick={onOpenFocus}>
           Focus <ArrowRight size={15} />
         </button>
@@ -110,11 +113,13 @@ export function AgentInspector({
           <ActivityTab
             agent={agent}
             draft={session.instructionDraft}
+            models={models}
+            onModelChange={(model) => onModelChange(agent.id, model)}
             onDraftChange={(value) =>
               dispatchForAgent({ type: 'set-instruction', value })
             }
-            onSubmit={() => {
-              onInstruction(agent.id, session.instructionDraft.trim());
+            onSubmit={(instruction) => {
+              onInstruction(agent.id, instruction);
               dispatchForAgent({ type: 'clear-instruction' });
             }}
             onResolveApproval={(approvalId, resolution) => onResolveApproval(agent.id, approvalId, resolution)}

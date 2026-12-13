@@ -47,7 +47,9 @@ def start_session(*, project_id, agent_id, instruction, command_id):
 
 
 def send_instruction(*, project_id, agent_id, session_id, instruction, command_id):
-    session = Session.objects.get(id=session_id, project_id=project_id, agent_id=agent_id)
+    session = Session.objects.select_related("agent").get(
+        id=session_id, project_id=project_id, agent_id=agent_id
+    )
     if session.provider.lower() == "simulator":
         return send_simulated_instruction(
             project_id=project_id,
@@ -59,7 +61,7 @@ def send_instruction(*, project_id, agent_id, session_id, instruction, command_i
     if session.status not in {RuntimeStatus.WAITING_FOR_INPUT, RuntimeStatus.RUNNING}:
         raise ValidationError({"session": "This session cannot accept instructions."})
     provider = _connected_provider(session_id)
-    supervisor.submit(provider, provider.send(instruction, command_id))
+    supervisor.submit(provider, provider.send(instruction, command_id, session.agent.model or None))
 
 
 def resume_session(*, project_id, agent_id, session_id, instruction, command_id):
