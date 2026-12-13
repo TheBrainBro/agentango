@@ -60,11 +60,16 @@ and `type`, plus the fields of its type:
 | `session.status_changed` | `status` |
 | `session.failed` | `code`, `message`, `recoverable` |
 | `message.created` | `role`, `content` |
-| `activity.reported` | `summary` |
-| `approval.requested` | `approvalId`, `title`, `summary` |
+| `activity.reported` | `summary`, and `tool` when the agent used one |
+| `approval.requested` | `approvalId`, `title`, `summary`, `tool` |
 | `approval.resolved` | `approvalId`, `resolution` |
 | `usage.reported` | `usage`, `estimatedCostUsd` |
 | `rate_limit.reported` | `status`, `rateLimitType`, `resetsAt`, `utilization` |
+
+`tool` has `kind` (`command`, `read`, `edit`, `search`, `web`, `agent`, `reasoning` or `tool`),
+`name`, `detail` (the command, file, URL, or pattern and folder of a search) and `description`. The
+`detail` of an approval is always complete, and the one of an activity can be cut. Events from
+older versions do not have `tool`.
 
 Session statuses: `starting`, `running`, `waiting_for_input`, `waiting_for_approval`,
 `cancelling`, `cancelled`, `completed`, `failed` and `disconnected`.

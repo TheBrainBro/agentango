@@ -7,6 +7,8 @@ from django.utils import timezone
 
 from agents.services.event_writer import EventInput, append_events
 
+from .tools import for_activity
+
 logger = logging.getLogger(__name__)
 
 INTERRUPT_TIMEOUT_SECONDS = 10
@@ -138,10 +140,11 @@ class SessionProvider:
             },
         )
 
-    def _activity(self, summary):
-        return EventInput(
-            type="activity.reported", occurred_at=timezone.now(), payload={"summary": summary}
-        )
+    def _activity(self, summary, tool=None):
+        payload = {"summary": summary}
+        if tool:
+            payload["tool"] = for_activity(tool)
+        return EventInput(type="activity.reported", occurred_at=timezone.now(), payload=payload)
 
     def _status(self, status):
         return EventInput(

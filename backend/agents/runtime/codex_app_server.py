@@ -10,6 +10,7 @@ from agents.models import Session
 from agents.services.event_writer import EventInput
 
 from .base import SessionProvider
+from .tools import tool_call
 
 APPROVAL_METHODS = {
     "item/commandExecution/requestApproval": "command",
@@ -180,6 +181,11 @@ class CodexAppServerProvider(SessionProvider):
                     "approvalId": str(approval_id),
                     "title": f"Allow Codex {action}?",
                     "summary": _approval_summary(action, params),
+                    "tool": tool_call(
+                        "command" if action == "command" else "edit",
+                        detail=params.get("command"),
+                        description=params.get("reason"),
+                    ),
                 },
             ),
             self._status("waiting_for_approval"),
@@ -200,7 +206,7 @@ class CodexAppServerProvider(SessionProvider):
             item = params.get("item") or {}
             summary = _item_activity(item)
             if summary:
-                await self._events(self._activity(summary))
+                await self._events(self._activity(summary, _item_tool(item)))
         elif method == "item/completed":
             item = params.get("item") or {}
             if item.get("type") == "agentMessage":
@@ -211,7 +217,11 @@ class CodexAppServerProvider(SessionProvider):
             elif item.get("type") == "reasoning":
                 summary = self.reasoning_buffers.pop(str(item.get("id", "")), "").strip()
                 if summary:
-                    await self._events(self._activity(f"Reasoning summary: {summary[:500]}"))
+                    await self._events(
+                        self._activity(
+                            f"Reasoning summary: {summary[:500]}", tool_call("reasoning")
+                        )
+                    )
         elif method == "turn/completed":
             turn = params.get("turn") or {}
             if self.turn_completed and not self.turn_completed.done():
@@ -299,6 +309,15 @@ def _rpc_error_message(error):
     if isinstance(error, dict):
         return str(error.get("message") or "Codex App Server request failed.")
     return str(error)
+
+
+def _item_tool(item):
+    item_type = item.get("type")
+    if item_type == "commandExecution":
+        return tool_call("command", detail=item.get("command"))
+    if item_type == "fileChange":
+        return tool_call("edit")
+    return tool_call("tool", name=item.get("tool"))
 
 
 def _item_activity(item):

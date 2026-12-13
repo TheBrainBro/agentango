@@ -19,6 +19,24 @@ from agents.models import Session
 from agents.services.event_writer import EventInput
 
 from .base import SessionProvider
+from .tools import tool_call
+
+TOOL_KINDS = {
+    "Bash": "command",
+    "Read": "read",
+    "Edit": "edit",
+    "MultiEdit": "edit",
+    "NotebookEdit": "edit",
+    "Write": "edit",
+    "Glob": "search",
+    "Grep": "search",
+    "WebFetch": "web",
+    "WebSearch": "web",
+    "Agent": "agent",
+    "Task": "agent",
+}
+# The only inputs that are shown. The others can be long or hold private data.
+DETAIL_KEYS = ("command", "file_path", "notebook_path", "pattern", "path", "url", "query")
 
 
 class ClaudeCodeProvider(SessionProvider):
@@ -78,9 +96,16 @@ class ClaudeCodeProvider(SessionProvider):
                         self._message("assistant", block.text, self.active_command_id)
                     )
                 elif isinstance(block, ToolUseBlock):
-                    await self._events(self._activity(_tool_activity(block.name, block.input)))
+                    await self._events(
+                        self._activity(
+                            _tool_activity(block.name, block.input),
+                            _tool_call(block.name, block.input),
+                        )
+                    )
                 elif isinstance(block, ThinkingBlock):
-                    await self._events(self._activity("Reasoning about the next step"))
+                    await self._events(
+                        self._activity("Reasoning about the next step", tool_call("reasoning"))
+                    )
         elif isinstance(message, SystemMessage) and message.subtype:
             summary = _system_activity(message.subtype)
             if summary:
@@ -128,6 +153,7 @@ class ClaudeCodeProvider(SessionProvider):
                     "approvalId": str(approval_id),
                     "title": f"Allow {tool_name}?",
                     "summary": _approval_summary(tool_name, input_data),
+                    "tool": _tool_call(tool_name, input_data),
                 },
             ),
             self._status("waiting_for_approval"),
@@ -156,6 +182,19 @@ def _turn_error(result):
     if result.api_error_status:
         return f"The Claude API returned an error (HTTP {result.api_error_status})."
     return "Claude Code stopped before finishing, and did not say why."
+
+
+def _tool_call(tool_name, input_data):
+    detail = next((input_data[key] for key in DETAIL_KEYS if input_data.get(key)), "")
+    if tool_name in ("Glob", "Grep") and input_data.get("pattern") and input_data.get("path"):
+        # The folder is often the reason why a search needs an approval.
+        detail = f"{input_data['pattern']} in {input_data['path']}"
+    return tool_call(
+        TOOL_KINDS.get(tool_name, "tool"),
+        name=tool_name,
+        detail=detail,
+        description=input_data.get("description"),
+    )
 
 
 def _approval_summary(tool_name, input_data):
