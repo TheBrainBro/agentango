@@ -294,6 +294,16 @@ class LocalApiTests(TestCase):
         self.assertEqual(archived.status_code, 422)
         self.assertEqual(deleted.status_code, 422)
 
+    def test_idle_agent_can_be_archived_without_closing_its_conversation_first(self):
+        Session.objects.filter(id=self.session.id).update(status="waiting_for_input")
+        path = f"/api/v1/projects/{self.project.id}/agents/{self.agent.id}/"
+
+        response = self.mutate("patch", path, {"status": "archived"})
+
+        self.assertEqual(response.status_code, 200)
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, "cancelled")
+
     def test_missing_schema_has_actionable_error(self):
         response = api_exception_handler(OperationalError("no such table: agents_project"), {})
 
@@ -307,7 +317,7 @@ class LocalApiTests(TestCase):
         ).json()["error"]
         field = self.post("/api/v1/projects/", {"name": "", "slug": "empty"}).json()["error"]
 
-        self.assertEqual(rule["message"], "Cancel the active session before changing this agent.")
+        self.assertEqual(rule["message"], "Stop this agent before archiving or deleting it.")
         self.assertEqual(field["message"], "name: This field may not be blank.")
         self.assertEqual(list(field["fields"]), ["name"])
 

@@ -29,9 +29,10 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET, PATCH, DELETE projects/{id}/agents/{id}/` | Read, change, archive (`{"status": "archived"}`) or delete an agent |
 | `GET, POST projects/{id}/sessions/` | List sessions, or start one with `agentId`, `instruction` and `commandId`. Filters: `agentId`, `status` |
 | `GET projects/{id}/sessions/{id}/` | One session |
-| `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction` and `commandId` |
+| `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction` and `commandId`. Reconnects the session if its process ended, with the backend or after a failure |
 | `POST projects/{id}/sessions/{id}/resume/` | Reconnect a session with `instruction` and `commandId` |
-| `POST projects/{id}/sessions/{id}/cancel/` | Cancel, with `commandId` |
+| `POST projects/{id}/sessions/{id}/stop/` | Stop what the agent is doing and keep the conversation |
+| `POST projects/{id}/sessions/{id}/cancel/` | End the conversation, with `commandId` |
 | `GET projects/{id}/events/` | Events after `afterProjectSequence`, with `nextCursor`. Filters: `agentId`, `sessionId`, `type` |
 | `GET projects/{id}/events/stream/` | Live events |
 | `GET projects/{id}/messages/` | Messages after `afterProjectSequence`. Filters: `agentId`, `sessionId` |
@@ -41,9 +42,10 @@ Paths after `projects/{id}/` only return data of that project.
 
 A new `model` of an agent applies from the next instruction, also in an open session.
 
-Sending an instruction, resuming, cancelling and answering an approval return `202`: the result
-arrives as events. An agent with an active session cannot be archived or deleted, and deleting it
-also deletes its history. When a session ends, its unanswered approvals become `cancelled`.
+Sending an instruction, resuming, stopping, cancelling and answering an approval return `202`: the result
+arrives as events. An agent that is working cannot be archived or deleted. One that is
+idle can, and its conversation is closed first. Deleting it also deletes its history. When a session ends, is
+disconnected or finishes a turn, its unanswered approvals become `cancelled`.
 
 ## Event stream
 
@@ -74,7 +76,9 @@ and `type`, plus the fields of its type:
 older versions do not have `tool`.
 
 Session statuses: `starting`, `running`, `waiting_for_input`, `waiting_for_approval`,
-`cancelling`, `cancelled`, `completed`, `failed` and `disconnected`.
+`cancelling`, `cancelled`, `completed`, `failed` and `disconnected`. A `disconnected` session lost its
+process, or its last turn failed, but it keeps its conversation and accepts instructions. A `failed`
+one had no conversation to keep.
 
 ## Errors
 

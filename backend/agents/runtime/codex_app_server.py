@@ -57,6 +57,10 @@ class CodexAppServerProvider(SessionProvider):
         await self._write({"id": request_id, "result": {"decision": decision}})
         await self._events(self._status_after_approval())
 
+    def _release_approvals(self):
+        """Codex clears its own requests when the turn is interrupted, and `_run_turn` forgets them
+        then. Until that happens they can still be answered, in case the interruption fails."""
+
     async def _open(self, resume_id):
         self.process = await asyncio.create_subprocess_exec(
             self.executable,
@@ -113,15 +117,19 @@ class CodexAppServerProvider(SessionProvider):
             },
         )
         self.turn_id = result["turn"]["id"]
+        if self.stopping:
+            # Stopped before the turn had an id to interrupt.
+            await self._stop_running_turn()
         turn = await self.turn_completed
         self.turn_id = None
+        self.pending_approvals.clear()
         self.active_command_id = None
         if turn.get("status") == "failed":
             error = turn.get("error") or {}
             raise RuntimeError(error.get("message") or "Codex could not complete the turn.")
+        await self._events(self._status("waiting_for_input"))
         if turn.get("status") == "interrupted":
             return
-        await self._events(self._status("waiting_for_input"))
         await self._report_rate_limits()
 
     async def _change_model(self, model):
@@ -138,9 +146,15 @@ class CodexAppServerProvider(SessionProvider):
 
     async def _interrupt(self):
         if self.turn_id and self.process and self.process.returncode is None:
-            await self._request(
-                "turn/interrupt", {"threadId": self.thread_id, "turnId": self.turn_id}
-            )
+            turn_completed = self.turn_completed
+            try:
+                await self._request(
+                    "turn/interrupt", {"threadId": self.thread_id, "turnId": self.turn_id}
+                )
+            except JsonRpcError:
+                # The turn can end on its own just before, and then there is nothing to interrupt.
+                if not turn_completed.done():
+                    raise
 
     async def _read_messages(self):
         try:

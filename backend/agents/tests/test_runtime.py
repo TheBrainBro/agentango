@@ -19,7 +19,7 @@ from agents.runtime.claude_code import (
     _tool_call,
 )
 from agents.runtime.codex_app_server import CodexAppServerProvider, _item_activity
-from agents.runtime.service import cancel_session, resume_session, send_instruction, start_session
+from agents.runtime.service import cancel_session, send_instruction, start_session
 
 from .factories import create_domain
 
@@ -192,7 +192,7 @@ class CodexAppServerProviderTests(TransactionTestCase):
         async_to_sync(self.provider().start)("invalid json", "command-1")
 
         self.session.refresh_from_db()
-        self.assertEqual(self.session.status, RuntimeStatus.FAILED)
+        self.assertEqual(self.session.status, RuntimeStatus.DISCONNECTED)
         failure = Event.objects.get(session=self.session, type="session.failed")
         self.assertEqual(failure.payload["code"], "provider_failure")
         self.assertTrue(failure.payload["recoverable"])
@@ -228,6 +228,25 @@ class CodexAppServerProviderTests(TransactionTestCase):
         self.assertTrue(
             Event.objects.filter(session=self.session, type="session.cancelled").exists()
         )
+
+    def test_stopping_the_active_turn_keeps_the_conversation(self):
+        async def scenario():
+            provider = self.provider()
+            task = asyncio.create_task(provider.start("wait for cancellation", "command-1"))
+            for _ in range(100):
+                if provider.turn_id:
+                    break
+                await asyncio.sleep(0.01)
+            await provider.stop()
+            await asyncio.wait_for(task, timeout=5)
+            await provider.send("say hello", "command-2")
+
+        async_to_sync(scenario)()
+
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.WAITING_FOR_INPUT)
+        reply = Event.objects.get(session=self.session, payload__role="assistant")
+        self.assertEqual(reply.payload["content"], "Mock Codex response")
 
     def test_resumes_existing_thread(self):
         self.session.provider_session_id = "thread-existing"
@@ -308,26 +327,6 @@ class LiveSessionServiceTests(TransactionTestCase):
             start_session(**self.scope, instruction="Go", command_id=uuid.uuid4())
 
         self.assertEqual(Session.objects.count(), sessions)
-
-    @patch("agents.runtime.service.supervisor")
-    def test_session_cannot_be_resumed_twice_at_once(self, supervisor):
-        supervisor.submit.side_effect = lambda _provider, coroutine: coroutine.close()
-        Repository.objects.filter(id=self.repository.id).update(
-            local_path=str(Path(__file__).parent)
-        )
-        Session.objects.filter(id=self.session.id).update(
-            status=RuntimeStatus.FAILED, ended_at=timezone.now(), provider_session_id="thread-1"
-        )
-        command = {"session_id": self.session.id, "instruction": "Go", "command_id": uuid.uuid4()}
-
-        supervisor.get.return_value.finished = False
-        with self.assertRaisesMessage(ValidationError, "already connected"):
-            resume_session(**self.scope, **command)
-        supervisor.register.assert_not_called()
-
-        supervisor.get.return_value.finished = True
-        resume_session(**self.scope, **command)
-        supervisor.register.assert_called_once()
 
     @patch("agents.runtime.service.supervisor")
     def test_instruction_takes_the_model_the_agent_has_now(self, supervisor):

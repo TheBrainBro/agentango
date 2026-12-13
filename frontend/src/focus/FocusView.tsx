@@ -1,4 +1,4 @@
-import { Archive, Bot, GitBranch, MessageSquare, Plus, Square, Trash2 } from 'lucide-react';
+import { Archive, Bot, GitBranch, MessageSquare, Plus, Square, SquarePen, Trash2 } from 'lucide-react';
 
 import { AgentConversation } from '../conversation/AgentConversation';
 import { AgentState } from '../conversation/AgentState';
@@ -6,7 +6,7 @@ import type { ModelOption } from '../conversation/Composer';
 import type { AgentInspectorSession, InspectorAction } from '../inspector/state';
 import type { AgentNode } from '../types/canvas';
 import { currentTask } from '../runtime/presentation';
-import { needsNewSession } from '../runtime/session';
+import { isBusy, needsNewSession } from '../runtime/session';
 
 type FocusViewProps = {
   agent?: AgentNode;
@@ -17,7 +17,8 @@ type FocusViewProps = {
   onAction: (action: InspectorAction) => void;
   onInstruction: (agentId: string, instruction: string) => void;
   onModelChange: (agentId: string, model: string) => void;
-  onCancel: (agentId: string) => void;
+  onStop: (agentId: string) => void;
+  onNewConversation: (agentId: string) => void;
   onArchive: (agentId: string) => void;
   onDelete: (agentId: string) => void;
   onResolveApproval: (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => void;
@@ -32,7 +33,8 @@ export function FocusView({
   onAction,
   onInstruction,
   onModelChange,
-  onCancel,
+  onStop,
+  onNewConversation,
   onArchive,
   onDelete,
   onResolveApproval,
@@ -48,7 +50,7 @@ export function FocusView({
     );
   }
 
-  const startsNewSession = needsNewSession(agent.data);
+  const busy = isBusy(agent.data);
   const task = currentTask(agent.data) ?? 'Ready for a new task';
 
   return (
@@ -64,9 +66,10 @@ export function FocusView({
             </div>
           </div>
           <div className="focus-actions">
-            <button className="danger-ghost" disabled={startsNewSession} onClick={() => onCancel(agent.id)}><Square size={14} /> Cancel</button>
-            <button disabled={!startsNewSession} onClick={() => onArchive(agent.id)}><Archive size={14} /> Archive</button>
-            <button className="danger-ghost" disabled={!startsNewSession} onClick={() => onDelete(agent.id)}><Trash2 size={14} /> Delete</button>
+            {busy && <button className="danger-ghost" title="Stop the agent and keep the conversation" disabled={agent.data.sessionStatus === 'cancelling'} onClick={() => onStop(agent.id)}><Square size={14} /> Stop</button>}
+            {!busy && !needsNewSession(agent.data) && <button title="Close this conversation and start without its context" onClick={() => onNewConversation(agent.id)}><SquarePen size={14} /> New conversation</button>}
+            <button disabled={busy} title={busy ? 'Stop the agent first' : undefined} onClick={() => onArchive(agent.id)}><Archive size={14} /> Archive</button>
+            <button className="danger-ghost" disabled={busy} title={busy ? 'Stop the agent first' : undefined} onClick={() => onDelete(agent.id)}><Trash2 size={14} /> Delete</button>
           </div>
         </div>
       </header>

@@ -1,4 +1,5 @@
 import asyncio
+import contextvars
 import logging
 import threading
 
@@ -11,19 +12,32 @@ class RuntimeSupervisor:
         self._thread = threading.Thread(target=self._loop.run_forever, daemon=True)
         self._thread.start()
         self._providers = {}
-        self._lock = threading.Lock()
+        # Reentrant, because a command that ends at once settles inside `connect`.
+        self._lock = threading.RLock()
 
-    def register(self, session_id, provider):
+    def connect(self, session_id, create, start):
+        """Return the provider of a session and whether this call created and started it.
+
+        Two requests at once get the same one, so a session never has two processes."""
         with self._lock:
-            self._providers[str(session_id)] = provider
+            provider = self._providers.get(str(session_id))
+            if provider is not None and not provider.finished:
+                return provider, False
+            provider = self._providers[str(session_id)] = create()
+            # Inside the lock, so no other command of the session can run before it starts.
+            self.submit(provider, start(provider))
+            return provider, True
 
     def get(self, session_id):
         with self._lock:
-            return self._providers.get(str(session_id))
+            provider = self._providers.get(str(session_id))
+            return None if provider is None or provider.finished else provider
 
     def submit(self, provider, coroutine):
         """Run a provider coroutine, log what it raises and forget providers that finished."""
-        future = asyncio.run_coroutine_threadsafe(coroutine, self._loop)
+        # Without the context of the request, or its database work would run in the thread of that
+        # request, and a request that waits for the provider would block it.
+        future = contextvars.Context().run(asyncio.run_coroutine_threadsafe, coroutine, self._loop)
         future.add_done_callback(lambda done: self._settle(provider, done))
         return future
 

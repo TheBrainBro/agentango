@@ -1,7 +1,7 @@
 import type { ApiApproval } from '../api/contracts';
 import type { AgentAction, AgentData, AgentNode, AgentStatus, TimelineEntry } from '../types/canvas';
 import type { RuntimeEvent, RuntimeSession, RuntimeStatus } from './contract';
-import { isSessionEnded } from './session';
+import { isBusy } from './session';
 
 export const agentStatusByRuntimeStatus: Record<RuntimeStatus, AgentStatus> = {
   starting: 'Working',
@@ -27,12 +27,14 @@ export function applyRuntimeEvent(agents: AgentNode[], event: RuntimeEvent): Age
     if (event.type === 'session.status_changed') {
       data.status = agentStatusByRuntimeStatus[event.status];
       data.sessionStatus = event.status;
-      // Nobody is waiting for these answers once the session ended.
-      if (isSessionEnded(event.status)) data.actions = data.actions?.filter((action) => !action.resolvable);
+      // Nobody is waiting for these answers once the agent is not working. And once it works again,
+      // an earlier failure of the same session no longer explains its state.
+      if (isBusy({ status: data.status, sessionStatus: event.status })) data.lastFailure = undefined;
+      else data.actions = data.actions?.filter((action) => !action.resolvable);
     }
     if (event.type === 'message.created') appendEntry(data, { id: event.eventId, type: event.role === 'user' ? 'user' : 'assistant', content: event.content });
     if (event.type === 'activity.reported') appendEntry(data, { id: event.eventId, type: 'activity', content: event.summary, tool: event.tool });
-    if (event.type === 'session.cancelled') appendEntry(data, { id: event.eventId, type: 'activity', content: 'Session cancelled' });
+    if (event.type === 'session.cancelled') appendEntry(data, { id: event.eventId, type: 'activity', content: 'Conversation closed. The next message starts a new one.' });
     if (event.type === 'session.failed') {
       appendEntry(data, { id: event.eventId, type: 'error', content: event.message });
       data.lastFailure = { sessionId: event.sessionId, message: event.message, occurredAt: event.occurredAt };

@@ -26,6 +26,24 @@ describe('Inbox actions', () => {
     expect(getInboxItems([{ ...failed, data: { ...failed.data, sessionId: 'session-2', sessionStatus: 'running' } }])).toEqual([]);
   });
 
+  it('says that a session that can continue stopped with an error, when it has one', () => {
+    const data = { ...fixtureAgents[0].data, actions: [], sessionId: 'session-1', sessionStatus: 'disconnected' as const };
+    const lastFailure = { sessionId: 'session-1', message: 'Overloaded', occurredAt: '2026-01-01T00:00:00.000Z' };
+
+    expect(getInboxItems([{ ...fixtureAgents[0], data: { ...data, lastFailure } }])[0]).toMatchObject({ title: `${data.name} stopped with an error`, summary: 'Overloaded' });
+    expect(getInboxItems([{ ...fixtureAgents[0], data }])[0].title).toBe(`${data.name} lost its connection`);
+  });
+
+  it('gives each failure of the same session its own item, so that it sounds again', () => {
+    const itemId = (occurredAt: string) => getInboxItems([{
+      ...fixtureAgents[0],
+      data: { ...fixtureAgents[0].data, actions: [], sessionId: 'session-1', sessionStatus: 'disconnected', lastFailure: { sessionId: 'session-1', message: 'Overloaded', occurredAt } },
+    }])[0].id;
+
+    expect(itemId('2026-01-01T00:05:00.000Z')).not.toBe(itemId('2026-01-01T00:00:00.000Z'));
+    expect(itemId('2026-01-01T00:00:00.000Z')).toBe(itemId('2026-01-01T00:00:00.000Z'));
+  });
+
   it('does not show the reason of an older session', () => {
     const agent = {
       ...fixtureAgents[1],

@@ -93,6 +93,9 @@ export interface AgentRuntimeAdapter {
   start(input: StartSessionInput): Promise<RuntimeSession>;
   resume(input: SessionCommandInput): Promise<RuntimeSession>;
   send(input: SendInstructionInput): Promise<void>;
+  /** Ends what the agent is doing and keeps the conversation. */
+  stop(input: Pick<SessionCommandInput, 'projectId' | 'sessionId'>): Promise<void>;
+  /** Ends the conversation. */
   cancel(input: SessionCommandInput): Promise<void>;
   respondToApproval(input: ApprovalResponseInput): Promise<void>;
 }

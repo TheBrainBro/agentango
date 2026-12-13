@@ -64,6 +64,11 @@ class ClaudeCodeProvider(SessionProvider):
         if future and not future.done():
             future.set_result(resolution)
 
+    def _release_approvals(self):
+        for future in self.pending_approvals.values():
+            if not future.done():
+                future.set_result("stopped")
+
     async def _open(self, resume_id):
         self.client = ClaudeSDKClient(
             options=ClaudeAgentOptions(
@@ -122,7 +127,7 @@ class ClaudeCodeProvider(SessionProvider):
             if summary:
                 await self._events(self._activity(summary))
         elif isinstance(message, ResultMessage):
-            if message.is_error:
+            if message.is_error and not self.stopping:
                 raise RuntimeError(_turn_error(message))
             events = []
             if message.usage:
@@ -153,24 +158,31 @@ class ClaudeCodeProvider(SessionProvider):
             )
 
     async def _can_use_tool(self, tool_name, input_data, _context):
+        if self.stopping:
+            return PermissionResultDeny(message="The user stopped the agent.")
         approval_id = uuid.uuid4()
         future = asyncio.get_running_loop().create_future()
         self.pending_approvals[str(approval_id)] = future
-        await self._events(
-            EventInput(
-                type="approval.requested",
-                occurred_at=timezone.now(),
-                payload={
-                    "approvalId": str(approval_id),
-                    "title": f"Allow {tool_name}?",
-                    "summary": _approval_summary(tool_name, input_data),
-                    "tool": _tool_call(tool_name, input_data),
-                },
-            ),
-            self._status("waiting_for_approval"),
-        )
-        resolution = await future
-        self.pending_approvals.pop(str(approval_id), None)
+        try:
+            await self._events(
+                EventInput(
+                    type="approval.requested",
+                    occurred_at=timezone.now(),
+                    payload={
+                        "approvalId": str(approval_id),
+                        "title": f"Allow {tool_name}?",
+                        "summary": _approval_summary(tool_name, input_data),
+                        "tool": _tool_call(tool_name, input_data),
+                    },
+                ),
+                self._status("waiting_for_approval"),
+            )
+            resolution = await future
+        finally:
+            # An interrupted CLI abandons the request, and this call is cancelled.
+            self.pending_approvals.pop(str(approval_id), None)
+        if resolution == "stopped":
+            return PermissionResultDeny(message="The user stopped the agent.")
         await self._events(self._status_after_approval())
         if resolution == "approved":
             return PermissionResultAllow()

@@ -344,7 +344,15 @@ function App() {
       .catch(handleRejection);
   };
 
-  const cancelSession = (agentId: string) => {
+  const stopAgent = (agentId: string) => {
+    const target = nodes.find((node) => node.id === agentId);
+    if (!target?.data.sessionId) return;
+    setRuntimeError(null);
+    void runtime.stop({ projectId: target.data.project, sessionId: target.data.sessionId })
+      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+  };
+
+  const closeConversation = (agentId: string) => {
     const target = nodes.find((node) => node.id === agentId);
     if (!target?.data.sessionId) return;
     setRuntimeError(null);
@@ -484,7 +492,8 @@ function App() {
             onAction={dispatchInspector}
             onInstruction={submitInstruction}
             onModelChange={changeModel}
-            onCancel={cancelSession}
+            onStop={stopAgent}
+            onNewConversation={closeConversation}
             onArchive={archiveAgent}
             onDelete={deleteAgent}
             onResolveApproval={resolveApproval}

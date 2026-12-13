@@ -45,10 +45,11 @@ export type AgentStatePresentation = { label: string; tone: 'working' | 'blocked
 const tones = { Working: 'working', Blocked: 'blocked', Idle: 'idle' } as const;
 
 /** Says why an agent is blocked instead of only that it is. */
-export function presentAgentState({ status, sessionStatus }: Pick<AgentData, 'status' | 'sessionStatus'>): AgentStatePresentation {
+export function presentAgentState({ status, sessionStatus, lastFailure, sessionId }: Pick<AgentData, 'status' | 'sessionStatus' | 'lastFailure' | 'sessionId'>): AgentStatePresentation {
   const tone = tones[status];
   if (tone !== 'blocked') return { label: status, tone };
-  if (sessionStatus === 'failed') return { label: 'Stopped with an error', tone };
+  // A conversation that can continue after an error is disconnected, with the failure.
+  if (sessionStatus === 'failed' || (sessionStatus === 'disconnected' && lastFailure && lastFailure.sessionId === sessionId)) return { label: 'Stopped with an error', tone };
   if (sessionStatus === 'disconnected') return { label: 'Connection lost', tone };
   if (sessionStatus === 'waiting_for_approval') return { label: 'Waiting for your approval', tone };
   return { label: status, tone };

@@ -65,4 +65,10 @@ describe('agent state', () => {
   ] as const)('says why a %s session needs attention', (sessionStatus, label) => {
     expect(presentAgentState({ status: 'Blocked', sessionStatus })).toEqual({ label, tone: 'blocked' });
   });
+
+  it('says that a disconnected session stopped with an error when it has one', () => {
+    const lastFailure = { sessionId: 'session-1', message: 'Overloaded', occurredAt: '2026-01-01T00:00:00.000Z' };
+    expect(presentAgentState({ status: 'Blocked', sessionStatus: 'disconnected', sessionId: 'session-1', lastFailure }).label).toBe('Stopped with an error');
+    expect(presentAgentState({ status: 'Blocked', sessionStatus: 'disconnected', sessionId: 'session-2', lastFailure }).label).toBe('Connection lost');
+  });
 });
