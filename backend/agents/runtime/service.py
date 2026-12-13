@@ -42,12 +42,15 @@ def start_session(*, project_id, agent_id, instruction, command_id):
         status=RuntimeStatus.STARTING,
         started_at=timezone.now(),
     )
-    _launch(session, agent, instruction, command_id)
+    provider, _created = _connect(session)
+    supervisor.submit(provider, provider.start(instruction, command_id))
     return session
 
 
 def send_instruction(*, project_id, agent_id, session_id, instruction, command_id):
-    session = Session.objects.get(id=session_id, project_id=project_id, agent_id=agent_id)
+    session = Session.objects.select_related("agent__repository").get(
+        id=session_id, project_id=project_id, agent_id=agent_id
+    )
     if session.provider.lower() == "simulator":
         return send_simulated_instruction(
             project_id=project_id,
@@ -56,9 +59,16 @@ def send_instruction(*, project_id, agent_id, session_id, instruction, command_i
             instruction=instruction,
             command_id=command_id,
         )
-    if session.status not in {RuntimeStatus.WAITING_FOR_INPUT, RuntimeStatus.RUNNING}:
+    provider = supervisor.get(session_id)
+    if provider is None and session.status not in TERMINAL_RUNTIME_STATUSES:
+        # Its process ended with a previous run of the backend, but the conversation did not.
+        provider, created = _connect(session, resume=True)
+        if created:
+            coroutine = provider.start(instruction, command_id, session.provider_session_id)
+            supervisor.submit(provider, coroutine)
+            return
+    elif not _accepts_instructions(session):
         raise ValidationError({"session": "This session cannot accept instructions."})
-    provider = _connected_provider(session_id)
     supervisor.submit(provider, provider.send(instruction, command_id))
 
 
@@ -66,15 +76,12 @@ def resume_session(*, project_id, agent_id, session_id, instruction, command_id)
     session = Session.objects.select_related("agent__repository").get(
         id=session_id, project_id=project_id, agent_id=agent_id
     )
-    if session.provider.lower() not in LIVE_PROVIDERS or not session.provider_session_id:
-        raise ValidationError({"session": "This session cannot be resumed."})
-    # The stored status stays terminal until the provider opens, so it cannot tell whether another
-    # resume is already under way.
-    provider = supervisor.get(session_id)
-    if provider is not None and not provider.finished:
+    # The stored status can be older than a resume that is already under way.
+    provider, created = _connect(session, resume=True)
+    if not created:
         raise ValidationError({"session": "This session is already connected."})
-    _require_codebase(session.agent)
-    _launch(session, session.agent, instruction, command_id, session.provider_session_id)
+    coroutine = provider.start(instruction, command_id, session.provider_session_id)
+    supervisor.submit(provider, coroutine)
     return session
 
 
@@ -175,15 +182,30 @@ def _require_codebase(agent):
         raise ValidationError({"repository": str(error)}) from error
 
 
-def _launch(session, agent, instruction, command_id, resume_id=None):
-    provider = LIVE_PROVIDERS[session.provider.lower()](
-        session.id,
-        session.project_id,
-        agent.id,
-        agent.repository.local_path,
-        model=agent.model or None,
-        reasoning_effort=agent.reasoning_effort or None,
-        approval_mode=agent.approval_mode,
-    )
-    supervisor.register(session.id, provider)
-    supervisor.submit(provider, provider.start(instruction, command_id, resume_id))
+def _accepts_instructions(session):
+    if session.status == RuntimeStatus.STARTING:
+        # A conversation that is reopening takes more messages. They run in order.
+        return bool(session.provider_session_id)
+    return session.status in {RuntimeStatus.WAITING_FOR_INPUT, RuntimeStatus.RUNNING}
+
+
+def _connect(session, resume=False):
+    """Return the provider of the session and whether it is new and still has to start."""
+    agent = session.agent
+    if resume:
+        if session.provider.lower() not in LIVE_PROVIDERS or not session.provider_session_id:
+            raise ValidationError({"session": "This session cannot be resumed."})
+        _require_codebase(agent)
+
+    def create():
+        return LIVE_PROVIDERS[session.provider.lower()](
+            session.id,
+            session.project_id,
+            agent.id,
+            agent.repository.local_path,
+            model=agent.model or None,
+            reasoning_effort=agent.reasoning_effort or None,
+            approval_mode=agent.approval_mode,
+        )
+
+    return supervisor.connect(session.id, create)

@@ -13,13 +13,21 @@ class RuntimeSupervisor:
         self._providers = {}
         self._lock = threading.Lock()
 
-    def register(self, session_id, provider):
+    def connect(self, session_id, create):
+        """Return the provider of a session and whether this call created it.
+
+        Two requests at once get the same one, so a session never has two processes."""
         with self._lock:
-            self._providers[str(session_id)] = provider
+            provider = self._providers.get(str(session_id))
+            if provider is not None and not provider.finished:
+                return provider, False
+            provider = self._providers[str(session_id)] = create()
+            return provider, True
 
     def get(self, session_id):
         with self._lock:
-            return self._providers.get(str(session_id))
+            provider = self._providers.get(str(session_id))
+            return None if provider is None or provider.finished else provider
 
     def submit(self, provider, coroutine):
         """Run a provider coroutine, log what it raises and forget providers that finished."""

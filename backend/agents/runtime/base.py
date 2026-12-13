@@ -47,21 +47,34 @@ class SessionProvider:
         async with self.turn_lock:
             if self.cancelled:
                 return
+            # A conversation that cannot be reopened now may be later, so it does not end.
+            failed_status = "disconnected" if resume_id else "failed"
+            message = self._message("user", instruction, command_id)
             try:
+                if resume_id:
+                    # Reopening takes seconds, and the user already sees this conversation.
+                    await self._events(message, self._status("starting"))
                 await self._open(resume_id)
-                await self._events(
-                    EventInput(
-                        type="session.resumed" if resume_id else "session.started",
-                        occurred_at=timezone.now(),
-                        payload={} if resume_id else {"provider": self.name},
-                    ),
-                    self._message("user", instruction, command_id),
-                    self._status("running"),
-                )
+                failed_status = "failed"
+                if resume_id:
+                    await self._events(
+                        EventInput(type="session.resumed", occurred_at=timezone.now()),
+                        self._status("running"),
+                    )
+                else:
+                    await self._events(
+                        EventInput(
+                            type="session.started",
+                            occurred_at=timezone.now(),
+                            payload={"provider": self.name},
+                        ),
+                        message,
+                        self._status("running"),
+                    )
                 if not self.cancelled:
                     await self._run_turn(instruction, command_id)
             except Exception as error:
-                await self._fail(error)
+                await self._fail(error, failed_status)
 
     async def send(self, instruction, command_id):
         """Record the instruction now and run it when the current turn ends."""
@@ -106,7 +119,7 @@ class SessionProvider:
     async def _close(self):
         raise NotImplementedError
 
-    async def _fail(self, error):
+    async def _fail(self, error, status="failed"):
         if not self.finished:
             await self._events(
                 EventInput(
@@ -118,7 +131,7 @@ class SessionProvider:
                         "recoverable": True,
                     },
                 ),
-                self._status("failed"),
+                self._status(status),
             )
         await self._finish()
 

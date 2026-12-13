@@ -22,8 +22,8 @@ export function applyRuntimeEvent(agents: AgentNode[], event: RuntimeEvent): Age
     if (event.type === 'session.status_changed') {
       data.status = agentStatusByRuntimeStatus[event.status];
       data.sessionStatus = event.status;
-      // Nobody is waiting for these answers once the session ended.
-      if (isSessionEnded(event.status)) data.actions = data.actions?.filter((action) => !action.resolvable);
+      // Nobody is waiting for these answers once the session ended or lost its process.
+      if (isSessionEnded(event.status) || event.status === 'disconnected') data.actions = data.actions?.filter((action) => !action.resolvable);
     }
     if (event.type === 'message.created') appendTransientEvent(data, `${event.role === 'user' ? 'You' : 'Agent'}: ${event.content}`);
     if (event.type === 'activity.reported') appendTransientEvent(data, event.summary);

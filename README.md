@@ -13,15 +13,16 @@ development.
   reasoning effort and approval mode.
 - **Live sessions.** Start a task, send follow-up instructions and cancel. Messages, activity and
   usage arrive as they happen and are stored locally.
+- **Restarts.** Conversations survive a restart of the backend: send a message and the agent
+  continues where it was. One that was interrupted while working waits for you.
 - **Approvals.** Commands and file changes that need permission wait for you in Inbox, Focus and
   the canvas inspector. Nothing is approved on its own unless you choose `Auto review safe
   actions`, which uses the provider's own review mode.
 - **Focus and Inbox.** One agent at a time, or everything that needs your attention.
 
-Not available yet: one Git worktree per agent, recovering sessions after a restart, messages and
-handoffs between agents, GitHub, environments and native notifications. Relationships drawn on
-the canvas are visual only. The [issues](https://github.com/TheBrainBro/agentango/issues) are the
-roadmap.
+Not available yet: one Git worktree per agent, messages and handoffs between agents, GitHub,
+environments and native notifications. Relationships drawn on the canvas are visual only. The
+[issues](https://github.com/TheBrainBro/agentango/issues) are the roadmap.
 
 > Agents work directly in the folder you give them. Until worktrees arrive, avoid running two
 > agents on the same codebase.

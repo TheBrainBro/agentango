@@ -51,6 +51,17 @@ failures and cancellation.
 Both check that the CLI is installed and signed in with its own status command. Agentango never
 reads credentials.
 
+Provider processes end with the backend, but the providers keep the conversations on disk and
+`Session.provider_session_id` points to them. An instruction for a session without a process
+reopens its conversation, and `supervisor.connect` makes sure that two requests share one process.
+If it cannot be reopened, the session becomes `disconnected` with the reason, and the next
+instruction tries again.
+
+`runtime/recovery.py` closes what the previous run left half done, before the first request. A
+session that was working or waiting for an approval becomes `disconnected`, its approvals are
+cancelled, and it waits for the user: continuing alone could repeat a command. If the provider had
+not given the conversation an id yet, the session fails.
+
 When a provider asks for permission, the request becomes an `approval.requested` event and the
 provider waits until the user answers. `ask` is the default mode. `auto_review` uses the
 provider's own review mode and keeps its sandbox.

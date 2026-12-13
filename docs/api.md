@@ -29,7 +29,7 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET, PATCH, DELETE projects/{id}/agents/{id}/` | Read, change, archive (`{"status": "archived"}`) or delete an agent |
 | `GET, POST projects/{id}/sessions/` | List sessions, or start one with `agentId`, `instruction` and `commandId`. Filters: `agentId`, `status` |
 | `GET projects/{id}/sessions/{id}/` | One session |
-| `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction` and `commandId` |
+| `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction` and `commandId`. Reconnects the session if its process ended with the backend |
 | `POST projects/{id}/sessions/{id}/resume/` | Reconnect a session with `instruction` and `commandId` |
 | `POST projects/{id}/sessions/{id}/cancel/` | Cancel, with `commandId` |
 | `GET projects/{id}/events/` | Events after `afterProjectSequence`, with `nextCursor`. Filters: `agentId`, `sessionId`, `type` |
@@ -41,7 +41,8 @@ Paths after `projects/{id}/` only return data of that project.
 
 Sending an instruction, resuming, cancelling and answering an approval return `202`: the result
 arrives as events. An agent with an active session cannot be archived or deleted, and deleting it
-also deletes its history. When a session ends, its unanswered approvals become `cancelled`.
+also deletes its history. When a session ends or is
+disconnected, its unanswered approvals become `cancelled`.
 
 ## Event stream
 
@@ -67,7 +68,8 @@ and `type`, plus the fields of its type:
 | `rate_limit.reported` | `status`, `rateLimitType`, `resetsAt`, `utilization` |
 
 Session statuses: `starting`, `running`, `waiting_for_input`, `waiting_for_approval`,
-`cancelling`, `cancelled`, `completed`, `failed` and `disconnected`.
+`cancelling`, `cancelled`, `completed`, `failed` and `disconnected`. A `disconnected` session lost its
+process but keeps its conversation, and accepts instructions.
 
 ## Errors
 
