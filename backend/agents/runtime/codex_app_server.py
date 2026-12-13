@@ -35,6 +35,7 @@ class CodexAppServerProvider(SessionProvider):
         self.process = None
         self.reader_task = None
         self.thread_id = None
+        self.turn_model = self.model
         self.pending_requests = {}
         self.message_buffers = {}
         self.reasoning_buffers = {}
@@ -90,6 +91,9 @@ class CodexAppServerProvider(SessionProvider):
         else:
             result = await self._request("thread/start", params)
         self.thread_id = result["thread"]["id"]
+        if resume_id and not self.model:
+            # The thread keeps its last model, which may not be the default.
+            self.turn_model = await self._default_model()
         await sync_to_async(Session.objects.filter(id=self.session_id).update)(
             provider_session_id=self.thread_id
         )
@@ -104,7 +108,7 @@ class CodexAppServerProvider(SessionProvider):
                 "input": [{"type": "text", "text": instruction}],
                 "approvalPolicy": "on-request",
                 "approvalsReviewer": self._approvals_reviewer,
-                "model": self.model,
+                "model": self.turn_model,
                 "effort": self.reasoning_effort,
             },
         )
@@ -119,6 +123,18 @@ class CodexAppServerProvider(SessionProvider):
             return
         await self._events(self._status("waiting_for_input"))
         await self._report_rate_limits()
+
+    async def _change_model(self, model):
+        self.turn_model = model or await self._default_model()
+
+    async def _default_model(self):
+        """A turn without a model keeps the previous one, so the default needs its name."""
+        result = await self._request("config/read", {"cwd": str(self.cwd), "includeLayers": False})
+        configured = result["config"].get("model")
+        if configured:
+            return configured
+        models = (await self._request("model/list", {}))["data"]
+        return next((item["model"] for item in models if item.get("isDefault")), None)
 
     async def _interrupt(self):
         if self.turn_id and self.process and self.process.returncode is None:

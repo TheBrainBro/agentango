@@ -17,7 +17,8 @@ INTERRUPT_TIMEOUT_SECONDS = 10
 class SessionProvider:
     """Runs one provider process for one Agentango session.
 
-    Subclasses implement the provider protocol: `_open`, `_run_turn`, `_interrupt` and `_close`.
+    Subclasses implement the provider protocol: `_open`, `_run_turn`, `_change_model`, `_interrupt`
+    and `_close`.
     This class owns what every provider shares: one turn at a time, failures and cancellation.
     """
 
@@ -65,14 +66,22 @@ class SessionProvider:
             except Exception as error:
                 await self._fail(error)
 
-    async def send(self, instruction, command_id):
-        """Record the instruction now and run it when the current turn ends."""
+    async def send(self, instruction, command_id, model=None):
+        """Record the instruction now and run it when the current turn ends.
+
+        `model` is the one the agent has when the instruction is sent, None for the default."""
         await self._events(self._message("user", instruction, command_id))
         async with self.turn_lock:
             if self.finished or self.cancelled:
                 return
             try:
                 await self._events(self._status("running"))
+                if model != self.model:
+                    await self._change_model(model)
+                    self.model = model
+                # The session can be cancelled while the provider changes the model.
+                if self.cancelled:
+                    return
                 await self._run_turn(instruction, command_id)
             except Exception as error:
                 await self._fail(error)
@@ -100,6 +109,9 @@ class SessionProvider:
         raise NotImplementedError
 
     async def _run_turn(self, instruction, command_id):
+        raise NotImplementedError
+
+    async def _change_model(self, model):
         raise NotImplementedError
 
     async def _interrupt(self):

@@ -87,6 +87,9 @@ class ClaudeCodeProvider(SessionProvider):
                 return
             await self._receive(message)
 
+    async def _change_model(self, model):
+        await self.client.set_model(model)
+
     async def _interrupt(self):
         if self.client is not None:
             await self.client.interrupt()

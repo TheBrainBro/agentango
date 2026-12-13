@@ -39,6 +39,8 @@ Paths after `projects/{id}/` only return data of that project.
 | `POST projects/{id}/approvals/{id}/resolve/` | Answer with `resolution` (`approved` or `rejected`) and `commandId` |
 | `GET projects/{id}/environment-graphs/` | Environments and their transitions |
 
+A new `model` of an agent applies from the next instruction, also in an open session.
+
 Sending an instruction, resuming, cancelling and answering an approval return `202`: the result
 arrives as events. An agent with an active session cannot be archived or deleted, and deleting it
 also deletes its history. When a session ends, its unanswered approvals become `cancelled`.
