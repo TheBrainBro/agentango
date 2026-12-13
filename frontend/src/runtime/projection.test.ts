@@ -43,6 +43,13 @@ describe('runtime projections', () => {
     expect(agents.find((candidate) => candidate.id === base.agentId)?.data.actions?.map((action) => action.id)).toEqual(['review-campaign-engine']);
   });
 
+  it('keeps the reason of a failed session', () => {
+    const failed: RuntimeEvent = { ...base, type: 'session.failed', code: 'provider_failure', message: 'Not signed in.', recoverable: true };
+    const agent = applyRuntimeEvent(fixtureAgents, failed).find((candidate) => candidate.id === base.agentId);
+
+    expect(agent?.data.lastFailure).toEqual({ sessionId: 'session-1', message: 'Not signed in.', occurredAt: base.occurredAt });
+  });
+
   it('does not project events into another project', () => {
     const event: RuntimeEvent = { ...base, projectId: 'Project Beta', type: 'activity.reported', summary: 'Private event' };
     expect(applyRuntimeEvent(fixtureAgents, event)).toEqual(fixtureAgents);

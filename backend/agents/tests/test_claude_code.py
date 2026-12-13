@@ -5,14 +5,14 @@ from unittest.mock import patch
 from asgiref.sync import async_to_sync, sync_to_async
 from claude_agent_sdk import AssistantMessage, ResultMessage
 from claude_agent_sdk.types import TextBlock
-from django.test import TransactionTestCase
+from django.test import SimpleTestCase, TransactionTestCase
 from django.utils import timezone
 
 from agents.models import Agent, Event, Project, Repository, RuntimeStatus, Session
-from agents.runtime.claude_code import ClaudeCodeProvider
+from agents.runtime.claude_code import ClaudeCodeProvider, _turn_error
 
 
-def result(*, is_error=False):
+def result(*, is_error=False, **fields):
     return ResultMessage(
         subtype="error_during_execution" if is_error else "success",
         duration_ms=1,
@@ -20,6 +20,7 @@ def result(*, is_error=False):
         is_error=is_error,
         num_turns=1,
         session_id="claude-session",
+        **fields,
     )
 
 
@@ -54,6 +55,28 @@ class FakeClaudeClient:
 
     async def disconnect(self):
         self.disconnected = True
+
+
+class TurnErrorTests(SimpleTestCase):
+    def test_gives_the_reason_of_the_provider(self):
+        cases = [
+            ({"errors": ["[ede_diagnostic] internal", "Not signed in."]}, "Not signed in."),
+            ({"errors": "Not signed in."}, "Not signed in."),
+            ({"result": "API Error: overloaded"}, "API Error: overloaded"),
+            ({"errors": [" "], "result": "API Error: overloaded"}, "API Error: overloaded"),
+            ({"api_error_status": 529}, "The Claude API returned an error (HTTP 529)."),
+            (
+                {"terminal_reason": "aborted_tools", "errors": ["Request was aborted."]},
+                "Claude Code was interrupted before it finished.",
+            ),
+            (
+                {"errors": ["[ede_diagnostic] internal"]},
+                "Claude Code stopped before finishing, and did not say why.",
+            ),
+        ]
+        for fields, expected in cases:
+            with self.subTest(fields=fields):
+                self.assertEqual(_turn_error(result(is_error=True, **fields)), expected)
 
 
 class ClaudeCodeProviderTests(TransactionTestCase):
