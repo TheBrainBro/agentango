@@ -75,7 +75,9 @@ class ClaudeCodeAvailabilityTests(SimpleTestCase):
         self.assertEqual(
             _tool_activity("Bash", {"command": "git status"}), "Using Bash: git status"
         )
-        self.assertIsNone(_system_activity("hook_started"))
+        for subtype in ("hook_started", "task_started", "task_notification", "thinking_tokens"):
+            self.assertIsNone(_system_activity(subtype))
+        self.assertEqual(_system_activity("compact_boundary"), "Compact boundary")
         self.assertEqual(
             _item_activity({"type": "commandExecution", "command": "git status"}),
             "Running command: git status",

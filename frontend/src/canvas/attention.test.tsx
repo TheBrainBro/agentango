@@ -19,19 +19,13 @@ function renderCanvasNodes(agents: AgentNodeType[]) {
 }
 
 describe('Attention on the canvas', () => {
-  it('marks the project and only the agents that need attention, without text', () => {
+  it('marks only the agents that need attention, not their project, without text', () => {
     renderCanvasNodes(fixtureAgents.filter((agent) => agent.data.project === 'Project Alpha'));
 
-    expect(screen.getByRole('region', { name: 'Project Alpha, needs attention' })).toHaveClass('needs-attention');
+    expect(screen.getByRole('region', { name: 'Project Alpha' })).not.toHaveClass('needs-attention');
     expect(screen.getByRole('article', { name: /^Frontend bridge/ })).toHaveClass('needs-attention');
     expect(screen.getByRole('article', { name: /^Campaign engineer/ })).not.toHaveClass('needs-attention');
     expect(screen.queryByText('Needs attention')).not.toBeInTheDocument();
     expect(screen.getByText('Working')).toBeInTheDocument();
-  });
-
-  it('leaves a project without pending work unmarked', () => {
-    renderCanvasNodes(fixtureAgents.filter((agent) => agent.data.project === 'Project Beta'));
-
-    expect(screen.getByRole('region', { name: 'Project Beta' })).not.toHaveClass('needs-attention');
   });
 });

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fixtureAgents } from '../test/fixtures';
 import type { AgentAction, AgentNode } from '../types/canvas';
 import { AgentConversation } from './AgentConversation';
+import { AgentState } from './AgentState';
 
 const agentWith = (events: string[]): AgentNode & { data: { actions: AgentAction[] } } => ({
   ...fixtureAgents[0],
@@ -96,5 +97,26 @@ describe('Agent conversation', () => {
 
     expect(screen.getByText('Review the issues').closest('li')).toHaveClass('is-user');
     expect(screen.getByText(/Your message/)).toHaveClass('sr-only');
+  });
+
+  it('shows that the agent is thinking only while it works', () => {
+    const agent = agentWith(['First']);
+    const show = (data: Partial<AgentNode['data']>) => (
+      <AgentConversation agent={{ ...agent, data: { ...agent.data, actions: [], ...data } }} draft="" onDraftChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} />
+    );
+    const { rerender } = render(show({ status: 'Working', sessionStatus: 'running' }));
+    expect(screen.getByText('Thinking…')).toBeInTheDocument();
+
+    rerender(show({ status: 'Waiting', sessionStatus: 'waiting_for_input' }));
+    expect(screen.queryByText('Thinking…')).not.toBeInTheDocument();
+  });
+});
+
+describe('Agent state dot', () => {
+  it.each([['Working', 1], ['Needs attention', 1], ['Waiting', 0], ['Idle', 0]] as const)('when the agent is %s, shows %i', (status, dots) => {
+    const { container } = render(<AgentState data={{ ...fixtureAgents[0].data, status, sessionStatus: undefined }} />);
+
+    expect(container.querySelectorAll('.agent-state')).toHaveLength(dots);
+    expect(screen.getByText(status)).toBeInTheDocument();
   });
 });
