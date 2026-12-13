@@ -14,7 +14,7 @@ describe('Focus view', () => {
     render(
       <FocusView
         agent={agent}
-        highlightedActionId={null} models={[]} onModelChange={vi.fn()}
+        highlightedActionId={null} models={[]} onPreferencesChange={vi.fn()}
         session={{ activeTab: 'Activity', instructionDraft: '', answerDrafts: {} }}
         onCreateAgent={vi.fn()}
         onAction={vi.fn()}
@@ -27,7 +27,7 @@ describe('Focus view', () => {
     );
 
     expect(screen.queryByRole('button', { name: /details/i })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('combobox')).toEqual([screen.getByRole('combobox', { name: 'Model' })]);
+    expect(screen.getAllByRole('button', { name: /^Model/ })).toHaveLength(1);
     expect(screen.getByText('No activity yet.')).toBeInTheDocument();
     expect(screen.getAllByText('What should this agent do next?')).toHaveLength(1);
     expect(screen.getByRole('button', { name: /archive/i })).toBeEnabled();
@@ -39,7 +39,7 @@ describe('Focus view', () => {
       ...fixtureAgents[3],
       data: { ...fixtureAgents[3].data, status: 'Blocked' as const, sessionId: 'session-1', sessionStatus: 'failed' as const },
     };
-    render(<FocusView agent={agent} highlightedActionId={null} models={[]} onModelChange={vi.fn()} session={{ activeTab: 'Activity', instructionDraft: 'Try again', answerDrafts: {} }} onCreateAgent={vi.fn()} onAction={vi.fn()} onInstruction={vi.fn()} onStop={vi.fn()} onNewConversation={vi.fn()} onArchive={vi.fn()} onDelete={vi.fn()} onResolveApproval={vi.fn()} onResolveQuestion={vi.fn()} />);
+    render(<FocusView agent={agent} highlightedActionId={null} models={[]} onPreferencesChange={vi.fn()} session={{ activeTab: 'Activity', instructionDraft: 'Try again', answerDrafts: {} }} onCreateAgent={vi.fn()} onAction={vi.fn()} onInstruction={vi.fn()} onStop={vi.fn()} onNewConversation={vi.fn()} onArchive={vi.fn()} onDelete={vi.fn()} onResolveApproval={vi.fn()} onResolveQuestion={vi.fn()} />);
 
     expect(screen.getByRole('button', { name: /start task/i })).toBeEnabled();
     expect(screen.getByRole('button', { name: /archive/i })).toBeEnabled();
@@ -50,7 +50,7 @@ describe('Focus view', () => {
   it('uses the shared empty-state spacing', () => {
     const { container } = render(
       <FocusView
-        highlightedActionId={null} models={[]} onModelChange={vi.fn()}
+        highlightedActionId={null} models={[]} onPreferencesChange={vi.fn()}
         onCreateAgent={vi.fn()}
         onAction={vi.fn()}
         onInstruction={vi.fn()}
@@ -70,7 +70,7 @@ describe('Focus view', () => {
       ...fixtureAgents[3],
       data: { ...fixtureAgents[3].data, actions: [{ id: 'approval-1', kind: 'approval' as const, title: 'Allow command?', summary: 'Run tests', age: 'Now', resolvable: true }] },
     };
-    render(<FocusView agent={agent} highlightedActionId="approval-1" models={[]} onModelChange={vi.fn()} session={{ activeTab: 'Activity', instructionDraft: '', answerDrafts: {} }} onCreateAgent={vi.fn()} onAction={vi.fn()} onInstruction={vi.fn()} onStop={vi.fn()} onNewConversation={vi.fn()} onArchive={vi.fn()} onDelete={vi.fn()} onResolveApproval={vi.fn()} onResolveQuestion={vi.fn()} />);
+    render(<FocusView agent={agent} highlightedActionId="approval-1" models={[]} onPreferencesChange={vi.fn()} session={{ activeTab: 'Activity', instructionDraft: '', answerDrafts: {} }} onCreateAgent={vi.fn()} onAction={vi.fn()} onInstruction={vi.fn()} onStop={vi.fn()} onNewConversation={vi.fn()} onArchive={vi.fn()} onDelete={vi.fn()} onResolveApproval={vi.fn()} onResolveQuestion={vi.fn()} />);
 
     expect(screen.getByRole('region', { name: 'Approval required' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument();
@@ -84,7 +84,7 @@ describe('Focus view', () => {
     ['cancelled', [], false],
   ] as const)('offers what makes sense when the session is %s', (sessionStatus, actions, busy) => {
     const agent = { ...fixtureAgents[3], data: { ...fixtureAgents[3].data, sessionId: 'session-1', sessionStatus } };
-    render(<FocusView agent={agent} highlightedActionId={null} models={[]} onModelChange={vi.fn()} session={{ activeTab: 'Activity', instructionDraft: '', answerDrafts: {} }} onCreateAgent={vi.fn()} onAction={vi.fn()} onInstruction={vi.fn()} onStop={vi.fn()} onNewConversation={vi.fn()} onArchive={vi.fn()} onDelete={vi.fn()} onResolveApproval={vi.fn()} onResolveQuestion={vi.fn()} />);
+    render(<FocusView agent={agent} highlightedActionId={null} models={[]} onPreferencesChange={vi.fn()} session={{ activeTab: 'Activity', instructionDraft: '', answerDrafts: {} }} onCreateAgent={vi.fn()} onAction={vi.fn()} onInstruction={vi.fn()} onStop={vi.fn()} onNewConversation={vi.fn()} onArchive={vi.fn()} onDelete={vi.fn()} onResolveApproval={vi.fn()} onResolveQuestion={vi.fn()} />);
 
     expect(screen.queryAllByRole('button', { name: /^(stop|new conversation)$/i }).map((button) => button.textContent?.trim())).toEqual(actions);
     expect(screen.getByRole('button', { name: /archive/i }).hasAttribute('disabled')).toBe(busy);

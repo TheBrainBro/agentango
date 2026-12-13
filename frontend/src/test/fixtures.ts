@@ -1,4 +1,13 @@
+import type { ApiProvider, ModelOption } from '../api/contracts';
 import type { AgentEdge, AgentNode } from '../types/canvas';
+
+export function fixtureModel(model: Partial<ModelOption> = {}): ModelOption {
+  return { id: '', name: 'Default', description: '', reasoningEfforts: [{ id: 'high', description: '' }], approvalModes: ['ask', 'auto_review'], older: false, ...model };
+}
+
+export function fixtureProvider(provider: Partial<ApiProvider> = {}): ApiProvider {
+  return { id: 'claude-code', name: 'Claude Code', available: true, authenticated: true, version: '2.1.346 (Claude Code)', reason: null, capabilities: {}, configuration: { models: [fixtureModel()] }, ...provider };
+}
 
 export const fixtureAgents: AgentNode[] = [
   {

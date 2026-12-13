@@ -1,15 +1,17 @@
 import { createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { preferencesOf } from '../preferences/preferences';
+import { fixtureModel } from '../test/fixtures';
 import { Composer } from './Composer';
 
-const models = [{ id: '', name: 'Provider default' }, { id: 'opus', name: 'Opus' }];
+const models = [fixtureModel({ name: 'Default (Opus 5.5)' }), fixtureModel({ id: 'opus', name: 'Opus 5.5' })];
 
 function renderComposer(props: Partial<Parameters<typeof Composer>[0]> = {}) {
   const onSubmit = vi.fn();
-  const onModelChange = vi.fn();
-  render(<Composer draft=" Run the tests " model="" models={models} startsNewSession={false} answersQuestion={false} onDraftChange={vi.fn()} onModelChange={onModelChange} onSubmit={onSubmit} {...props} />);
-  return { onSubmit, onModelChange, input: screen.getByRole('textbox') };
+  const onPreferencesChange = vi.fn();
+  render(<Composer draft=" Run the tests " preferences={preferencesOf({})} models={models} startsNewSession={false} answersQuestion={false} onDraftChange={vi.fn()} onPreferencesChange={onPreferencesChange} onSubmit={onSubmit} {...props} />);
+  return { onSubmit, onPreferencesChange, input: screen.getByRole('textbox') };
 }
 
 describe('Composer', () => {
@@ -45,12 +47,11 @@ describe('Composer', () => {
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
   });
 
-  it('changes the model, and keeps one that is not in the list', () => {
-    const { onModelChange } = renderComposer({ model: 'older-model' });
-    const select = screen.getByRole('combobox', { name: 'Model' });
-
-    expect(select).toHaveDisplayValue('older-model');
-    fireEvent.change(select, { target: { value: 'opus' } });
-    expect(onModelChange).toHaveBeenCalledWith('opus');
+  it('changes how the agent runs from the next message', () => {
+    const { onPreferencesChange } = renderComposer();
+    fireEvent.click(screen.getByRole('button', { name: 'Model: Default (Opus 5.5)' }));
+    expect(screen.getByText('From your next message')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Opus 5.5' }));
+    expect(onPreferencesChange).toHaveBeenCalledWith({ model: 'opus', reasoningEffort: '', approvalMode: 'ask' });
   });
 });
