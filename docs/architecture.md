@@ -17,8 +17,8 @@ Runtime supervisor ---> one provider process per active session
 
 ## Domain
 
-Everything belongs to a project: repositories, agents, sessions, events, messages, approvals and
-environment graphs. Ids are UUIDs, and references between projects are rejected.
+Everything belongs to a project: repositories, agents, sessions, events, messages, approvals,
+questions and environment graphs. Ids are UUIDs, and references between projects are rejected.
 
 An **agent** is a reusable identity: a name, a provider, a codebase and its preferences. A
 **session** is one run of that agent. When a session ends (`completed`, `cancelled` or `failed`),
@@ -31,7 +31,7 @@ change runtime state. In one transaction it:
 
 1. Reserves the next `session_sequence` and `project_sequence`.
 2. Stores the events.
-3. Updates what is derived from them: the session status, messages and approvals.
+3. Updates what is derived from them: the session status, messages, approvals and questions.
 
 `project_sequence` never repeats within a project, so a client can always ask for what comes after
 the last one it saw. Deleting an agent deletes its events, so there can be gaps.
@@ -59,8 +59,8 @@ the next instruction reopens it. It becomes `failed`, which is final, only when 
 given the conversation an id. A provider that takes more than 60 seconds to open counts as a failure.
 
 `runtime/recovery.py` closes what the previous run left half done, before the first request. A
-session that was working or waiting for an approval becomes `disconnected`, its approvals are
-cancelled, and it waits for the user: continuing alone could repeat a command. If the provider had
+session that was working or waiting for the user becomes `disconnected`, its approvals and
+questions are cancelled, and it waits for the user: continuing alone could repeat a command. If the provider had
 not given the conversation an id yet, the session fails.
 
 Stopping an agent interrupts its turn and the session goes back to `waiting_for_input`. Cancelling
@@ -69,6 +69,21 @@ ends the session, so the next message starts a conversation without the previous
 When a provider asks for permission, the request becomes an `approval.requested` event and the
 provider waits until the user answers. `ask` is the default mode. `auto_review` uses the
 provider's own review mode and keeps its sandbox.
+
+A question of an agent is not an approval: it becomes a `question.requested` event and a `Question`,
+which ends answered, skipped or cancelled. The session uses the same `waiting_for_approval` status,
+so stopping, restarting and finishing a turn treat both the same way. `runtime/questions.py` gives
+the questions of every provider one format.
+
+- **Claude Code** asks with its `AskUserQuestion` tool. The answer goes back as the input of the
+  tool, with `answers`, or `response` for a message. Skipping denies the tool and tells the agent to
+  continue.
+- **Codex** asks with `item/tool/requestUserInput`, which is experimental. Outside its Plan mode it
+  needs the Codex feature `default_mode_request_user_input`, and Agentango does not enable it. This
+  is only tested with the mock server.
+
+The answer to a secret question goes to the provider and is not stored. A message that answers it
+from the composer is stored like any other message.
 
 Usage and rate limits are stored only when the provider reports them. What it does not report is
 shown as unavailable, never estimated.
@@ -79,7 +94,7 @@ The simulator (`services/runtime_simulator.py`) exists only for tests. Its event
 ### Add a provider
 
 1. Extend `SessionProvider` and implement `_open`, `_run_turn`, `_change_model`, `_interrupt`,
-   `_release_approvals`, `_close` and `resolve_approval`.
+   `_release_pending_answers`, `_close`, `resolve_approval` and `resolve_question`.
 2. Add it to `LIVE_PROVIDERS` in `service.py`, with its availability check, and to the catalog in
    `availability.py`.
 3. Test it against a fake of the provider's protocol, as `mock_codex_app_server.py` does.
@@ -91,12 +106,12 @@ from there. `runtime/projection.ts` applies each event to the agents. If the str
 number, `api/eventStream.ts` asks the API for the missing events first. It also opens a new stream
 when the browser gives up on the old one, for example while the backend restarts.
 
-An agent needs attention when its session waits for an approval, failed or lost its connection.
-Inbox lists all three. The item of a stopped session is derived from the session status, not
+An agent needs attention when its session waits for an approval or an answer, failed or lost its
+connection. Inbox lists all of them. The item of a stopped session is derived from the session status, not
 stored, so it goes away when the agent reconnects or starts another session.
 
 Focus and the inspector share `conversation/AgentConversation.tsx`: only the timeline scrolls, and
-the pending approvals and the composer stay below it. In a window too short for both, the whole
+the pending approvals, the questions and the composer stay below it. In a window too short for both, the whole
 conversation scrolls.
 
 The composer sends with Enter and changes the model of the agent. The provider switches before the
@@ -109,7 +124,8 @@ Markdown (`conversation/Markdown.tsx`): HTML is shown as text, images are only l
 files of the repository are text.
 
 The number on Inbox counts the items of every project, whichever one is selected. With sounds on,
-`notifications/useAttentionSound.ts` plays one when an approval or an error enters Inbox.
+`notifications/useAttentionSound.ts` plays one when an approval, a question or an
+error enters Inbox.
 
 The browser stores the canvas layout, the visual relationships, the open view, the theme and the
 sound preference. Nothing else.

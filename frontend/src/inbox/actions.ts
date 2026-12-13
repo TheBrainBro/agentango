@@ -2,7 +2,7 @@ import type { AgentAction, AgentNode } from '../types/canvas';
 
 export type InboxItem = AgentAction & { agent: AgentNode };
 
-const kindPriority = { error: 0, blocker: 1, approval: 2, decision: 3, review: 4 } as const;
+const kindPriority = { error: 0, blocker: 1, approval: 2, question: 3, decision: 4, review: 5 } as const;
 
 export function getInboxItems(agents: AgentNode[]): InboxItem[] {
   return agents

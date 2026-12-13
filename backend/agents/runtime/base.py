@@ -21,7 +21,7 @@ class SessionProvider:
     """Runs one provider process for one Agentango session.
 
     Subclasses implement the provider protocol: `_open`, `_run_turn`, `_change_model`, `_interrupt`,
-    `_release_approvals` and `_close`.
+    `_release_pending_answers` and `_close`.
     This class owns what every provider shares: one turn at a time, failures and cancellation.
     """
 
@@ -44,7 +44,8 @@ class SessionProvider:
         self.model = model
         self.reasoning_effort = reasoning_effort
         self.approval_mode = approval_mode
-        self.pending_approvals = {}
+        # Approvals and questions that wait for the user, with what the provider needs to answer.
+        self.pending_answers = {}
         self.turn_lock = asyncio.Lock()
         self.turn_active = False
         self.turn_running = False
@@ -152,7 +153,7 @@ class SessionProvider:
         # A queued turn can start while this one is being stopped, and it resets `stopping`.
         if not self.stopping or not self.turn_running:
             return
-        self._release_approvals()
+        self._release_pending_answers()
         try:
             await asyncio.wait_for(self._interrupt(), timeout=INTERRUPT_TIMEOUT_SECONDS)
         except Exception:
@@ -180,8 +181,12 @@ class SessionProvider:
     async def resolve_approval(self, approval_id, resolution):
         raise NotImplementedError
 
-    def _release_approvals(self):
-        """Forget the approvals of a turn that is being stopped."""
+    async def resolve_question(self, question_id, reply):
+        """Give the provider the `QuestionReply` of the user."""
+        raise NotImplementedError
+
+    def _release_pending_answers(self):
+        """Forget the approvals and questions of a turn that is being stopped."""
         raise NotImplementedError
 
     async def _open(self, resume_id):
@@ -248,6 +253,13 @@ class SessionProvider:
             payload["tool"] = for_activity(tool)
         return EventInput(type="activity.reported", occurred_at=timezone.now(), payload=payload)
 
+    def _question_requested(self, question_id, questions):
+        return EventInput(
+            type="question.requested",
+            occurred_at=timezone.now(),
+            payload={"questionId": str(question_id), "questions": questions},
+        )
+
     def _status(self, status):
         return EventInput(
             type="session.status_changed",
@@ -255,9 +267,9 @@ class SessionProvider:
             payload={"status": status},
         )
 
-    def _status_after_approval(self):
-        """A provider can ask for several approvals at once, and wait for all of them."""
-        return self._status("waiting_for_approval" if self.pending_approvals else "running")
+    def _status_after_answer(self):
+        """A provider can ask for several things at once, and wait for all of them."""
+        return self._status("waiting_for_approval" if self.pending_answers else "running")
 
     async def _events(self, *events):
         if not self.cancelled:

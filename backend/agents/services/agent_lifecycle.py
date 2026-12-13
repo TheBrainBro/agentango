@@ -2,7 +2,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from agents.models import Agent, Approval, Event, Message, Session
+from agents.models import Agent, Approval, Event, Message, Question, Session
 from agents.models.session import TERMINAL_RUNTIME_STATUSES
 
 
@@ -22,6 +22,7 @@ def delete_agent(*, project_id, agent_id):
     agent = Agent.objects.select_for_update().get(id=agent_id, project_id=project_id)
     _require_inactive(agent)
     Approval.objects.filter(project_id=project_id, agent_id=agent_id).delete()
+    Question.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     Message.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     Event.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     Session.objects.filter(project_id=project_id, agent_id=agent_id).delete()

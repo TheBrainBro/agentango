@@ -13,6 +13,7 @@ from .views import (
     ProjectDetailView,
     ProjectListView,
     ProviderListView,
+    QuestionResolutionView,
     RepositoryDetailView,
     RepositoryListView,
     SessionCancelView,
@@ -65,6 +66,10 @@ urlpatterns = [
     path(
         "projects/<uuid:project_id>/approvals/<uuid:approval_id>/resolve/",
         ApprovalResolutionView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/questions/<uuid:question_id>/resolve/",
+        QuestionResolutionView.as_view(),
     ),
     path(
         "projects/<uuid:project_id>/environment-graphs/",

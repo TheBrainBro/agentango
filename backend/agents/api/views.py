@@ -16,6 +16,7 @@ from agents.api.serializers import (
     EventSerializer,
     MessageSerializer,
     ProjectSerializer,
+    QuestionSerializer,
     RepositorySerializer,
     SessionSerializer,
 )
@@ -27,6 +28,7 @@ from agents.models import (
     Message,
     Project,
     ProjectEventCursor,
+    Question,
     Repository,
     Session,
 )
@@ -35,6 +37,7 @@ from agents.runtime import (
     close_idle_sessions,
     provider_catalog,
     resolve_approval,
+    resolve_question,
     resume_session,
     send_instruction,
     start_session,
@@ -59,6 +62,14 @@ class InstructionSerializer(CommandSerializer):
 
 class ApprovalResolutionSerializer(CommandSerializer):
     resolution = serializers.ChoiceField(choices=("approved", "rejected"))
+
+
+class QuestionResolutionSerializer(CommandSerializer):
+    resolution = serializers.ChoiceField(choices=("answered", "skipped"))
+    # A list for each question, in the same order.
+    answers = serializers.ListField(
+        child=serializers.ListField(child=serializers.CharField(allow_blank=True)), required=False
+    )
 
 
 def project_or_404(project_id):
@@ -120,6 +131,12 @@ class ProjectBootstrapView(APIView):
                 .select_related("requested_event")
                 .order_by("requested_at", "id")
             )
+            questions = list(
+                Question.objects.for_project(project.id)
+                .filter(status="pending")
+                .select_related("requested_event")
+                .order_by("requested_at", "id")
+            )
             project_cursor = ProjectEventCursor.objects.filter(project=project).first()
             cursor = project_cursor.next_sequence - 1 if project_cursor else 0
             events = list(
@@ -134,6 +151,7 @@ class ProjectBootstrapView(APIView):
                 "agents": AgentSerializer(agents, many=True).data,
                 "sessions": SessionSerializer(sessions, many=True).data,
                 "approvals": ApprovalSerializer(approvals, many=True).data,
+                "questions": QuestionSerializer(questions, many=True).data,
                 "events": EventSerializer(events, many=True).data,
                 "cursor": cursor,
             }
@@ -300,6 +318,23 @@ class ApprovalResolutionView(APIView):
             agent_id=approval.agent_id,
             session_id=approval.session_id,
             approval_id=approval.id,
+            **serializer.validated_data,
+        )
+        return Response(status=status.HTTP_202_ACCEPTED)
+
+
+class QuestionResolutionView(APIView):
+    def post(self, request, project_id, question_id):
+        question = get_object_or_404(
+            Question.objects.for_project(project_id), id=question_id, status="pending"
+        )
+        serializer = QuestionResolutionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        resolve_question(
+            project_id=project_id,
+            agent_id=question.agent_id,
+            session_id=question.session_id,
+            question_id=question.id,
             **serializer.validated_data,
         )
         return Response(status=status.HTTP_202_ACCEPTED)

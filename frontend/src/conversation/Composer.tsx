@@ -8,15 +8,17 @@ type ComposerProps = {
   model: string;
   models: ModelOption[];
   startsNewSession: boolean;
+  answersQuestion: boolean;
   onDraftChange: (value: string) => void;
   onModelChange: (model: string) => void;
   onSubmit: (instruction: string) => void;
 };
 
 /** Enter sends and Shift+Enter adds a line. */
-export function Composer({ draft, model, models, startsNewSession, onDraftChange, onModelChange, onSubmit }: ComposerProps) {
+export function Composer({ draft, model, models, startsNewSession, answersQuestion, onDraftChange, onModelChange, onSubmit }: ComposerProps) {
   const inputId = useId();
   const submitLabel = startsNewSession ? 'Start task' : 'Send';
+  const placeholder = answersQuestion ? 'Or answer in your own words...' : startsNewSession ? 'Describe the next task...' : 'Add context or ask for the next step...';
   // The agent can have a model that is no longer in the list.
   const options = models.some((option) => option.id === model) ? models : [{ id: model, name: model || 'Provider default' }, ...models];
 
@@ -44,7 +46,7 @@ export function Composer({ draft, model, models, startsNewSession, onDraftChange
         value={draft}
         onChange={(event) => onDraftChange(event.target.value)}
         onKeyDown={submitOnEnter}
-        placeholder={startsNewSession ? 'Describe the next task...' : 'Add context or ask for the next step...'}
+        placeholder={placeholder}
       />
       <div className="composer-footer">
         <select className="composer-model" aria-label="Model" title="Model, from the next message" value={model} onChange={(event) => onModelChange(event.target.value)}>

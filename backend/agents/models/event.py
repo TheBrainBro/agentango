@@ -208,3 +208,78 @@ class Approval(models.Model):
                 raise ValidationError(
                     {field_name: "The reference must belong to the approval project."}
                 )
+
+
+class QuestionStatus(models.TextChoices):
+    PENDING = "pending", "Pending"
+    ANSWERED = "answered", "Answered"
+    SKIPPED = "skipped", "Skipped"
+    CANCELLED = "cancelled", "Cancelled"
+
+
+class Question(models.Model):
+    """One or more questions that an agent asked at once. Their text and their answers are in the
+    events."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="questions")
+    agent = models.ForeignKey(Agent, on_delete=models.PROTECT, related_name="questions")
+    session = models.ForeignKey(Session, on_delete=models.PROTECT, related_name="questions")
+    requested_event = models.OneToOneField(
+        Event, on_delete=models.PROTECT, related_name="requested_question"
+    )
+    resolved_event = models.OneToOneField(
+        Event,
+        on_delete=models.PROTECT,
+        related_name="resolved_question",
+        null=True,
+        blank=True,
+    )
+    status = models.CharField(max_length=16, choices=QuestionStatus, default=QuestionStatus.PENDING)
+    requested_at = models.DateTimeField()
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    objects = ProjectScopedManager()
+
+    class Meta:
+        ordering = ["project_id", "-requested_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(status="pending", resolved_at__isnull=True)
+                    | (~Q(status="pending") & Q(resolved_at__isnull=False))
+                ),
+                name="question_resolution_timestamp",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["project", "requested_at"],
+                condition=Q(status="pending"),
+                name="question_pending_project_idx",
+            )
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.requested_event_id and self.requested_event.type != "question.requested":
+            raise ValidationError(
+                {"requested_event": "Questions require a question.requested event."}
+            )
+        if self.resolved_event_id and self.resolved_event.type != "question.resolved":
+            raise ValidationError(
+                {"resolved_event": "Resolved questions require a question.resolved event."}
+            )
+        if self.status == QuestionStatus.PENDING and self.resolved_event_id:
+            raise ValidationError("Pending questions cannot be resolved.")
+        # A cancelled question was never answered: it closed with its session.
+        if (
+            self.status in {QuestionStatus.ANSWERED, QuestionStatus.SKIPPED}
+            and not self.resolved_event_id
+        ):
+            raise ValidationError("Resolved questions require an event.")
+        for field_name in ("agent", "session", "requested_event", "resolved_event"):
+            object_id = getattr(self, f"{field_name}_id")
+            if object_id and getattr(self, field_name).project_id != self.project_id:
+                raise ValidationError(
+                    {field_name: "The reference must belong to the question project."}
+                )

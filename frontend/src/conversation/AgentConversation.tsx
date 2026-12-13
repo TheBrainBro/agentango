@@ -4,37 +4,46 @@ import { isVisibleEntry, progressLabel } from '../runtime/presentation';
 import { needsNewSession } from '../runtime/session';
 import type { AgentNode } from '../types/canvas';
 import { Composer, type ModelOption } from './Composer';
+import type { AnswerDraft } from './answers';
 import { PendingApproval } from './PendingApproval';
+import { PendingQuestion, type QuestionReply } from './PendingQuestion';
 import { TimelineItem } from './TimelineItem';
 
 type AgentConversationProps = {
   agent: AgentNode;
   draft: string;
+  answerDrafts: Record<string, AnswerDraft[]>;
   models: ModelOption[];
   highlightedActionId?: string | null;
   onDraftChange: (value: string) => void;
   onModelChange: (model: string) => void;
   onSubmit: (instruction: string) => void;
   onResolveApproval: (approvalId: string, resolution: 'approved' | 'rejected') => void;
+  onAnswersChange: (questionId: string, drafts: AnswerDraft[]) => void;
+  onResolveQuestion: (questionId: string, reply: QuestionReply) => Promise<boolean>;
 };
 
 const BOTTOM_TOLERANCE_PX = 40;
 
-/** The timeline scrolls. The pending approvals and the composer always stay below it. */
+/** The timeline scrolls. The pending approvals, the questions and the composer always stay below it. */
 export function AgentConversation({
   agent,
   draft,
+  answerDrafts,
   models,
   highlightedActionId = null,
   onDraftChange,
   onModelChange,
   onSubmit,
   onResolveApproval,
+  onAnswersChange,
+  onResolveQuestion,
 }: AgentConversationProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const highlightedRef = useRef<HTMLElement>(null);
+  const highlightedRef = useRef<HTMLElement & HTMLFormElement>(null);
   const followsLatest = useRef(true);
   const approvals = agent.data.actions?.filter((action) => action.kind === 'approval' && action.resolvable) ?? [];
+  const questions = agent.data.actions?.filter((action) => action.kind === 'question') ?? [];
   const visibleEntries = agent.data.events.filter(isVisibleEntry);
   const progress = progressLabel(agent.data, visibleEntries.at(-1));
 
@@ -48,7 +57,7 @@ export function AgentConversation({
     if (scroller && followsLatest.current) scroller.scrollTop = scroller.scrollHeight;
   }, [agent.id, visibleEntries.length, progress]);
 
-  // An approval, a taller composer or a smaller window make the timeline shorter without scrolling it.
+  // An approval, a question, a taller composer or a smaller window make the timeline shorter without scrolling it.
   useLayoutEffect(() => {
     const scroller = scrollRef.current;
     if (!scroller) return;
@@ -90,7 +99,7 @@ export function AgentConversation({
       </div>
       <div className="conversation-dock">
         <div className="conversation-column">
-          {approvals.length > 0 && (
+          {approvals.length + questions.length > 0 && (
             <div className="pending-approvals">
               {approvals.map((approval) => (
                 <PendingApproval
@@ -101,6 +110,17 @@ export function AgentConversation({
                   onResolve={(resolution) => onResolveApproval(approval.id, resolution)}
                 />
               ))}
+              {questions.map((question) => (
+                <PendingQuestion
+                  key={question.id}
+                  ref={highlightedActionId === question.id ? highlightedRef : undefined}
+                  action={question}
+                  drafts={answerDrafts[question.id] ?? []}
+                  highlighted={highlightedActionId === question.id}
+                  onDraftsChange={(drafts) => onAnswersChange(question.id, drafts)}
+                  onResolve={(reply) => onResolveQuestion(question.id, reply)}
+                />
+              ))}
             </div>
           )}
           <Composer
@@ -108,6 +128,7 @@ export function AgentConversation({
             model={agent.data.model ?? ''}
             models={models}
             startsNewSession={needsNewSession(agent.data)}
+            answersQuestion={questions.length > 0}
             onDraftChange={onDraftChange}
             onModelChange={onModelChange}
             onSubmit={submit}

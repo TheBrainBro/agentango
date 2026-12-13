@@ -678,6 +678,36 @@ html[data-theme='dark'] .environment-flow i {
 .pending-approval p { margin: 0; color: #656b77; font-size: 12px; overflow-wrap: anywhere; }
 .pending-approval-actions { display: flex; justify-content: flex-end; gap: 6px; }
 
+.pending-question { margin: 0; }
+/* Long questions scroll inside the card, so the buttons and the composer stay in view. */
+.pending-question { max-height: calc(44vh - 16px); }
+.inspector .pending-question { max-height: 32vh; }
+.question-list { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+
+.question-fields { display: flex; flex-direction: column; gap: 2px; min-width: 0; margin: 0; border: 0; padding: 0; }
+.question-fields legend { padding: 0 0 6px; font-weight: 650; line-height: 1.45; overflow-wrap: anywhere; }
+.question-fields > small { padding-bottom: 4px; }
+
+.question-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border-radius: 8px;
+  padding: 7px 8px;
+}
+
+label.question-option { cursor: pointer; }
+label.question-option:hover { background: #edf0f5; }
+.question-option > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.question-option strong { font-weight: 550; }
+.question-option input:is([type='radio'], [type='checkbox']) { width: 16px; height: 16px; flex: none; margin: 2px 0 0; padding: 0; accent-color: #4939aa; }
+.question-option input:is([type='text'], [type='password']) { min-width: 0; margin-top: -6px; padding: 7px 10px; }
+
+.answered-questions { display: flex; flex-direction: column; gap: 8px; margin: 2px 0 0; }
+.answered-questions dt { color: #656b77; }
+.answered-questions dd { margin: 1px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.answered-questions dd.is-note { color: #767b86; font-style: italic; }
+
 .top nav button { position: relative; }
 
 .nav-badge {
@@ -1040,6 +1070,15 @@ html[data-theme='dark'] .pending-approval.highlighted { background: #2d2227; }
 
 html:not([data-theme]) .pending-approval p,
 html[data-theme='dark'] .pending-approval p { color: #b5bac5; }
+
+html:not([data-theme]) label.question-option:hover,
+html[data-theme='dark'] label.question-option:hover { background: #2a2f3a; }
+
+html:not([data-theme]) .answered-questions dt,
+html[data-theme='dark'] .answered-questions dt { color: #b5bac5; }
+
+html:not([data-theme]) .question-option input,
+html[data-theme='dark'] .question-option input { accent-color: #8f7ff0; }
 
 html:not([data-theme]) .inbox-view > header > span,
 html:not([data-theme]) .inbox-view > header > strong,

@@ -38,14 +38,17 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET projects/{id}/messages/` | Messages after `afterProjectSequence`. Filters: `agentId`, `sessionId` |
 | `GET projects/{id}/approvals/` | Approvals. Filters: `pending=true`, `agentId`, `sessionId` |
 | `POST projects/{id}/approvals/{id}/resolve/` | Answer with `resolution` (`approved` or `rejected`) and `commandId` |
+| `POST projects/{id}/questions/{id}/resolve/` | Answer with `resolution` (`answered` or `skipped`), `commandId` and, to answer, `answers`: a list of texts for each question, in order |
 | `GET projects/{id}/environment-graphs/` | Environments and their transitions |
+
+A message sent while a question is pending is its answer: the agent receives it and continues.
 
 A new `model` of an agent applies from the next instruction, also in an open session.
 
-Sending an instruction, resuming, stopping, cancelling and answering an approval return `202`: the result
-arrives as events. An agent that is working cannot be archived or deleted. One that is
+Sending an instruction, resuming, stopping, cancelling and answering an approval or a question return
+`202`: the result arrives as events. An agent that is working cannot be archived or deleted. One that is
 idle can, and its conversation is closed first. Deleting it also deletes its history. When a session ends, is
-disconnected or finishes a turn, its unanswered approvals become `cancelled`.
+disconnected or finishes a turn, its unanswered approvals and questions become `cancelled`.
 
 ## Event stream
 
@@ -67,6 +70,8 @@ and `type`, plus the fields of its type:
 | `activity.reported` | `summary`, and `tool` when the agent used one |
 | `approval.requested` | `approvalId`, `title`, `summary`, `tool` |
 | `approval.resolved` | `approvalId`, `resolution` |
+| `question.requested` | `questionId`, `questions` |
+| `question.resolved` | `questionId`, `resolution`, and `answers` or `response` when it is `answered` |
 | `usage.reported` | `usage`, `estimatedCostUsd` |
 | `rate_limit.reported` | `status`, `rateLimitType`, `resetsAt`, `utilization` |
 
@@ -75,6 +80,11 @@ and `type`, plus the fields of its type:
 `description`. The `detail` of an approval is always complete, and the one of an activity can be cut.
 The arguments of a skill are never included, because they can hold private text. Events from older
 versions do not have `tool`.
+
+Each item of `questions` has `question`, `header`, `options` (with `label` and `description`),
+`multiSelect`, `allowOther` (a text that is not an option is valid) and `isSecret`. `answers` has a
+list for each question, empty for a secret one. `response` is the message that answered all of them.
+A session with a pending question is `waiting_for_approval`.
 
 Session statuses: `starting`, `running`, `waiting_for_input`, `waiting_for_approval`,
 `cancelling`, `cancelled`, `completed`, `failed` and `disconnected`. A `disconnected` session lost its
