@@ -4,18 +4,38 @@ import type { DataOrigin, RuntimeStatus } from '../runtime/contract';
 export type AgentProvider = 'Claude Code' | 'Codex' | 'Simulator';
 export type AgentStatus = 'Working' | 'Blocked' | 'Idle';
 
-export type ActionKind = 'error' | 'approval' | 'blocker' | 'decision' | 'review';
+export type ActionKind = 'error' | 'approval' | 'question' | 'blocker' | 'decision' | 'review';
 
 export type ToolKind = 'command' | 'read' | 'edit' | 'search' | 'web' | 'agent' | 'reasoning' | 'tool';
 
 /** What an agent runs or wants to run. `detail` is the command, file, pattern or URL. */
 export type ToolCall = { kind: ToolKind; name: string; detail: string; description: string };
 
+/** One question of an agent. `allowOther` accepts a text that is not one of the options. */
+export type AgentQuestion = {
+  question: string;
+  header: string;
+  options: Array<{ label: string; description: string }>;
+  multiSelect: boolean;
+  allowOther: boolean;
+  isSecret: boolean;
+};
+
+/** The questions that an agent asked at once, and how they ended. `answers` has a list for each
+ * one. `response` is the message that answered all of them. */
+export type QuestionRecord = {
+  questions: AgentQuestion[];
+  status: 'pending' | 'answered' | 'skipped' | 'cancelled';
+  answers?: string[][];
+  response?: string;
+};
+
 export type TimelineEntry = {
   id: string;
-  type: 'user' | 'assistant' | 'activity' | 'error';
+  type: 'user' | 'assistant' | 'activity' | 'error' | 'question';
   content: string;
   tool?: ToolCall;
+  question?: QuestionRecord;
 };
 
 export type AgentAction = {
@@ -26,6 +46,7 @@ export type AgentAction = {
   age: string;
   resolvable?: boolean;
   tool?: ToolCall;
+  questions?: AgentQuestion[];
 };
 
 export type SessionFailure = { sessionId: string; message: string; occurredAt: string };

@@ -12,11 +12,13 @@ from agents.models import (
     Event,
     Message,
     ProjectEventCursor,
+    Question,
+    QuestionStatus,
     Session,
 )
 from agents.models.session import TERMINAL_RUNTIME_STATUSES, RuntimeStatus
 
-WITHOUT_PENDING_APPROVALS = {
+WITHOUT_PENDING_ANSWERS = {
     *TERMINAL_RUNTIME_STATUSES,
     RuntimeStatus.DISCONNECTED,
     RuntimeStatus.WAITING_FOR_INPUT,
@@ -87,10 +89,13 @@ def _apply_projection(event: Event):
         event.session.ended_at = event.occurred_at if status in TERMINAL_RUNTIME_STATUSES else None
         event.session.full_clean()
         event.session.save(update_fields=["status", "ended_at", "updated_at"])
-        if status in WITHOUT_PENDING_APPROVALS:
+        if status in WITHOUT_PENDING_ANSWERS:
             # Nobody is waiting for these answers any more.
             Approval.objects.filter(session=event.session, status=ApprovalStatus.PENDING).update(
                 status=ApprovalStatus.CANCELLED, resolved_at=event.occurred_at
+            )
+            Question.objects.filter(session=event.session, status=QuestionStatus.PENDING).update(
+                status=QuestionStatus.CANCELLED, resolved_at=event.occurred_at
             )
     elif event.type == "message.created":
         required = {"role", "content", "commandId"}
@@ -143,6 +148,40 @@ def _apply_projection(event: Event):
         approval.resolved_at = event.occurred_at
         approval.full_clean()
         approval.save(update_fields=["status", "resolved_event", "resolved_at"])
+    elif event.type == "question.requested":
+        _require_payload(event, {"questionId", "questions"})
+        question = Question(
+            id=payload["questionId"],
+            project=event.project,
+            agent=event.agent,
+            session=event.session,
+            requested_event=event,
+            requested_at=event.occurred_at,
+        )
+        question.full_clean()
+        question.save(force_insert=True)
+    elif event.type == "question.resolved":
+        _require_payload(event, {"questionId", "resolution"})
+        try:
+            question = Question.objects.select_for_update().get(
+                id=payload["questionId"],
+                project=event.project,
+                agent=event.agent,
+                session=event.session,
+                status=QuestionStatus.PENDING,
+            )
+        except Question.DoesNotExist as error:
+            raise ValidationError(
+                "The pending question was not found in this event scope."
+            ) from error
+        resolution = payload["resolution"]
+        if resolution not in {QuestionStatus.ANSWERED, QuestionStatus.SKIPPED}:
+            raise ValidationError({"payload": "Question resolution must be answered or skipped."})
+        question.status = resolution
+        question.resolved_event = event
+        question.resolved_at = event.occurred_at
+        question.full_clean()
+        question.save(update_fields=["status", "resolved_event", "resolved_at"])
 
 
 def _require_payload(event: Event, required: set[str]):

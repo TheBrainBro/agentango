@@ -8,7 +8,7 @@ export function isSessionEnded(status: RuntimeStatus): boolean {
   return endedStatuses.has(status);
 }
 
-/** True while the agent works or waits for an approval. Only then there is something to stop. */
+/** True while the agent works or waits for the user. Only then there is something to stop. */
 export function isBusy({ status, sessionStatus }: Pick<AgentData, 'sessionStatus' | 'status'>): boolean {
   return sessionStatus ? busyStatuses.has(sessionStatus) : status === 'Working';
 }

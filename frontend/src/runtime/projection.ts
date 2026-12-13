@@ -1,5 +1,5 @@
-import type { ApiApproval } from '../api/contracts';
-import type { AgentAction, AgentData, AgentNode, AgentStatus, TimelineEntry } from '../types/canvas';
+import type { ApiApproval, ApiQuestion } from '../api/contracts';
+import type { AgentAction, AgentData, AgentNode, AgentStatus, QuestionRecord, TimelineEntry } from '../types/canvas';
 import type { RuntimeEvent, RuntimeSession, RuntimeStatus } from './contract';
 import { isBusy } from './session';
 
@@ -30,7 +30,12 @@ export function applyRuntimeEvent(agents: AgentNode[], event: RuntimeEvent): Age
       // Nobody is waiting for these answers once the agent is not working. And once it works again,
       // an earlier failure of the same session no longer explains its state.
       if (isBusy({ status: data.status, sessionStatus: event.status })) data.lastFailure = undefined;
-      else data.actions = data.actions?.filter((action) => !action.resolvable);
+      else {
+        data.actions = data.actions?.filter((action) => !action.resolvable);
+        data.events = data.events.map((entry) => entry.question?.status === 'pending'
+          ? { ...entry, question: { ...entry.question, status: 'cancelled' } }
+          : entry);
+      }
     }
     if (event.type === 'message.created') appendEntry(data, { id: event.eventId, type: event.role === 'user' ? 'user' : 'assistant', content: event.content });
     if (event.type === 'activity.reported') appendEntry(data, { id: event.eventId, type: 'activity', content: event.summary, tool: event.tool });
@@ -46,6 +51,23 @@ export function applyRuntimeEvent(agents: AgentNode[], event: RuntimeEvent): Age
     if (event.type === 'approval.resolved') {
       data.actions = data.actions?.filter((action) => action.id !== event.approvalId);
     }
+    if (event.type === 'question.requested') {
+      const action = questionAction({ id: event.questionId, questions: event.questions });
+      data.actions = [...(data.actions ?? []).filter((current) => current.id !== action.id), action];
+      appendEntry(data, questionEntry(event.questionId, { questions: event.questions, status: 'pending' }));
+    }
+    if (event.type === 'question.resolved') {
+      const questions = data.actions?.find((action) => action.id === event.questionId)?.questions;
+      // The request can be older than the events that were loaded.
+      if (questions && !data.events.some((entry) => entry.id === event.questionId)) {
+        appendEntry(data, questionEntry(event.questionId, { questions, status: 'pending' }));
+      }
+      const { resolution: status, answers, response } = event;
+      data.events = data.events.map((entry) => entry.id === event.questionId && entry.question
+        ? { ...entry, question: { ...entry.question, status, answers, response } }
+        : entry);
+      data.actions = data.actions?.filter((action) => action.id !== event.questionId);
+    }
     return { ...agent, data };
   });
 }
@@ -59,6 +81,18 @@ export function applyStartedSession(data: AgentData, session: Pick<RuntimeSessio
 
 export function approvalAction(approval: Pick<ApiApproval, 'id' | 'title' | 'summary'> & { tool?: ApiApproval['tool'] }): AgentAction {
   return { id: approval.id, kind: 'approval', title: approval.title, summary: approval.summary, age: 'Now', resolvable: true, tool: approval.tool ?? undefined };
+}
+
+export function questionAction({ id, questions }: Pick<ApiQuestion, 'id' | 'questions'>): AgentAction {
+  const [first, ...others] = questions;
+  const summary = others.length > 0
+    ? `And ${others.length} more ${others.length === 1 ? 'question' : 'questions'}`
+    : first?.options.map((option) => option.label).join(' · ') ?? '';
+  return { id, kind: 'question', title: first?.question ?? 'The agent has a question', summary, age: 'Now', resolvable: true, questions };
+}
+
+function questionEntry(id: string, question: QuestionRecord): TimelineEntry {
+  return { id, type: 'question', content: question.questions.map((item) => item.question).join('\n'), question };
 }
 
 function appendEntry(data: AgentData, entry: TimelineEntry): void {

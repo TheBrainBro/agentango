@@ -9,6 +9,7 @@ from agents.models import (
     Event,
     Message,
     Project,
+    Question,
     Repository,
     Session,
 )
@@ -213,6 +214,28 @@ class ApprovalSerializer(serializers.ModelSerializer):
             "title",
             "summary",
             "tool",
+            "status",
+            "requestedAt",
+            "resolvedAt",
+        )
+
+
+class QuestionSerializer(serializers.ModelSerializer):
+    projectId = serializers.UUIDField(source="project_id")
+    agentId = serializers.UUIDField(source="agent_id")
+    sessionId = serializers.UUIDField(source="session_id")
+    questions = serializers.JSONField(source="requested_event.payload.questions")
+    requestedAt = serializers.DateTimeField(source="requested_at")
+    resolvedAt = serializers.DateTimeField(source="resolved_at")
+
+    class Meta:
+        model = Question
+        fields = (
+            "id",
+            "projectId",
+            "agentId",
+            "sessionId",
+            "questions",
             "status",
             "requestedAt",
             "resolvedAt",

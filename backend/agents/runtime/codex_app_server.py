@@ -10,12 +10,16 @@ from agents.models import Session
 from agents.services.event_writer import EventInput
 
 from .base import SessionProvider
+from .questions import question
 from .tools import tool_call
 
 APPROVAL_METHODS = {
     "item/commandExecution/requestApproval": "command",
     "item/fileChange/requestApproval": "file change",
 }
+# Experimental in Codex. Outside its Plan mode it only asks with the feature
+# `default_mode_request_user_input`, which Agentango does not enable.
+QUESTION_METHOD = "item/tool/requestUserInput"
 
 
 # One JSON-RPC message per line, and a diff can be far larger than asyncio's 64 KiB default.
@@ -50,14 +54,22 @@ class CodexAppServerProvider(SessionProvider):
         return "auto_review" if self.approval_mode == "auto_review" else "user"
 
     async def resolve_approval(self, approval_id, resolution):
-        request_id = self.pending_approvals.pop(str(approval_id), None)
+        request_id = self.pending_answers.pop(str(approval_id), None)
         if request_id is None:
             return
         decision = "accept" if resolution == "approved" else "decline"
         await self._write({"id": request_id, "result": {"decision": decision}})
-        await self._events(self._status_after_approval())
+        await self._events(self._status_after_answer())
 
-    def _release_approvals(self):
+    async def resolve_question(self, question_id, reply):
+        request_id, questions = self.pending_answers.pop(str(question_id), (None, None))
+        if request_id is None:
+            return
+        result = {"answers": _question_answers(questions, reply)}
+        await self._write({"id": request_id, "result": result})
+        await self._events(self._status_after_answer())
+
+    def _release_pending_answers(self):
         """Codex clears its own requests when the turn is interrupted, and `_run_turn` forgets them
         then. Until that happens they can still be answered, in case the interruption fails."""
 
@@ -122,7 +134,7 @@ class CodexAppServerProvider(SessionProvider):
             await self._stop_running_turn()
         turn = await self.turn_completed
         self.turn_id = None
-        self.pending_approvals.clear()
+        self.pending_answers.clear()
         self.active_command_id = None
         if turn.get("status") == "failed":
             error = turn.get("error") or {}
@@ -191,6 +203,9 @@ class CodexAppServerProvider(SessionProvider):
 
     async def _handle_server_request(self, message):
         method = message["method"]
+        if method == QUESTION_METHOD:
+            await self._ask_user(message["id"], message.get("params") or {})
+            return
         if method not in APPROVAL_METHODS:
             await self._write(
                 {
@@ -201,7 +216,7 @@ class CodexAppServerProvider(SessionProvider):
             return
         params = message.get("params") or {}
         approval_id = uuid.uuid4()
-        self.pending_approvals[str(approval_id)] = message["id"]
+        self.pending_answers[str(approval_id)] = message["id"]
         action = APPROVAL_METHODS[method]
         await self._events(
             EventInput(
@@ -217,6 +232,30 @@ class CodexAppServerProvider(SessionProvider):
                         description=params.get("reason"),
                     ),
                 },
+            ),
+            self._status("waiting_for_approval"),
+        )
+
+    async def _ask_user(self, request_id, params):
+        question_id = uuid.uuid4()
+        questions = params.get("questions") or []
+        if not questions:
+            await self._write({"id": request_id, "result": {"answers": {}}})
+            return
+        self.pending_answers[str(question_id)] = (request_id, questions)
+        await self._events(
+            self._question_requested(
+                question_id,
+                [
+                    question(
+                        item.get("question"),
+                        header=item.get("header"),
+                        options=item.get("options"),
+                        allow_other=item.get("isOther"),
+                        secret=item.get("isSecret"),
+                    )
+                    for item in questions
+                ],
             ),
             self._status("waiting_for_approval"),
         )
@@ -328,6 +367,28 @@ class CodexAppServerProvider(SessionProvider):
         if self.reader_task and self.reader_task is not asyncio.current_task():
             self.reader_task.cancel()
         self._reject_pending(JsonRpcError("The Codex App Server process was closed."))
+
+
+def _question_answers(questions, reply):
+    """The answers by the id of their question. Without answers, the user skipped them.
+
+    Codex expects the label of an option, and any other text as a note, like its own interface."""
+    if reply.skipped:
+        return {}
+    answers = reply.answers or [[reply.response]] * len(questions)
+    return {
+        item["id"]: {"answers": [_question_answer(item, value) for value in values]}
+        for item, values in zip(questions, answers, strict=True)
+    }
+
+
+def _question_answer(item, value):
+    # The answer comes without surrounding spaces, and Codex needs its label as it wrote it.
+    labels = {
+        str(option.get("label") or "").strip(): option.get("label")
+        for option in item.get("options") or []
+    }
+    return labels.get(value, f"user_note: {value}")
 
 
 def _approval_summary(action, params):

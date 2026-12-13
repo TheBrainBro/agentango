@@ -1,4 +1,4 @@
-import type { ToolCall } from '../types/canvas';
+import type { AgentQuestion, ToolCall } from '../types/canvas';
 
 export type DataOrigin = 'live' | 'simulated' | 'unavailable';
 
@@ -56,6 +56,8 @@ export type RuntimeEvent =
   | (EventBase & { type: 'activity.reported'; summary: string; tool?: ToolCall })
   | (EventBase & { type: 'approval.requested'; approvalId: string; title: string; summary: string; tool?: ToolCall })
   | (EventBase & { type: 'approval.resolved'; approvalId: string; resolution: 'approved' | 'rejected' })
+  | (EventBase & { type: 'question.requested'; questionId: string; questions: AgentQuestion[] })
+  | (EventBase & { type: 'question.resolved'; questionId: string; resolution: 'answered' | 'skipped'; answers?: string[][]; response?: string })
   | (EventBase & { type: 'session.cancelled' })
   | (EventBase & { type: 'session.completed' })
   | (EventBase & { type: 'session.failed'; code: string; message: string; recoverable: boolean })
@@ -82,6 +84,11 @@ export type ApprovalResponseInput = SessionCommandInput & {
   resolution: 'approved' | 'rejected';
 };
 
+export type QuestionResponseInput = SessionCommandInput & { questionId: string } & (
+  | { resolution: 'answered'; answers: string[][] }
+  | { resolution: 'skipped' }
+);
+
 export type Unsubscribe = () => void;
 export type RuntimeEventListener = (event: RuntimeEvent) => void;
 
@@ -98,4 +105,5 @@ export interface AgentRuntimeAdapter {
   /** Ends the conversation. */
   cancel(input: SessionCommandInput): Promise<void>;
   respondToApproval(input: ApprovalResponseInput): Promise<void>;
+  respondToQuestion(input: QuestionResponseInput): Promise<void>;
 }

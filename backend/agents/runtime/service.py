@@ -4,7 +4,15 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from agents.models import Agent, Approval, ApprovalStatus, RuntimeStatus, Session
+from agents.models import (
+    Agent,
+    Approval,
+    ApprovalStatus,
+    Question,
+    QuestionStatus,
+    RuntimeStatus,
+    Session,
+)
 from agents.models.session import TERMINAL_RUNTIME_STATUSES
 from agents.services.event_writer import EventInput, append_events
 from agents.services.runtime_simulator import (
@@ -19,6 +27,7 @@ from .availability import claude_code_availability, codex_availability
 from .base import resolve_codebase
 from .claude_code import ClaudeCodeProvider
 from .codex_app_server import CodexAppServerProvider
+from .questions import QuestionReply, check_answers, recorded_answers
 from .supervisor import supervisor
 
 # An idle provider closes in a moment, but it can use all of its own timeouts.
@@ -75,6 +84,13 @@ def send_instruction(*, project_id, agent_id, session_id, instruction, command_i
         provider, created = _connect(session, instruction, command_id, resume=True)
         if created:
             return
+    elif (
+        session.status == RuntimeStatus.WAITING_FOR_APPROVAL
+        # A turn that is being stopped no longer listens, and the message would be lost.
+        and not provider.stopping
+        and _answer_with_message(session, instruction, command_id)
+    ):
+        return
     elif not _accepts_instructions(session):
         raise ValidationError({"session": "This session cannot accept instructions."})
     supervisor.submit(provider, provider.send(instruction, command_id, session.agent.model or None))
@@ -207,6 +223,82 @@ def resolve_approval(*, project_id, agent_id, session_id, approval_id, resolutio
     provider = _connected_provider(session_id)
     transaction.on_commit(
         lambda: supervisor.submit(provider, provider.resolve_approval(approval_id, resolution))
+    )
+
+
+@transaction.atomic
+def resolve_question(
+    *, project_id, agent_id, session_id, question_id, resolution, command_id, answers=()
+):
+    """Answer the questions, with a list for each one, or skip them."""
+    pending = (
+        Question.objects.select_for_update()
+        .select_related("session", "requested_event")
+        .get(
+            id=question_id,
+            project_id=project_id,
+            agent_id=agent_id,
+            session_id=session_id,
+            status=QuestionStatus.PENDING,
+        )
+    )
+    reply = QuestionReply()
+    payload = {}
+    if resolution == QuestionStatus.ANSWERED:
+        questions = pending.requested_event.payload["questions"]
+        reply = QuestionReply(answers=check_answers(questions, answers))
+        payload["answers"] = recorded_answers(questions, reply.answers)
+    _resolve_question(pending, resolution, payload, reply, command_id)
+
+
+@transaction.atomic
+def _answer_with_message(session, instruction, command_id):
+    """Answer the oldest pending question with a message. Returns False when there is none."""
+    pending = (
+        Question.objects.select_for_update()
+        .select_related("session")
+        .filter(session=session, status=QuestionStatus.PENDING)
+        .order_by("requested_at", "id")
+        .first()
+    )
+    if pending is None:
+        return False
+    message = EventInput(
+        type="message.created",
+        occurred_at=timezone.now(),
+        command_id=str(command_id),
+        payload={"role": "user", "content": instruction, "commandId": str(command_id)},
+    )
+    _resolve_question(
+        pending,
+        QuestionStatus.ANSWERED,
+        {"response": instruction},
+        QuestionReply(response=instruction),
+        command_id,
+        message,
+    )
+    return True
+
+
+def _resolve_question(pending, resolution, payload, reply, command_id, *events):
+    session = pending.session
+    append_events(
+        project_id=session.project_id,
+        agent_id=session.agent_id,
+        session_id=session.id,
+        events=[
+            EventInput(
+                type="question.resolved",
+                occurred_at=timezone.now(),
+                command_id=str(command_id),
+                payload={"questionId": str(pending.id), "resolution": resolution, **payload},
+            ),
+            *events,
+        ],
+    )
+    provider = _connected_provider(session.id)
+    transaction.on_commit(
+        lambda: supervisor.submit(provider, provider.resolve_question(pending.id, reply))
     )
 
 

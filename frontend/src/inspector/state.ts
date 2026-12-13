@@ -1,9 +1,13 @@
+import type { AnswerDraft } from '../conversation/answers';
+
 export const inspectorTabs = ['Activity', 'Environments'] as const;
 export type InspectorTab = (typeof inspectorTabs)[number];
 
 export type AgentInspectorSession = {
   activeTab: InspectorTab;
   instructionDraft: string;
+  /** What is marked in each pending question, so it stays when the view changes. */
+  answerDrafts: Record<string, AnswerDraft[]>;
 };
 
 export type InspectorState = {
@@ -16,11 +20,13 @@ export type InspectorAction =
   | { type: 'set-tab'; agentId: string; tab: InspectorTab }
   | { type: 'set-instruction'; agentId: string; value: string }
   | { type: 'clear-instruction'; agentId: string }
+  | { type: 'set-answers'; agentId: string; questionId: string; drafts: AnswerDraft[] }
   | { type: 'restore-instruction'; agentId: string; value: string };
 
 const emptySession: AgentInspectorSession = {
   activeTab: 'Activity',
   instructionDraft: '',
+  answerDrafts: {},
 };
 
 export const initialInspectorState: InspectorState = {
@@ -65,6 +71,10 @@ export function inspectorReducer(
       return updateSession(state, action.agentId, { instructionDraft: action.value });
     case 'clear-instruction':
       return updateSession(state, action.agentId, { instructionDraft: '' });
+    case 'set-answers':
+      return updateSession(state, action.agentId, {
+        answerDrafts: { ...getInspectorSession(state, action.agentId).answerDrafts, [action.questionId]: action.drafts },
+      });
     case 'restore-instruction':
       // Never over something written in the meantime.
       return getInspectorSession(state, action.agentId).instructionDraft

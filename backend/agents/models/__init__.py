@@ -1,6 +1,15 @@
 from .agent import Agent, AgentStatus
 from .environment import Environment, EnvironmentGraph, EnvironmentTransition
-from .event import Approval, ApprovalStatus, Event, Message, MessageRole, ProjectEventCursor
+from .event import (
+    Approval,
+    ApprovalStatus,
+    Event,
+    Message,
+    MessageRole,
+    ProjectEventCursor,
+    Question,
+    QuestionStatus,
+)
 from .project import Project, ProjectStatus
 from .repository import Repository, RepositoryStatus
 from .session import DataOrigin, RuntimeStatus, Session
@@ -20,6 +29,8 @@ __all__ = [
     "Project",
     "ProjectEventCursor",
     "ProjectStatus",
+    "Question",
+    "QuestionStatus",
     "Repository",
     "RepositoryStatus",
     "RuntimeStatus",

@@ -24,6 +24,7 @@ export class AgentangoApi {
   stop(projectId: string, sessionId: string): Promise<void> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/stop/`, {}); }
   cancel(projectId: string, sessionId: string, commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/cancel/`, { commandId }); }
   resolveApproval(projectId: string, approvalId: string, resolution: 'approved' | 'rejected', commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/approvals/${approvalId}/resolve/`, { resolution, commandId }); }
+  resolveQuestion(projectId: string, questionId: string, reply: { resolution: 'answered'; answers: string[][] } | { resolution: 'skipped' }, commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/questions/${questionId}/resolve/`, { ...reply, commandId }); }
   streamUrl(projectId: string, after: number): string { return `${API_BASE}/projects/${projectId}/events/stream/?afterProjectSequence=${after}`; }
   private async mutate<T>(path: string, body: unknown, method = 'POST'): Promise<T> {
     if (!this.csrfToken) this.csrfToken = (await this.request<{ csrfToken: string }>('/csrf/')).csrfToken;

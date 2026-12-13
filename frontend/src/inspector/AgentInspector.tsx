@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import type { AgentNode } from '../types/canvas';
 import { AgentState } from '../conversation/AgentState';
 import type { ModelOption } from '../conversation/Composer';
+import type { QuestionReply } from '../conversation/PendingQuestion';
 import { ActivityTab } from './ActivityTab';
 import { EnvironmentsTab } from './EnvironmentsTab';
 import {
@@ -23,6 +24,7 @@ type AgentInspectorProps = {
   onModelChange: (agentId: string, model: string) => void;
   onOpenFocus: () => void;
   onResolveApproval: (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => void;
+  onResolveQuestion: (agentId: string, questionId: string, reply: QuestionReply) => Promise<boolean>;
 };
 
 type AgentScopedAction =
@@ -41,6 +43,7 @@ export function AgentInspector({
   onModelChange,
   onOpenFocus,
   onResolveApproval,
+  onResolveQuestion,
 }: AgentInspectorProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -113,6 +116,7 @@ export function AgentInspector({
           <ActivityTab
             agent={agent}
             draft={session.instructionDraft}
+            answerDrafts={session.answerDrafts}
             models={models}
             onModelChange={(model) => onModelChange(agent.id, model)}
             onDraftChange={(value) =>
@@ -123,6 +127,8 @@ export function AgentInspector({
               dispatchForAgent({ type: 'clear-instruction' });
             }}
             onResolveApproval={(approvalId, resolution) => onResolveApproval(agent.id, approvalId, resolution)}
+            onAnswersChange={(questionId, drafts) => onAction({ type: 'set-answers', agentId: agent.id, questionId, drafts })}
+            onResolveQuestion={(questionId, reply) => onResolveQuestion(agent.id, questionId, reply)}
           />
         )}
         {session.activeTab === 'Environments' && <EnvironmentsTab />}

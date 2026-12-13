@@ -3,6 +3,7 @@ import { Archive, Bot, GitBranch, MessageSquare, Plus, Square, SquarePen, Trash2
 import { AgentConversation } from '../conversation/AgentConversation';
 import { AgentState } from '../conversation/AgentState';
 import type { ModelOption } from '../conversation/Composer';
+import type { QuestionReply } from '../conversation/PendingQuestion';
 import type { AgentInspectorSession, InspectorAction } from '../inspector/state';
 import type { AgentNode } from '../types/canvas';
 import { currentTask } from '../runtime/presentation';
@@ -22,6 +23,7 @@ type FocusViewProps = {
   onArchive: (agentId: string) => void;
   onDelete: (agentId: string) => void;
   onResolveApproval: (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => void;
+  onResolveQuestion: (agentId: string, questionId: string, reply: QuestionReply) => Promise<boolean>;
 };
 
 export function FocusView({
@@ -38,6 +40,7 @@ export function FocusView({
   onArchive,
   onDelete,
   onResolveApproval,
+  onResolveQuestion,
 }: FocusViewProps) {
   if (!agent || !session) {
     return (
@@ -76,6 +79,7 @@ export function FocusView({
       <AgentConversation
         agent={agent}
         draft={session.instructionDraft}
+        answerDrafts={session.answerDrafts}
         models={models}
         onModelChange={(model) => onModelChange(agent.id, model)}
         highlightedActionId={highlightedActionId}
@@ -85,6 +89,8 @@ export function FocusView({
           onAction({ type: 'clear-instruction', agentId: agent.id });
         }}
         onResolveApproval={(approvalId, resolution) => onResolveApproval(agent.id, approvalId, resolution)}
+        onAnswersChange={(questionId, drafts) => onAction({ type: 'set-answers', agentId: agent.id, questionId, drafts })}
+        onResolveQuestion={(questionId, reply) => onResolveQuestion(agent.id, questionId, reply)}
       />
     </div>
   );

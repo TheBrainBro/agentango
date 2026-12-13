@@ -34,6 +34,7 @@ import {
   emptyAgentDraft,
   type AgentDraft,
 } from './agents/creation';
+import type { QuestionReply } from './conversation/PendingQuestion';
 import { FocusView } from './focus/FocusView';
 import { selectFocusAgent } from './focus/selection';
 import { getInboxItems } from './inbox/actions';
@@ -386,6 +387,20 @@ function App() {
       .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
+  const resolveQuestion = async (agentId: string, questionId: string, reply: QuestionReply): Promise<boolean> => {
+    const target = nodes.find((node) => node.id === agentId);
+    if (!target?.data.sessionId) return false;
+    setRuntimeError(null);
+    try {
+      await runtime.respondToQuestion({ projectId: target.data.project, agentId, sessionId: target.data.sessionId, commandId: crypto.randomUUID(), questionId, ...reply });
+      setSelectedAction(null);
+      return true;
+    } catch (error: unknown) {
+      setRuntimeError(runtimeErrorMessage(error));
+      return false;
+    }
+  };
+
   const resolveApproval = (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => {
     const target = nodes.find((node) => node.id === agentId);
     if (!target?.data.sessionId) return;
@@ -497,6 +512,7 @@ function App() {
             onArchive={archiveAgent}
             onDelete={deleteAgent}
             onResolveApproval={resolveApproval}
+            onResolveQuestion={resolveQuestion}
           />
         ) : (
           <InboxView
@@ -535,6 +551,7 @@ function App() {
           onInstruction={submitInstruction}
           onModelChange={changeModel}
           onResolveApproval={resolveApproval}
+          onResolveQuestion={resolveQuestion}
           onOpenFocus={() => {
             setSelected(agent.id);
             setSelectedAction(null);

@@ -2,7 +2,7 @@ import type { XYPosition } from '@xyflow/react';
 
 import type { ApiAgent, ProjectBootstrap } from '../api/contracts';
 import type { AgentNode } from '../types/canvas';
-import { agentStatusByRuntimeStatus, applyRuntimeEvent, approvalAction } from './projection';
+import { agentStatusByRuntimeStatus, applyRuntimeEvent, approvalAction, questionAction } from './projection';
 import { isSessionEnded } from './session';
 
 export function nodeFromApi(agent: ApiAgent, bootstrap: ProjectBootstrap, position: XYPosition): AgentNode {
@@ -30,9 +30,12 @@ export function nodeFromApi(agent: ApiAgent, bootstrap: ProjectBootstrap, positi
       task: firstTask?.type === 'message.created' ? firstTask.content : agent.definition.split('\n')[0] || 'Ready for a new task',
       definition: agent.definition,
       events: [],
-      // Events only cover the latest activity of the project, and an approval can be older.
+      // Events only cover the latest activity of the project, and an approval or a question can be older.
       actions: session && !isSessionEnded(session.status)
-        ? bootstrap.approvals.filter((approval) => approval.sessionId === session.id).map(approvalAction)
+        ? [
+          ...bootstrap.approvals.filter((approval) => approval.sessionId === session.id).map(approvalAction),
+          ...bootstrap.questions.filter((question) => question.sessionId === session.id).map(questionAction),
+        ]
         : [],
       origin: session?.origin ?? 'unavailable',
       sessionId: session?.id,
