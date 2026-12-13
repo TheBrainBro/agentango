@@ -9,6 +9,7 @@ from django.utils import timezone
 from agents.models import Session
 from agents.services.event_writer import EventInput, append_events
 
+from .preferences import Preferences
 from .tools import for_activity
 
 logger = logging.getLogger(__name__)
@@ -20,8 +21,8 @@ OPEN_TIMEOUT_SECONDS = 60
 class SessionProvider:
     """Runs one provider process for one Agentango session.
 
-    Subclasses implement the provider protocol: `_open`, `_run_turn`, `_change_model`, `_interrupt`,
-    `_release_pending_answers` and `_close`.
+    Subclasses implement the provider protocol: `_open`, `_run_turn`, `_change_preferences`,
+    `_interrupt`, `_release_pending_answers` and `_close`.
     This class owns what every provider shares: one turn at a time, failures and cancellation.
     """
 
@@ -33,17 +34,13 @@ class SessionProvider:
         project_id,
         agent_id,
         cwd,
-        model=None,
-        reasoning_effort=None,
-        approval_mode="ask",
+        preferences=Preferences(),
     ):
         self.session_id = session_id
         self.project_id = project_id
         self.agent_id = agent_id
         self.cwd = resolve_codebase(cwd)
-        self.model = model
-        self.reasoning_effort = reasoning_effort
-        self.approval_mode = approval_mode
+        self.preferences = preferences
         # Approvals and questions that wait for the user, with what the provider needs to answer.
         self.pending_answers = {}
         self.turn_lock = asyncio.Lock()
@@ -82,10 +79,10 @@ class SessionProvider:
             except Exception as error:
                 await self._fail(error)
 
-    async def send(self, instruction, command_id, model=None):
+    async def send(self, instruction, command_id, preferences):
         """Record the instruction now and run it when the current turn ends.
 
-        `model` is the one the agent has when the instruction is sent, None for the default."""
+        `preferences` are the ones the agent has when the instruction is sent."""
         await self._events(self._message("user", instruction, command_id))
         async with self._turn_slot():
             if self.finished:
@@ -98,9 +95,9 @@ class SessionProvider:
                 return
             try:
                 await self._events(self._status("running"))
-                if model != self.model:
-                    await self._change_model(model)
-                    self.model = model
+                if preferences != self.preferences:
+                    await self._change_preferences(preferences)
+                    self.preferences = preferences
                 await self._turn(instruction, command_id)
             except Exception as error:
                 await self._fail(error)
@@ -195,7 +192,8 @@ class SessionProvider:
     async def _run_turn(self, instruction, command_id):
         raise NotImplementedError
 
-    async def _change_model(self, model):
+    async def _change_preferences(self, preferences):
+        """Apply them to the turns that follow. `self.preferences` still has the previous ones."""
         raise NotImplementedError
 
     async def _interrupt(self):

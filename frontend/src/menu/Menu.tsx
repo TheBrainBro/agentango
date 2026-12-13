@@ -10,23 +10,29 @@ export type MenuItem = {
   danger?: boolean;
 };
 
-type MenuProps = {
+type MenuPanelProps = {
   id?: string;
   label: string;
-  items: MenuItem[];
   className?: string;
   style?: CSSProperties;
+  /** Shows it above everything, also outside a dialog that cuts what does not fit. Its owner places it. */
+  floating?: boolean;
   onClose: () => void;
+  children: ReactNode;
 };
 
-/** A list of commands moved with the arrow keys. It takes the focus when it opens, and closes with
- * Escape, Tab or a press anywhere else. */
-export function Menu({ id, label, items, className = '', style, onClose }: MenuProps) {
+const ITEMS = '[role="menuitem"], [role="menuitemradio"]';
+
+/** What every menu shares: it moves with the arrow keys, takes the focus when it opens, and closes
+ * with Escape, Tab or a press anywhere else. */
+export function MenuPanel({ id, label, className = '', style, floating = false, onClose, children }: MenuPanelProps) {
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
-  }, []);
+    const menu = menuRef.current;
+    if (floating) menu?.showPopover();
+    (menu?.querySelector<HTMLElement>('[aria-checked="true"]') ?? menu?.querySelector<HTMLElement>(ITEMS))?.focus();
+  }, [floating]);
 
   useEffect(() => {
     // The canvas stops some pointer events, so listen before they reach it.
@@ -45,7 +51,7 @@ export function Menu({ id, label, items, className = '', style, onClose }: MenuP
       event.stopPropagation();
       return onClose();
     }
-    const buttons = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+    const buttons = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>(ITEMS) ?? []);
     const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
     const next = { ArrowDown: current + 1, ArrowUp: current - 1, Home: 0, End: buttons.length - 1 }[event.key];
     if (next === undefined) return;
@@ -54,7 +60,25 @@ export function Menu({ id, label, items, className = '', style, onClose }: MenuP
   };
 
   return (
-    <div ref={menuRef} id={id} className={`menu ${className}`} role="menu" aria-label={label} style={style} onKeyDown={handleKeyDown}>
+    <div ref={menuRef} id={id} className={`menu ${floating ? 'is-floating' : ''} ${className}`} role="menu" aria-label={label} style={style} popover={floating ? 'manual' : undefined} onKeyDown={handleKeyDown}>
+      {children}
+    </div>
+  );
+}
+
+type MenuProps = {
+  id?: string;
+  label: string;
+  items: MenuItem[];
+  className?: string;
+  style?: CSSProperties;
+  onClose: () => void;
+};
+
+/** A list of commands. */
+export function Menu({ items, onClose, ...panel }: MenuProps) {
+  return (
+    <MenuPanel {...panel} onClose={onClose}>
       {items.map(({ label: itemLabel, icon: Icon, onSelect, disabledReason, danger }) => (
         <button
           key={itemLabel}
@@ -75,7 +99,7 @@ export function Menu({ id, label, items, className = '', style, onClose }: MenuP
           {itemLabel}
         </button>
       ))}
-    </div>
+    </MenuPanel>
   );
 }
 

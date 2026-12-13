@@ -1,7 +1,10 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { FolderPlus, Sparkles, X } from 'lucide-react';
-import type { ProviderConfiguration } from '../api/contracts';
+import type { ApiProvider } from '../api/contracts';
 import { useEscape } from '../menu/useEscape';
+import { PreferencePicker } from '../preferences/PreferencePicker';
+import { ProviderPicker } from './ProviderPicker';
+import { isReady } from './providers';
 
 import {
   validateAgentDraft,
@@ -13,7 +16,7 @@ type AgentCreationDialogProps = {
   draft: AgentDraft;
   projects: Array<{ name: string; repositories: string[] }>;
   creationMode: 'toolbar' | 'canvas';
-  providers: Array<{ name: AgentDraft['provider']; available: boolean; reason: string | null; configuration: ProviderConfiguration }>;
+  providers: ApiProvider[];
   onChange: (draft: AgentDraft) => void;
   onCancel: () => void;
   onCreate: (draft: AgentDraft) => void;
@@ -34,7 +37,6 @@ export function AgentCreationDialog({
   const [errors, setErrors] = useState<AgentDraftErrors>({});
   const nameRef = useRef<HTMLInputElement>(null);
   const projectRef = useRef<HTMLSelectElement>(null);
-  const providerRef = useRef<HTMLSelectElement>(null);
   const repositoryRef = useRef<HTMLSelectElement>(null);
   const instructionRef = useRef<HTMLTextAreaElement>(null);
 
@@ -52,24 +54,30 @@ export function AgentCreationDialog({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const nextErrors = validateAgentDraft(draft);
+    if (!selectedProvider || !isReady(selectedProvider)) nextErrors.provider = 'Choose a provider that is ready.';
     setErrors(nextErrors);
 
-    const firstError = (['name', 'provider', 'project', 'repository', 'instruction'] as const).find(
+    const firstError = (['instruction', 'name', 'project', 'repository'] as const).find(
       (field) => nextErrors[field],
     );
-    if (firstError) {
+    if (firstError || nextErrors.provider) {
       const refs = {
         name: nameRef,
-        provider: providerRef,
         project: projectRef,
         repository: repositoryRef,
         instruction: instructionRef,
       };
-      refs[firstError].current?.focus();
+      if (firstError) refs[firstError].current?.focus();
       return;
     }
 
     onCreate(draft);
+  };
+
+  const submitWithKeys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
+    event.preventDefault();
+    event.currentTarget.form?.requestSubmit();
   };
 
   return (
@@ -95,52 +103,48 @@ export function AgentCreationDialog({
           </button>
         </header>
         <form className="body creation-form" onSubmit={submit} noValidate>
+          <ProviderPicker providers={providers} value={draft.provider} onChange={(provider) => {
+            onChange({ ...draft, provider, model: '', reasoningEffort: '', approvalMode: 'ask' });
+            setErrors((current) => ({ ...current, provider: undefined }));
+          }} />
+          {errors.provider && <span className="field-error" role="alert">{errors.provider}</span>}
           <div className="form-field">
-            <label htmlFor="agent-provider">Provider</label>
-            <select ref={providerRef} id="agent-provider" value={draft.provider} onChange={(event) => onChange({ ...draft, provider: event.target.value as AgentDraft['provider'], model: '', reasoningEffort: '' })} aria-invalid={Boolean(errors.provider)}>
-              {providers.map((provider) => <option key={provider.name} value={provider.name} disabled={!provider.available}>{provider.name}{provider.available ? '' : ' (unavailable)'}</option>)}
-            </select>
-            <small>{providers.find((provider) => provider.name === draft.provider)?.reason ?? 'The local runtime used by this agent.'}</small>
-            {errors.provider && <span className="field-error" role="alert">{errors.provider}</span>}
+            <label htmlFor="agent-instruction">What should this agent do first?</label>
+            <div className="task-box">
+              <textarea
+                ref={instructionRef}
+                id="agent-instruction"
+                value={draft.instruction}
+                onChange={(event) => update('instruction', event.target.value)}
+                onKeyDown={submitWithKeys}
+                aria-invalid={Boolean(errors.instruction)}
+                aria-describedby={errors.instruction ? 'agent-instruction-error' : undefined}
+                autoFocus
+                placeholder="Review the open issues and propose what to do next"
+              />
+              <PreferencePicker preferences={draft} models={selectedProvider?.configuration.models ?? []} onChange={({ model, reasoningEffort, approvalMode }) => onChange({ ...draft, model, reasoningEffort, approvalMode })} />
+            </div>
+            {errors.instruction && (
+              <span id="agent-instruction-error" className="field-error" role="alert">
+                {errors.instruction}
+              </span>
+            )}
           </div>
-          <div className="runtime-preferences">
+          <div className="form-pair">
             <div className="form-field">
-              <label htmlFor="agent-model">Model</label>
-              <select id="agent-model" value={draft.model} onChange={(event) => update('model', event.target.value)}>
-                {selectedProvider?.configuration.models.map((model) => <option key={model.id || 'default'} value={model.id}>{model.name}</option>)}
-              </select>
+              <label htmlFor="agent-name">Name</label>
+              <input
+                ref={nameRef}
+                id="agent-name"
+                value={draft.name}
+                onChange={(event) => update('name', event.target.value)}
+                aria-invalid={Boolean(errors.name)}
+                aria-describedby={errors.name ? 'agent-name-error' : undefined}
+                placeholder="Developer"
+              />
+              {errors.name && <span id="agent-name-error" className="field-error" role="alert">{errors.name}</span>}
             </div>
             <div className="form-field">
-              <label htmlFor="agent-effort">Reasoning effort</label>
-              <select id="agent-effort" value={draft.reasoningEffort} onChange={(event) => update('reasoningEffort', event.target.value)}>
-                {selectedProvider?.configuration.reasoningEfforts.map((effort) => <option key={effort || 'default'} value={effort}>{effort || 'Provider default'}</option>)}
-              </select>
-            </div>
-            <div className="form-field">
-              <label htmlFor="agent-approval-mode">Approvals</label>
-              <select id="agent-approval-mode" value={draft.approvalMode} onChange={(event) => update('approvalMode', event.target.value as AgentDraft['approvalMode'])}>
-                <option value="ask">Ask every time</option>
-                <option value="auto_review">Auto review safe actions</option>
-              </select>
-              <small>Auto review never disables the provider sandbox.</small>
-            </div>
-          </div>
-          <div className="form-field">
-            <label htmlFor="agent-name">Agent name</label>
-            <input
-              ref={nameRef}
-              id="agent-name"
-              value={draft.name}
-              onChange={(event) => update('name', event.target.value)}
-              aria-invalid={Boolean(errors.name)}
-              aria-describedby={errors.name ? 'agent-name-error' : undefined}
-              autoFocus
-              placeholder="Developer"
-            />
-            <small>A short name to identify this agent.</small>
-            {errors.name && <span id="agent-name-error" className="field-error" role="alert">{errors.name}</span>}
-          </div>
-          <div className="form-field">
               <label htmlFor="agent-project">Project</label>
               <select ref={projectRef} id="agent-project" value={draft.project} onChange={(event) => {
                 const nextProject = projects.find((project) => project.name === event.target.value);
@@ -149,18 +153,18 @@ export function AgentCreationDialog({
                 <option value="" disabled>Choose a project</option>
                 {projects.map((project) => <option key={project.name} value={project.name}>{project.name}</option>)}
               </select>
-              <small>The project where this agent will work.</small>
               {errors.project && (
                 <span id="agent-project-error" className="field-error" role="alert">{errors.project}</span>
               )}
-              {/* There is no codebase field to show this in. */}
-              {selectedProject && codebases.length === 0 && (
-                <div className="field-notice" role="alert">
-                  <span>This project has no folder, so its agents have nowhere to work.</span>
-                  <button type="button" onClick={onAddFolder}><FolderPlus size={15} aria-hidden="true" /> Add folder</button>
-                </div>
-              )}
+            </div>
           </div>
+          {/* There is no codebase field to show this in. */}
+          {selectedProject && codebases.length === 0 && (
+            <div className="field-notice" role="alert">
+              <span>This project has no folder, so its agents have nowhere to work.</span>
+              <button type="button" onClick={onAddFolder}><FolderPlus size={15} aria-hidden="true" /> Add folder</button>
+            </div>
+          )}
           {codebases.length > 1 && <div className="form-field">
             <label htmlFor="agent-repository">Codebase</label>
             <select
@@ -182,24 +186,6 @@ export function AgentCreationDialog({
               </span>
             )}
           </div>}
-          <div className="form-field">
-            <label htmlFor="agent-instruction">What should this agent do first?</label>
-            <textarea
-              ref={instructionRef}
-              id="agent-instruction"
-              value={draft.instruction}
-              onChange={(event) => update('instruction', event.target.value)}
-              aria-invalid={Boolean(errors.instruction)}
-              aria-describedby={errors.instruction ? 'agent-instruction-error' : undefined}
-              placeholder="Describe the first task for this agent"
-            />
-            <small>This becomes the agent's first task.</small>
-            {errors.instruction && (
-              <span id="agent-instruction-error" className="field-error" role="alert">
-                {errors.instruction}
-              </span>
-            )}
-          </div>
           <div className="dialog-actions">
             <button type="button" onClick={onCancel}>Cancel</button>
             <button className="primary" type="submit">

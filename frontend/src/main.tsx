@@ -60,7 +60,9 @@ import { normalizeTheme, type Theme } from './theme';
 import type { AgentEdge, AgentNode } from './types/canvas';
 import { nodeFromApi, nodesFromBootstrap } from './runtime/bootstrap';
 import { applyRuntimeEvent, applyStartedSession } from './runtime/projection';
-import { ModelChanges } from './runtime/ModelChanges';
+import { PreferenceChanges } from './runtime/PreferenceChanges';
+import { isReady } from './agents/providers';
+import { findModel, preferencesOf, type AgentPreferences } from './preferences/preferences';
 import { RemoteRuntimeAdapter } from './runtime/RemoteRuntimeAdapter';
 import { isBusy, needsNewSession } from './runtime/session';
 import { AgentangoApi } from './api/client';
@@ -108,9 +110,11 @@ function App() {
   const api = useMemo(() => new AgentangoApi(), []);
   const runtime = useMemo(() => new RemoteRuntimeAdapter(api, setRuntimeError), [api]);
   const flow = useReactFlow();
-  const modelChanges = useMemo(() => new ModelChanges(), []);
+  const preferenceChanges = useMemo(() => new PreferenceChanges<AgentPreferences>(), []);
   // Agents whose new session is still being created: the node does not have it yet.
   const startingAgents = useRef(new Set<string>());
+  const creatingAgent = useRef(false);
+  const loadingProviders = useRef(false);
 
   const selectedAgent = nodes.find((node) => node.id === selected);
   const agent = inspectorOpen ? selectedAgent : undefined;
@@ -128,12 +132,17 @@ function App() {
     name: item.name,
     repositories: localBootstraps.find((bootstrap) => bootstrap.project.id === item.id)?.repositories.map((repository) => repository.name) ?? [],
   }));
+  const modelsOf = useCallback((node: AgentNode) => providers.find((provider) => provider.name === node.data.provider)?.configuration.models ?? [], [providers]);
   const filteredNodes = useMemo(
     () =>
       project === ALL_PROJECTS
         ? nodes
         : nodes.filter((node) => node.data.project === project),
     [nodes, project],
+  );
+  const canvasNodes = useMemo(
+    () => filteredNodes.map((node) => node.data.model ? { ...node, data: { ...node.data, modelName: findModel(modelsOf(node), node.data.model).name } } : node),
+    [filteredNodes, modelsOf],
   );
   const filteredEdges = useMemo(() => {
     const visibleIds = new Set(filteredNodes.map((node) => node.id));
@@ -147,12 +156,11 @@ function App() {
   const focusAgent = selectFocusAgent(filteredNodes, selected);
 
   const loadLocalData = useCallback(async () => {
-      const [availableProjects, availableProviders] = await Promise.all([api.projects(), api.providers()]);
+      const availableProjects = await api.projects();
       const bootstraps = await Promise.all(availableProjects.map((item) => api.bootstrap(item.id)));
       const loaded = bootstraps.flatMap(nodesFromBootstrap);
       const localCanvas = loadLocalCanvas(loaded);
       setLocalBootstraps(bootstraps);
-      setProviders(availableProviders);
       setNodes(localCanvas.nodes);
       setEdges(localCanvas.edges);
       setViewport(localCanvas.viewport);
@@ -161,7 +169,6 @@ function App() {
       for (const bootstrap of bootstraps) {
         runtime.setCursor(bootstrap.project.id, bootstrap.cursor);
       }
-      setRuntimeError(null);
   }, [api, runtime]);
 
   useEffect(() => {
@@ -171,6 +178,34 @@ function App() {
     });
     return () => { active = false; };
   }, [loadLocalData]);
+
+  // On its own, because asking the providers for their models takes longer than the projects.
+  const loadProviders = useCallback(async () => {
+    if (loadingProviders.current) return;
+    loadingProviders.current = true;
+    try {
+      const available = await api.providers();
+      setProviders(available);
+      // New agent can be open since before the providers were known.
+      setCreationDraft((current) => {
+        const ready = available.filter(isReady);
+        if (ready.length === 0 || ready.some((provider) => provider.name === current.provider)) return current;
+        return { ...current, provider: ready[0].name as AgentDraft['provider'], model: '', reasoningEffort: '', approvalMode: 'ask' };
+      });
+    } catch (error: unknown) {
+      setRuntimeError(runtimeErrorMessage(error));
+    } finally {
+      loadingProviders.current = false;
+    }
+  }, [api]);
+
+  useEffect(() => { void loadProviders(); }, [loadProviders]);
+
+  const completeOnboarding = async () => {
+    setRuntimeError(null);
+    void loadProviders();
+    await loadLocalData();
+  };
 
   useEffect(() => {
     if (!localLoaded || streamedProjects.length === 0) return;
@@ -229,8 +264,12 @@ function App() {
       setRuntimeError('Choose an existing local project and codebase.');
       return;
     }
+    // Holding the keys that submit the dialog, or a second click, must not create it twice.
+    if (creatingAgent.current) return;
+    creatingAgent.current = true;
     const position = creationPosition ?? flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
     void api.createAgent(bootstrap.project.id, { repositoryId: repository.id, name: draft.name.trim(), provider: draft.provider, model: draft.model, reasoningEffort: draft.reasoningEffort, approvalMode: draft.approvalMode, definition: draft.instruction.trim() })
+      .finally(() => { creatingAgent.current = false; })
       .then(async (created) => {
         const node = nodeFromApi(created, bootstrap, position);
         setNodes((current) => [...current, node]);
@@ -250,11 +289,13 @@ function App() {
 
   const openCreation = (mode: 'toolbar' | 'canvas', position: XYPosition, projectId = project) => {
     const initialProject = localBootstraps.find((item) => item.project.id === projectId) ?? localBootstraps.find((item) => item.project.id === projects[0]?.id);
+    // They can have failed to load, or the user can have signed in to one since then.
+    if (!providers.some(isReady)) void loadProviders();
     setCreationDraft({
       ...emptyAgentDraft,
       project: initialProject?.project.name ?? '',
       repository: initialProject?.repositories[0]?.name ?? '',
-      provider: (providers.find((provider) => provider.available && provider.authenticated)?.name ?? 'Claude Code') as AgentDraft['provider'],
+      provider: (providers.find(isReady)?.name ?? 'Claude Code') as AgentDraft['provider'],
     });
     setCreationMode(mode);
     setCreationPosition(position);
@@ -406,22 +447,20 @@ function App() {
     setEdges((current) => changes.applyTo(current));
   };
 
-  const modelsOf = (node: AgentNode) => providers.find((provider) => provider.name === node.data.provider)?.configuration.models ?? [];
-
-  const changeModel = (agentId: string, model: string) => {
+  const changePreferences = (agentId: string, preferences: AgentPreferences) => {
     const target = nodes.find((node) => node.id === agentId);
     if (!target) return;
-    const showModel = (value: string | undefined) => setNodes((current) => current.map((node) => node.id === agentId
-      ? { ...node, data: { ...node.data, model: value } }
+    const show = (value: AgentPreferences) => setNodes((current) => current.map((node) => node.id === agentId
+      ? { ...node, data: { ...node.data, ...value } }
       : node));
     setRuntimeError(null);
-    showModel(model);
-    void modelChanges.save({
+    show(preferences);
+    void preferenceChanges.save({
       agentId,
-      current: target.data.model,
-      model,
-      request: () => api.changeAgentModel(target.data.project, agentId, model),
-      onRevert: showModel,
+      current: preferencesOf(target.data),
+      next: preferences,
+      request: () => api.changeAgentPreferences(target.data.project, agentId, preferences),
+      onRevert: show,
     }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
@@ -433,7 +472,7 @@ function App() {
       setRuntimeError(runtimeErrorMessage(error));
       dispatchInspector({ type: 'restore-instruction', agentId, value: instruction });
     };
-    const modelSaved = modelChanges.settled(agentId);
+    const preferencesSaved = preferenceChanges.settled(agentId);
     if (needsNewSession(target.data)) {
       if (startingAgents.current.has(agentId)) {
         // Later, because the composer clears the draft right after this.
@@ -441,7 +480,7 @@ function App() {
         return;
       }
       startingAgents.current.add(agentId);
-      void modelSaved.then(() => runtime.start({ projectId: target.data.project, agentId, provider: target.data.provider, instruction }))
+      void preferencesSaved.then(() => runtime.start({ projectId: target.data.project, agentId, provider: target.data.provider, instruction }))
         .then((session) => setNodes((current) => current.map((candidate) => candidate.id === agentId ? {
           ...candidate,
           data: applyStartedSession(candidate.data, session, instruction),
@@ -450,7 +489,7 @@ function App() {
         .finally(() => startingAgents.current.delete(agentId));
       return;
     }
-    void modelSaved.then(() => runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId!, commandId: crypto.randomUUID(), instruction }))
+    void preferencesSaved.then(() => runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId!, commandId: crypto.randomUUID(), instruction }))
       .catch(handleRejection);
   };
 
@@ -571,12 +610,12 @@ function App() {
         {runtimeError && <div className="canvas-notice" role="alert">{runtimeError}<button aria-label="Dismiss runtime error" onClick={() => setRuntimeError(null)}><X size={14} /></button></div>}
         {relationshipNotice && <div className="canvas-notice" role="alert">{relationshipNotice}<button aria-label="Dismiss relationship warning" onClick={() => setRelationshipNotice(null)}><X size={14} /></button></div>}
         {localLoaded && localBootstraps.length === 0 ? (
-          <Onboarding api={api} onComplete={loadLocalData} />
+          <Onboarding api={api} onComplete={completeOnboarding} />
         ) : view === 'Canvas' ? (
           <AgentCanvas
             // XYFlow reads defaultViewport only when it mounts, and the stored one arrives later.
             key={localLoaded ? 'loaded' : 'loading'}
-            agents={filteredNodes}
+            agents={canvasNodes}
             edges={filteredEdges}
             theme={theme}
             defaultViewport={viewport ?? defaultViewport}
@@ -612,7 +651,7 @@ function App() {
             onCreateAgent={createAgentInView}
             onAction={dispatchInspector}
             onInstruction={submitInstruction}
-            onModelChange={changeModel}
+            onPreferencesChange={changePreferences}
             onStop={stopAgent}
             onNewConversation={closeConversation}
             onArchive={archiveAgent}
@@ -657,7 +696,7 @@ function App() {
           onAction={dispatchInspector}
           onClose={closeInspector}
           onInstruction={submitInstruction}
-          onModelChange={changeModel}
+          onPreferencesChange={changePreferences}
           onStop={stopAgent}
           onNewConversation={closeConversation}
           onArchive={archiveAgent}
@@ -677,7 +716,7 @@ function App() {
           draft={creationDraft}
           projects={creationProjects}
           creationMode={creationMode}
-          providers={providers.map((provider) => ({ name: provider.name as AgentDraft['provider'], available: provider.available && provider.authenticated, reason: provider.reason, configuration: provider.configuration }))}
+          providers={providers}
           onChange={setCreationDraft}
           onCancel={closeCreation}
           onCreate={addAgent}

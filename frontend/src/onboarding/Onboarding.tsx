@@ -2,7 +2,11 @@ import { FolderPlus } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import type { AgentangoApi } from '../api/client';
-import type { ApiProvider, ApprovalMode } from '../api/contracts';
+import { ProviderPicker } from '../agents/ProviderPicker';
+import { isReady } from '../agents/providers';
+import type { ApiProvider } from '../api/contracts';
+import { PreferencePicker } from '../preferences/PreferencePicker';
+import { preferencesOf } from '../preferences/preferences';
 import { projectSlug } from '../projects/slug';
 
 type Props = {
@@ -17,9 +21,7 @@ export function Onboarding({ api, onComplete }: Props) {
   const [instruction, setInstruction] = useState('');
   const [providers, setProviders] = useState<ApiProvider[]>([]);
   const [providerName, setProviderName] = useState('');
-  const [model, setModel] = useState('');
-  const [reasoningEffort, setReasoningEffort] = useState('');
-  const [approvalMode, setApprovalMode] = useState<ApprovalMode>('ask');
+  const [preferences, setPreferences] = useState(preferencesOf({}));
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   // What earlier attempts already created, so trying again does not clash with it.
@@ -29,7 +31,7 @@ export function Onboarding({ api, onComplete }: Props) {
   useEffect(() => {
     void api.providers().then((availableProviders) => {
       setProviders(availableProviders);
-      setProviderName(availableProviders.find((provider) => provider.available && provider.authenticated)?.name ?? availableProviders[0]?.name ?? '');
+      setProviderName(availableProviders.find(isReady)?.name ?? availableProviders[0]?.name ?? '');
     }).catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Providers could not be loaded.'));
   }, [api]);
 
@@ -62,11 +64,13 @@ export function Onboarding({ api, onComplete }: Props) {
     setError(null);
     try {
       const provider = providers.find((candidate) => candidate.name === providerName);
-      if (!provider) throw new Error(providers[0]?.reason ?? 'No local agent provider is available.');
+      if (providers.length === 0) throw new Error('The providers on this computer are not loaded yet. Try again in a moment.');
+      // Before anything is created, because the first task could not start.
+      if (!provider || !isReady(provider)) throw new Error(provider?.reason ?? 'Choose a provider that is ready.');
       if (!created.current.started) {
         const projectId = await ensureProject();
         const repositoryId = await ensureRepository(projectId);
-        const agent = await api.createAgent(projectId, { repositoryId, name: agentName.trim(), provider: provider.name, model, reasoningEffort, approvalMode, definition: instruction.trim() });
+        const agent = await api.createAgent(projectId, { repositoryId, name: agentName.trim(), provider: provider.name, ...preferences, definition: instruction.trim() });
         try {
           await api.startSession(projectId, agent.id, instruction.trim(), crypto.randomUUID());
         } catch (caught) {
@@ -99,18 +103,7 @@ export function Onboarding({ api, onComplete }: Props) {
           <input id="onboarding-project-location" value={localPath} onChange={(event) => setLocalPath(event.target.value)} placeholder="/Users/name/my-project" aria-describedby="onboarding-project-location-help" required />
           <small id="onboarding-project-location-help">The folder on this computer that contains your code.</small>
         </div>
-        <div className="onboarding-field">
-          <label htmlFor="onboarding-provider">Agent provider</label>
-          <select id="onboarding-provider" value={providerName} onChange={(event) => { setProviderName(event.target.value); setModel(''); setReasoningEffort(''); }} required>
-            {providers.map((provider) => <option key={provider.id} value={provider.name} disabled={!provider.available || !provider.authenticated}>{provider.name}{provider.available && provider.authenticated ? '' : ' (unavailable)'}</option>)}
-          </select>
-          <small>{selectedProvider?.reason ?? 'The runtime that will power the first agent.'}</small>
-        </div>
-        <div className="runtime-preferences">
-          <div className="onboarding-field"><label htmlFor="onboarding-model">Model</label><select id="onboarding-model" value={model} onChange={(event) => setModel(event.target.value)}>{selectedProvider?.configuration.models.map((option) => <option key={option.id || 'default'} value={option.id}>{option.name}</option>)}</select></div>
-          <div className="onboarding-field"><label htmlFor="onboarding-effort">Reasoning effort</label><select id="onboarding-effort" value={reasoningEffort} onChange={(event) => setReasoningEffort(event.target.value)}>{selectedProvider?.configuration.reasoningEfforts.map((option) => <option key={option || 'default'} value={option}>{option || 'Provider default'}</option>)}</select></div>
-          <div className="onboarding-field"><label htmlFor="onboarding-approvals">Approvals</label><select id="onboarding-approvals" value={approvalMode} onChange={(event) => setApprovalMode(event.target.value as ApprovalMode)}><option value="ask">Ask every time</option><option value="auto_review">Auto review safe actions</option></select></div>
-        </div>
+        <ProviderPicker providers={providers} value={providerName} onChange={(provider) => { setProviderName(provider); setPreferences(preferencesOf({})); }} />
         <div className="onboarding-field">
           <label htmlFor="onboarding-agent-name">Agent name</label>
           <input id="onboarding-agent-name" value={agentName} onChange={(event) => setAgentName(event.target.value)} placeholder="Backend developer" aria-describedby="onboarding-agent-name-help" required />
@@ -118,7 +111,10 @@ export function Onboarding({ api, onComplete }: Props) {
         </div>
         <div className="onboarding-field">
           <label htmlFor="onboarding-instruction">What should this agent do first?</label>
-          <textarea id="onboarding-instruction" value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="Review the project and propose the next implementation steps." aria-describedby="onboarding-instruction-help" required />
+          <div className="task-box">
+            <textarea id="onboarding-instruction" value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="Review the project and propose the next implementation steps." aria-describedby="onboarding-instruction-help" required />
+            <PreferencePicker preferences={preferences} models={selectedProvider?.configuration.models ?? []} onChange={setPreferences} />
+          </div>
           <small id="onboarding-instruction-help">This becomes the agent's first task.</small>
         </div>
         <button className="primary" type="submit" disabled={submitting}>{submitting ? 'Creating project...' : 'Create project'}</button>
