@@ -27,7 +27,7 @@ describe('buildProjectGroups', () => {
 describe('syncCanvasNodes', () => {
   it('updates the data and keeps the size, the selection and the position being dragged', () => {
     const [first, second] = fixtureAgents;
-    const measured = { width: 248, height: 164 };
+    const measured = { width: 248, height: 144 };
     const current = [
       { ...first, measured, selected: true, position: { x: 1, y: 1 } },
       { ...second, measured, position: { x: 2, y: 2 } },
