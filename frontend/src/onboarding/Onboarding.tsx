@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import type { AgentangoApi } from '../api/client';
 import type { ApiProvider, ApprovalMode } from '../api/contracts';
+import { projectSlug } from '../projects/slug';
 
 type Props = {
   api: AgentangoApi;
@@ -35,7 +36,7 @@ export function Onboarding({ api, onComplete }: Props) {
   const ensureProject = async (): Promise<string> => {
     const name = projectName.trim();
     if (created.current.project?.name !== name) {
-      const project = await api.createProject({ name, slug: slugify(name) });
+      const project = await api.createProject({ name, slug: projectSlug(name) });
       created.current = { project: { id: project.id, name }, repositories: [], started: false };
     }
     return created.current.project!.id;
@@ -124,10 +125,6 @@ export function Onboarding({ api, onComplete }: Props) {
       </form>
     </div>
   );
-}
-
-function slugify(value: string): string {
-  return value.trim().toLowerCase().replaceAll(/[^a-z0-9]+/g, '-').replaceAll(/^-|-$/g, '');
 }
 
 export function repositoryNameFromPath(value: string): string {

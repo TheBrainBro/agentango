@@ -6,7 +6,10 @@ import {
   type XYPosition,
 } from '@xyflow/react';
 import {
+  Bot,
+  ChevronDown,
   Folder,
+  FolderPlus,
   Network,
   Plus,
   Settings,
@@ -18,7 +21,7 @@ import { createRoot } from 'react-dom/client';
 import '@xyflow/react/dist/style.css';
 import './style.css';
 
-import { AgentCanvas } from './canvas/AgentCanvas';
+import { AgentCanvas, type CanvasContextMenu as ContextMenu } from './canvas/AgentCanvas';
 import { RelationshipDetails } from './canvas/RelationshipDetails';
 import { defaultViewport, loadLocalCanvas, saveLocalCanvas } from './canvas/localStorage';
 import { RelationshipDialog } from './canvas/RelationshipDialog';
@@ -50,6 +53,8 @@ import { playAttentionSound, unlockSound } from './notifications/sound';
 import { useAttentionSound } from './notifications/useAttentionSound';
 import { loadStoredValue } from './storage';
 import { loadNavigationState, saveNavigationState } from './navigation/storage';
+import { MenuButton, type MenuItem } from './menu/Menu';
+import { ProjectCreationDialog, type ProjectDraft } from './projects/ProjectCreationDialog';
 import { normalizeTheme, type Theme } from './theme';
 import type { AgentEdge, AgentNode } from './types/canvas';
 import { nodeFromApi, nodesFromBootstrap } from './runtime/bootstrap';
@@ -60,13 +65,6 @@ import { needsNewSession } from './runtime/session';
 import { AgentangoApi } from './api/client';
 import type { ApiProvider, ProjectBootstrap } from './api/contracts';
 import { SettingsDialog } from './settings/SettingsDialog';
-
-type ContextMenu = {
-  clientX: number;
-  clientY: number;
-  flowX: number;
-  flowY: number;
-};
 
 const views = ['Inbox', 'Canvas', 'Focus'] as const;
 type View = (typeof views)[number];
@@ -86,6 +84,7 @@ function App() {
   const [project, setProject] = useState(initialNavigation.project);
   const [menu, setMenu] = useState<ContextMenu | null>(null);
   const [creating, setCreating] = useState(false);
+  const [creatingProject, setCreatingProject] = useState(false);
   const [creationDraft, setCreationDraft] = useState<AgentDraft>(emptyAgentDraft);
   const [creationPosition, setCreationPosition] = useState<XYPosition | null>(null);
   const [creationMode, setCreationMode] = useState<'toolbar' | 'canvas'>('toolbar');
@@ -115,9 +114,11 @@ function App() {
   const inspectorSession = agent
     ? getInspectorSession(inspectorState, agent.id)
     : null;
-  const projects = Array.from(new Set(nodes.map((node) => node.data.project))).sort();
-  const projectLabels = new Map(nodes.map((node) => [node.data.project, node.data.projectName ?? node.data.project]));
-  const projectSubscriptionKey = projects.join('\u0000');
+  const projects = useMemo(() => localBootstraps.map((item) => item.project).sort((a, b) => a.name.localeCompare(b.name)), [localBootstraps]);
+  const projectLabels = new Map(projects.map((item) => [item.id, item.name]));
+  // Only the projects with agents have events, and the browser limits how many streams it opens.
+  const streamedProjects = Array.from(new Set(nodes.map((node) => node.data.project))).sort();
+  const projectSubscriptionKey = streamedProjects.join('\u0000');
   const creationProjects = localBootstraps.map((item) => ({
     name: item.project.name,
     repositories: item.repositories.map((repository) => repository.name),
@@ -167,8 +168,8 @@ function App() {
   }, [loadLocalData]);
 
   useEffect(() => {
-    if (!localLoaded || projects.length === 0) return;
-    const unsubscribers = projects.map((projectId) =>
+    if (!localLoaded || streamedProjects.length === 0) return;
+    const unsubscribers = streamedProjects.map((projectId) =>
       runtime.subscribe(projectId, (event) => {
         setNodes((current) => applyRuntimeEvent(current, event));
       }),
@@ -193,7 +194,7 @@ function App() {
     saveNavigationState({
       version: 1,
       view,
-      project: projects.includes(project) || project === 'All projects' ? project : 'All projects',
+      project: projects.some((item) => item.id === project) ? project : 'All projects',
       selectedAgentId: selected,
       selectedActionId: selectedAction,
     });
@@ -227,7 +228,8 @@ function App() {
         setMenu(null);
         setCreationDraft(emptyAgentDraft);
         setCreationPosition(null);
-        setProject('All projects');
+        // Stay in the project on screen when the agent belongs to it.
+        setProject((current) => current === bootstrap.project.id ? current : 'All projects');
         openAgent(created.id);
         startingAgents.current.add(created.id);
         const session = await runtime.start({ projectId: bootstrap.project.id, agentId: created.id, provider: created.provider, instruction: draft.instruction.trim() })
@@ -236,12 +238,12 @@ function App() {
       }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
-  const openCreation = (mode: 'toolbar' | 'canvas', position: XYPosition) => {
-    const firstProject = localBootstraps[0];
+  const openCreation = (mode: 'toolbar' | 'canvas', position: XYPosition, projectId = project) => {
+    const initialProject = localBootstraps.find((item) => item.project.id === projectId) ?? localBootstraps[0];
     setCreationDraft({
       ...emptyAgentDraft,
-      project: firstProject?.project.name ?? '',
-      repository: firstProject?.repositories[0]?.name ?? '',
+      project: initialProject?.project.name ?? '',
+      repository: initialProject?.repositories[0]?.name ?? '',
       provider: (providers.find((provider) => provider.available && provider.authenticated)?.name ?? 'Claude Code') as AgentDraft['provider'],
     });
     setCreationMode(mode);
@@ -249,6 +251,35 @@ function App() {
     setMenu(null);
     setCreating(true);
   };
+
+  const createAgentInView = () => openCreation('toolbar', flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }));
+
+  const closeProjectCreation = useCallback(() => setCreatingProject(false), []);
+
+  const addProject = async (draft: ProjectDraft) => {
+    const created = await api.createProject(draft);
+    let bootstrap: ProjectBootstrap;
+    try {
+      bootstrap = await api.bootstrap(created.id);
+    } catch {
+      // It already exists, so trying again from the dialog would only say that the name is taken.
+      setCreatingProject(false);
+      setRuntimeError('The project was created, but it could not be loaded. Reload the page to see it.');
+      return;
+    }
+    runtime.setCursor(created.id, bootstrap.cursor);
+    setLocalBootstraps((current) => [...current, bootstrap]);
+    setProject(created.id);
+    setSelectedAction(null);
+    setInspectorOpen(false);
+    setView('Canvas');
+    setCreatingProject(false);
+  };
+
+  const creationItems = (onCreateAgent: () => void): MenuItem[] => [
+    { label: 'New agent', icon: Bot, onSelect: onCreateAgent },
+    { label: 'New project', icon: FolderPlus, onSelect: () => setCreatingProject(true) },
+  ];
 
   const closeCreation = useCallback(() => {
     setCreating(false);
@@ -433,28 +464,23 @@ function App() {
           ))}
         </nav>
         <div className="right">
-          <button
-            className="primary"
-            onClick={() => {
-              openCreation(
-                'toolbar',
-                flow.screenToFlowPosition({
-                  x: window.innerWidth / 2,
-                  y: window.innerHeight / 2,
-                }),
-              );
-            }}
-          >
-            <Plus size={17} /> New agent
-          </button>
+          {/* The first project comes with its first agent, from the onboarding. */}
+          {localBootstraps.length > 0 && (
+            <MenuButton className="primary" label="Create" items={creationItems(createAgentInView)}>
+              <Plus size={17} aria-hidden="true" /> New <ChevronDown size={15} aria-hidden="true" />
+            </MenuButton>
+          )}
           <button aria-label="Settings" onClick={() => setSettings(true)}>
             <Settings size={20} />
           </button>
         </div>
       </header>
       <aside>
-        <label>Projects</label>
-        {['All projects', ...projects].map((projectName) => (
+        <div className="aside-heading">
+          <label>Projects</label>
+          {localBootstraps.length > 0 && <button type="button" aria-label="New project" title="New project" onClick={() => setCreatingProject(true)}><Plus size={15} /></button>}
+        </div>
+        {['All projects', ...projects.map((item) => item.id)].map((projectName) => (
           <button
             key={projectName}
             className={projectName === project ? 'active' : ''}
@@ -496,14 +522,22 @@ function App() {
             onPaneClick={() => setMenu(null)}
             onPaneContextMenu={(contextMenu) => setMenu(contextMenu)}
             onViewportChange={setViewport}
-          />
+          >
+            {localLoaded && filteredNodes.length === 0 && (
+              <div className="canvas-empty">
+                <h1>{projectLabels.has(project) ? `${projectLabels.get(project)} has no agents yet` : 'No agents yet'}</h1>
+                <p>Create one and give it a first task.</p>
+                <button className="primary" onClick={createAgentInView}><Plus size={16} aria-hidden="true" /> New agent</button>
+              </div>
+            )}
+          </AgentCanvas>
         ) : view === 'Focus' ? (
           <FocusView
             agent={focusAgent}
             highlightedActionId={selectedAction}
             models={focusAgent ? modelsOf(focusAgent) : []}
             session={focusAgent ? getInspectorSession(inspectorState, focusAgent.id) : undefined}
-            onCreateAgent={() => openCreation('toolbar', flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }))}
+            onCreateAgent={createAgentInView}
             onAction={dispatchInspector}
             onInstruction={submitInstruction}
             onModelChange={changeModel}
@@ -529,12 +563,14 @@ function App() {
           />
         )}
       </main>
-      {menu && !creating && (
+      {menu && !creating && localBootstraps.length > 0 && (
         <CanvasContextMenu
+          // A new one for each place, so it takes the focus again.
+          key={`${menu.clientX}-${menu.clientY}`}
           clientX={menu.clientX}
           clientY={menu.clientY}
           onClose={closeContextMenu}
-          onCreate={() => openCreation('canvas', { x: menu.flowX, y: menu.flowY })}
+          items={creationItems(() => openCreation('canvas', { x: menu.flowX, y: menu.flowY }, menu.projectId))}
         />
       )}
       {agent && !inspectorState.docked && (
@@ -550,6 +586,10 @@ function App() {
           onClose={closeInspector}
           onInstruction={submitInstruction}
           onModelChange={changeModel}
+          onStop={stopAgent}
+          onNewConversation={closeConversation}
+          onArchive={archiveAgent}
+          onDelete={deleteAgent}
           onResolveApproval={resolveApproval}
           onResolveQuestion={resolveQuestion}
           onOpenFocus={() => {
@@ -569,6 +609,13 @@ function App() {
           onChange={setCreationDraft}
           onCancel={closeCreation}
           onCreate={addAgent}
+        />
+      )}
+      {creatingProject && (
+        <ProjectCreationDialog
+          existingProjects={projects}
+          onCreate={addProject}
+          onCancel={closeProjectCreation}
         />
       )}
       {pendingConnection && (() => {

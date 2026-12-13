@@ -11,6 +11,7 @@ const GROUP_MIN_WIDTH = 440;
 const GROUP_MIN_HEIGHT = 330;
 
 export type ProjectGroupData = {
+  projectId: string;
   project: string;
   repositories: string[];
   agentCount: number;
@@ -69,6 +70,7 @@ export function buildProjectGroups(agents: AgentNode[]): ProjectGroupNode[] {
         y: minY - GROUP_PADDING_TOP,
       },
       data: {
+        projectId: project,
         project: projectAgents[0].data.projectName ?? project,
         repositories,
         agentCount: projectAgents.length,

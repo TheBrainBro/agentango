@@ -1,48 +1,21 @@
-import { useEffect } from 'react';
-import { Plus } from 'lucide-react';
-
+import { Menu, type MenuItem } from '../menu/Menu';
 import { clampContextMenuPosition } from './creation';
 
 type CanvasContextMenuProps = {
   clientX: number;
   clientY: number;
-  onCreate: () => void;
+  items: MenuItem[];
   onClose: () => void;
 };
 
-export function CanvasContextMenu({
-  clientX,
-  clientY,
-  onCreate,
-  onClose,
-}: CanvasContextMenuProps) {
-  useEffect(() => {
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleEscape);
-    return () => window.removeEventListener('keydown', handleEscape);
-  }, [onClose]);
-
-  const position = clampContextMenuPosition(
-    clientX,
-    clientY,
-    window.innerWidth,
-    window.innerHeight,
-  );
-
+export function CanvasContextMenu({ clientX, clientY, items, onClose }: CanvasContextMenuProps) {
   return (
-    <div
+    <Menu
       className="canvas-context-menu"
-      role="menu"
-      aria-label="Canvas actions"
-      style={position}
-    >
-      <button role="menuitem" autoFocus onClick={onCreate}>
-        <Plus size={16} />
-        Create agent here
-      </button>
-    </div>
+      label="Canvas actions"
+      items={items}
+      style={clampContextMenuPosition(clientX, clientY, window.innerWidth, window.innerHeight)}
+      onClose={onClose}
+    />
   );
 }
-

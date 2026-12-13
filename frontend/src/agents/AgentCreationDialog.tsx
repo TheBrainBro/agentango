@@ -36,10 +36,13 @@ export function AgentCreationDialog({
 
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCancel();
+      if (event.key !== 'Escape') return;
+      // Only the dialog closes, not the inspector behind it.
+      event.stopPropagation();
+      onCancel();
     };
-    window.addEventListener('keydown', handleEscape);
-    return () => window.removeEventListener('keydown', handleEscape);
+    window.addEventListener('keydown', handleEscape, true);
+    return () => window.removeEventListener('keydown', handleEscape, true);
   }, [onCancel]);
 
   const selectedProject = projects.find((project) => project.name === draft.project);
@@ -154,6 +157,10 @@ export function AgentCreationDialog({
               <small>The project where this agent will work.</small>
               {errors.project && (
                 <span id="agent-project-error" className="field-error" role="alert">{errors.project}</span>
+              )}
+              {/* There is no codebase field to show this in. */}
+              {selectedProject && codebases.length === 0 && (
+                <span className="field-error" role="alert">This project has no codebase, so it cannot have agents.</span>
               )}
           </div>
           {codebases.length > 1 && <div className="form-field">

@@ -45,6 +45,7 @@ from agents.runtime import (
 )
 from agents.services.agent_lifecycle import archive_agent, delete_agent
 from agents.services.event_stream import stream_project_events
+from agents.services.project_creation import create_project_with_codebase
 
 
 class CommandSerializer(serializers.Serializer):
@@ -97,6 +98,10 @@ class ProviderListView(APIView):
         return Response({"results": provider_catalog()})
 
 
+class ProjectFolderSerializer(serializers.Serializer):
+    localPath = serializers.CharField(source="local_path", required=False, max_length=1024)
+
+
 class ProjectListView(APIView):
     def get(self, request):
         queryset = Project.objects.all().order_by("name", "id")[: page_limit(request)]
@@ -105,7 +110,14 @@ class ProjectListView(APIView):
     def post(self, request):
         serializer = ProjectSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        project = serializer.save()
+        folder = ProjectFolderSerializer(data=request.data)
+        folder.is_valid(raise_exception=True)
+        if "local_path" in folder.validated_data:
+            project = create_project_with_codebase(
+                Project(**serializer.validated_data), folder.validated_data["local_path"]
+            )
+        else:
+            project = serializer.save()
         return Response(ProjectSerializer(project).data, status=status.HTTP_201_CREATED)
 
 
