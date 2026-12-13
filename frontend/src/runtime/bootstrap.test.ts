@@ -20,7 +20,7 @@ describe('nodes from the project bootstrap', () => {
   it('shows a pending approval whose event is no longer in the replayed activity', () => {
     const [agent] = nodesFromBootstrap(bootstrap('waiting_for_approval'));
 
-    expect(agent.data.status).toBe('Needs attention');
+    expect(agent.data.status).toBe('Blocked');
     expect(agent.data.actions).toEqual([expect.objectContaining({ id: 'approval-1', resolvable: true })]);
   });
 

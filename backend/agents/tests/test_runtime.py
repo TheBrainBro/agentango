@@ -19,7 +19,7 @@ from agents.runtime.claude_code import (
     _tool_call,
 )
 from agents.runtime.codex_app_server import CodexAppServerProvider, _item_activity
-from agents.runtime.service import cancel_session, resume_session, start_session
+from agents.runtime.service import cancel_session, resume_session, send_instruction, start_session
 
 from .factories import create_domain
 
@@ -237,6 +237,14 @@ class CodexAppServerProviderTests(TransactionTestCase):
 
         self.assertTrue(Event.objects.filter(session=self.session, type="session.resumed").exists())
 
+    def test_resumed_thread_goes_back_to_the_default_model(self):
+        async_to_sync(self.provider().start)(
+            "say the model", "command-2", resume_id="thread-existing"
+        )
+
+        reply = Event.objects.get(session=self.session, payload__role="assistant")
+        self.assertEqual(reply.payload["content"], "Model: recommended")
+
     def test_instruction_sent_during_a_turn_waits_for_it_to_finish(self):
         async def scenario():
             provider = self.provider()
@@ -257,6 +265,21 @@ class CodexAppServerProviderTests(TransactionTestCase):
         ]
         self.assertEqual(replies, ["Finished the long turn", "Mock Codex response"])
         self.assertEqual(statuses, ["running", "waiting_for_input", "running", "waiting_for_input"])
+
+    def test_next_turn_uses_the_chosen_model_and_can_go_back_to_the_default(self):
+        async def scenario():
+            provider = self.provider()
+            await provider.start("say the model", "command-1")
+            await provider.send("say the model", "command-2", "other")
+            await provider.send("say the model", "command-3", None)
+
+        async_to_sync(scenario)()
+
+        replies = Event.objects.filter(session=self.session, payload__role="assistant")
+        self.assertEqual(
+            [event.payload["content"] for event in replies.order_by("session_sequence")],
+            ["Model: None", "Model: other", "Model: recommended"],
+        )
 
     def test_accepts_messages_larger_than_the_default_stream_limit(self):
         async_to_sync(self.provider().start)("print a large file", "command-1")
@@ -305,6 +328,18 @@ class LiveSessionServiceTests(TransactionTestCase):
         supervisor.get.return_value.finished = True
         resume_session(**self.scope, **command)
         supervisor.register.assert_called_once()
+
+    @patch("agents.runtime.service.supervisor")
+    def test_instruction_takes_the_model_the_agent_has_now(self, supervisor):
+        Session.objects.filter(id=self.session.id).update(status=RuntimeStatus.WAITING_FOR_INPUT)
+        Agent.objects.filter(id=self.agent.id).update(model="new-model")
+        command_id = uuid.uuid4()
+
+        send_instruction(
+            **self.scope, session_id=self.session.id, instruction="Go", command_id=command_id
+        )
+
+        supervisor.get.return_value.send.assert_called_once_with("Go", command_id, "new-model")
 
     def test_session_without_a_connected_process_can_be_cancelled(self):
         cancel_session(**self.scope, session_id=self.session.id, command_id=uuid.uuid4())

@@ -15,7 +15,7 @@ describe('Inbox actions', () => {
       ...fixtureAgents[1],
       data: {
         ...fixtureAgents[1].data,
-        status: 'Needs attention' as const,
+        status: 'Blocked' as const,
         sessionId: 'session-1',
         sessionStatus: 'failed' as const,
         lastFailure: { sessionId: 'session-1', message: 'Not signed in.', occurredAt: '2026-01-01T00:00:00.000Z' },

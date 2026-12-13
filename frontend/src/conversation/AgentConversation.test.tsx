@@ -16,7 +16,7 @@ const agentWith = (events: string[]): AgentNode & { data: { actions: AgentAction
 });
 
 const conversation = (events: string[]) => (
-  <AgentConversation agent={agentWith(events)} draft="" onDraftChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} />
+  <AgentConversation agent={agentWith(events)} draft="" models={[]} onDraftChange={vi.fn()} onModelChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} />
 );
 
 function sizeTimeline(timeline: HTMLElement) {
@@ -74,7 +74,7 @@ describe('Agent conversation', () => {
     const command = `gh issue list ${'--label example '.repeat(60)}--json number`;
     const agent = agentWith([]);
     agent.data.actions = [{ ...agent.data.actions[0], tool: { kind: 'command', name: 'Bash', detail: command, description: 'List issues' } }];
-    render(<AgentConversation agent={agent} draft="" onDraftChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} />);
+    render(<AgentConversation agent={agent} draft="" models={[]} onDraftChange={vi.fn()} onModelChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} />);
     const terminal = screen.getByLabelText('Requested action');
 
     expect(terminal).toHaveTextContent(command);
@@ -85,7 +85,7 @@ describe('Agent conversation', () => {
   it('shows the reason of an approval once when there is nothing else to show', () => {
     const agent = agentWith([]);
     agent.data.actions = [{ ...agent.data.actions[0], summary: 'Codex wants to perform a file change. Fix the tests', tool: { kind: 'edit', name: '', detail: '', description: 'Fix the tests' } }];
-    render(<AgentConversation agent={agent} draft="" onDraftChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} />);
+    render(<AgentConversation agent={agent} draft="" models={[]} onDraftChange={vi.fn()} onModelChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} />);
 
     expect(screen.getAllByText(/Fix the tests/)).toHaveLength(1);
   });
@@ -93,7 +93,7 @@ describe('Agent conversation', () => {
   it('shows the message of the user as a bubble, without a visible label', () => {
     const agent = agentWith([]);
     agent.data.events = [{ id: '1', type: 'user', content: 'Review the issues' }];
-    render(<AgentConversation agent={agent} draft="" onDraftChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} />);
+    render(<AgentConversation agent={agent} draft="" models={[]} onDraftChange={vi.fn()} onModelChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} />);
 
     expect(screen.getByText('Review the issues').closest('li')).toHaveClass('is-user');
     expect(screen.getByText(/Your message/)).toHaveClass('sr-only');
@@ -102,18 +102,18 @@ describe('Agent conversation', () => {
   it('shows that the agent is thinking only while it works', () => {
     const agent = agentWith(['First']);
     const show = (data: Partial<AgentNode['data']>) => (
-      <AgentConversation agent={{ ...agent, data: { ...agent.data, actions: [], ...data } }} draft="" onDraftChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} />
+      <AgentConversation agent={{ ...agent, data: { ...agent.data, actions: [], ...data } }} draft="" models={[]} onDraftChange={vi.fn()} onModelChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} />
     );
     const { rerender } = render(show({ status: 'Working', sessionStatus: 'running' }));
     expect(screen.getByText('Thinking…')).toBeInTheDocument();
 
-    rerender(show({ status: 'Waiting', sessionStatus: 'waiting_for_input' }));
+    rerender(show({ status: 'Idle', sessionStatus: 'waiting_for_input' }));
     expect(screen.queryByText('Thinking…')).not.toBeInTheDocument();
   });
 });
 
 describe('Agent state dot', () => {
-  it.each([['Working', 1], ['Needs attention', 1], ['Waiting', 0], ['Idle', 0]] as const)('when the agent is %s, shows %i', (status, dots) => {
+  it.each([['Working', 1], ['Blocked', 1], ['Idle', 0]] as const)('when the agent is %s, shows %i', (status, dots) => {
     const { container } = render(<AgentState data={{ ...fixtureAgents[0].data, status, sessionStatus: undefined }} />);
 
     expect(container.querySelectorAll('.agent-state')).toHaveLength(dots);

@@ -31,6 +31,7 @@ class FakeClaudeClient:
         self.prompts = []
         self.interrupted = asyncio.Event()
         self.disconnected = False
+        self.models = []
 
     async def connect(self):
         pass
@@ -48,6 +49,9 @@ class FakeClaudeClient:
             return
         yield AssistantMessage(content=[TextBlock(text=f"Done: {prompt}")], model="mock")
         yield result()
+
+    async def set_model(self, model):
+        self.models.append(model)
 
     async def interrupt(self):
         self.interrupted.set()
@@ -132,6 +136,33 @@ class ClaudeCodeProviderTests(TransactionTestCase):
             [event.payload["content"] for event in replies.order_by("session_sequence")],
             ["Done: first", "Done: second"],
         )
+
+    def test_changes_the_model_only_when_another_one_is_chosen(self):
+        async def scenario():
+            await self.provider.start("first", "command-1")
+            await self.provider.send("second", "command-2", "opus")
+            await self.provider.send("third", "command-3", "opus")
+            await self.provider.send("fourth", "command-4", None)
+
+        async_to_sync(scenario)()
+
+        self.assertEqual(self.provider.client.models, ["opus", None])
+
+    def test_does_not_run_the_instruction_when_cancelled_while_changing_the_model(self):
+        async def scenario():
+            await self.provider.start("first", "command-1")
+            client = self.provider.client
+
+            async def cancel_meanwhile(_model):
+                await self.provider.cancel()
+
+            client.set_model = cancel_meanwhile
+            await self.provider.send("second", "command-2", "opus")
+            return client.prompts
+
+        self.assertEqual(async_to_sync(scenario)(), ["first"])
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.CANCELLED)
 
     def test_failed_follow_up_marks_the_session_as_failed(self):
         async def scenario():

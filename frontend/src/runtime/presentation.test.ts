@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { entryLabel, isVisibleEntry, presentAgentState, progressLabel } from './presentation';
+import { fixtureAgents } from '../test/fixtures';
+import { currentTask, entryLabel, isVisibleEntry, presentAgentState, progressLabel } from './presentation';
 
 describe('timeline entries', () => {
   it('hides provider hook plumbing, but not a message with the same text', () => {
@@ -37,13 +38,22 @@ describe('progress', () => {
   });
 
   it.each([
-    ['Waiting', 'waiting_for_input'],
-    ['Needs attention', 'waiting_for_approval'],
-    ['Needs attention', 'failed'],
+    ['Idle', 'waiting_for_input'],
+    ['Blocked', 'waiting_for_approval'],
+    ['Blocked', 'failed'],
     ['Working', 'cancelling'],
     ['Idle', 'completed'],
   ] as const)('is not shown when the agent is %s (%s)', (status, sessionStatus) => {
     expect(progressLabel({ status, sessionStatus })).toBeNull();
+  });
+});
+
+describe('current task', () => {
+  const data = { ...fixtureAgents[0].data, status: 'Idle' as const, task: 'Review the issues', sessionId: 'session-1' };
+
+  it('keeps the task of an idle agent while its conversation is open', () => {
+    expect(currentTask({ ...data, sessionStatus: 'waiting_for_input' })).toBe('Review the issues');
+    expect(currentTask({ ...data, sessionStatus: 'completed' })).toBeNull();
   });
 });
 
@@ -53,6 +63,6 @@ describe('agent state', () => {
     ['disconnected', 'Connection lost'],
     ['waiting_for_approval', 'Waiting for your approval'],
   ] as const)('says why a %s session needs attention', (sessionStatus, label) => {
-    expect(presentAgentState({ status: 'Needs attention', sessionStatus })).toEqual({ label, tone: 'attention' });
+    expect(presentAgentState({ status: 'Blocked', sessionStatus })).toEqual({ label, tone: 'blocked' });
   });
 });

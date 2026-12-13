@@ -55,6 +55,14 @@ for raw_line in sys.stdin:
     elif method in {"thread/start", "thread/resume"}:
         thread_id = params.get("threadId", "thread-mock")
         send({"id": request_id, "result": {"thread": {"id": thread_id}}})
+    elif method == "config/read":
+        send({"id": request_id, "result": {"config": {"model": None}, "origins": {}}})
+    elif method == "model/list":
+        models = [
+            {"id": "other", "model": "other", "isDefault": False},
+            {"id": "recommended", "model": "recommended", "isDefault": True},
+        ]
+        send({"id": request_id, "result": {"data": models}})
     elif method == "account/rateLimits/read":
         send(
             {
@@ -102,6 +110,8 @@ for raw_line in sys.stdin:
                 }
             )
             complete_turn(active_turn_id)
+        elif instruction == "say the model":
+            complete_turn(active_turn_id, f"Model: {params['model']}")
         elif instruction == "wait for cancellation":
             continue
         elif instruction == "print a large file":

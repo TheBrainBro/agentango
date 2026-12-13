@@ -24,7 +24,7 @@ describe('runtime projections', () => {
     const agents = applyRuntimeEvent(applyRuntimeEvent(fixtureAgents, requested), waiting);
     const agent = agents.find((candidate) => candidate.id === base.agentId);
 
-    expect(agent?.data.status).toBe('Needs attention');
+    expect(agent?.data.status).toBe('Blocked');
     expect(agent?.data.actions).toContainEqual(expect.objectContaining({ id: 'approval-1', kind: 'approval' }));
   });
 
@@ -69,7 +69,7 @@ describe('runtime projections', () => {
     const failed: RuntimeEvent = { ...base, type: 'session.status_changed', status: 'failed' };
     const data = applyRuntimeEvent(fixtureAgents, failed).find((candidate) => candidate.id === base.agentId)!.data;
 
-    expect(applyStartedSession(data, { id: 'session-1', status: 'starting' }, 'New task')).toMatchObject({ status: 'Needs attention', sessionStatus: 'failed', task: 'New task' });
+    expect(applyStartedSession(data, { id: 'session-1', status: 'starting' }, 'New task')).toMatchObject({ status: 'Blocked', sessionStatus: 'failed', task: 'New task' });
     expect(applyStartedSession(data, { id: 'session-2', status: 'starting' }, 'New task')).toMatchObject({ status: 'Working', sessionStatus: 'starting', sessionId: 'session-2' });
   });
 });
