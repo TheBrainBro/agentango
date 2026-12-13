@@ -87,7 +87,7 @@ class ClaudeCodeProvider(SessionProvider):
                 await self._events(self._activity(summary))
         elif isinstance(message, ResultMessage):
             if message.is_error:
-                raise RuntimeError(message.result or "Claude Code could not complete the turn.")
+                raise RuntimeError(_turn_error(message))
             events = []
             if message.usage:
                 events.append(
@@ -138,6 +138,24 @@ class ClaudeCodeProvider(SessionProvider):
         if resolution == "approved":
             return PermissionResultAllow()
         return PermissionResultDeny(message="The user rejected this action.")
+
+
+def _turn_error(result):
+    """Say why a turn failed, with the reason Claude Code gives when there is one."""
+    if (result.terminal_reason or "").startswith("aborted"):
+        return "Claude Code was interrupted before it finished."
+    # The CLI mixes its own debugging lines with the reasons it writes for people.
+    # The SDK passes them as they come: some versions send one string, or blank lines.
+    raw_errors = [result.errors] if isinstance(result.errors, str) else result.errors or []
+    errors = [str(error).strip() for error in raw_errors]
+    errors = [error for error in errors if error and not error.startswith("[ede_diagnostic]")]
+    if errors:
+        return "\n".join(errors)
+    if result.result and result.result.strip():
+        return result.result.strip()
+    if result.api_error_status:
+        return f"The Claude API returned an error (HTTP {result.api_error_status})."
+    return "Claude Code stopped before finishing, and did not say why."
 
 
 def _approval_summary(tool_name, input_data):
