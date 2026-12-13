@@ -71,9 +71,10 @@ and `type`, plus the fields of its type:
 | `rate_limit.reported` | `status`, `rateLimitType`, `resetsAt`, `utilization` |
 
 `tool` has `kind` (`command`, `read`, `edit`, `search`, `web`, `agent`, `reasoning` or `tool`),
-`name`, `detail` (the command, file, URL, or pattern and folder of a search) and `description`. The
-`detail` of an approval is always complete, and the one of an activity can be cut. Events from
-older versions do not have `tool`.
+`name`, `detail` (the command, file, URL, name of a skill, or pattern and folder of a search) and
+`description`. The `detail` of an approval is always complete, and the one of an activity can be cut.
+The arguments of a skill are never included, because they can hold private text. Events from older
+versions do not have `tool`.
 
 Session statuses: `starting`, `running`, `waiting_for_input`, `waiting_for_approval`,
 `cancelling`, `cancelled`, `completed`, `failed` and `disconnected`. A `disconnected` session lost its

@@ -36,7 +36,16 @@ TOOL_KINDS = {
     "Task": "agent",
 }
 # The only inputs that are shown. The others can be long or hold private data.
-DETAIL_KEYS = ("command", "file_path", "notebook_path", "pattern", "path", "url", "query")
+DETAIL_KEYS = (
+    "command",
+    "file_path",
+    "notebook_path",
+    "pattern",
+    "path",
+    "url",
+    "query",
+    "skill",
+)
 # Internal steps that say nothing to the user. The task ones surround a tool call that is
 # already in the timeline, and the interface shows on its own that the agent is thinking.
 HIDDEN_SYSTEM_STEPS = {
@@ -221,13 +230,14 @@ def _tool_call(tool_name, input_data):
 
 
 def _approval_summary(tool_name, input_data):
-    safe_keys = ("file_path", "path", "command", "description", "url")
+    safe_keys = ("file_path", "path", "command", "description", "url", "skill")
     detail = next((str(input_data[key]) for key in safe_keys if input_data.get(key)), "")
     return f"Claude Code wants to use {tool_name}." + (f" {detail[:300]}" if detail else "")
 
 
 def _tool_activity(tool_name, input_data):
-    detail = input_data.get("command") or input_data.get("file_path") or input_data.get("path")
+    detail_keys = ("command", "file_path", "path", "skill")
+    detail = next((input_data[key] for key in detail_keys if input_data.get(key)), "")
     return f"Using {tool_name}" + (f": {str(detail)[:180]}" if detail else "")
 
 
