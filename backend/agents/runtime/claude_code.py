@@ -12,7 +12,7 @@ from claude_agent_sdk import (
     ResultMessage,
     SystemMessage,
 )
-from claude_agent_sdk.types import TextBlock, ThinkingBlock, ToolUseBlock
+from claude_agent_sdk.types import TextBlock, ToolUseBlock
 from django.utils import timezone
 
 from agents.models import Session
@@ -37,6 +37,18 @@ TOOL_KINDS = {
 }
 # The only inputs that are shown. The others can be long or hold private data.
 DETAIL_KEYS = ("command", "file_path", "notebook_path", "pattern", "path", "url", "query")
+# Internal steps that say nothing to the user. The task ones surround a tool call that is
+# already in the timeline, and the interface shows on its own that the agent is thinking.
+HIDDEN_SYSTEM_STEPS = {
+    "hook_started",
+    "hook_response",
+    "init",
+    "task_started",
+    "task_progress",
+    "task_updated",
+    "task_notification",
+    "thinking_tokens",
+}
 
 
 class ClaudeCodeProvider(SessionProvider):
@@ -101,10 +113,6 @@ class ClaudeCodeProvider(SessionProvider):
                             _tool_activity(block.name, block.input),
                             _tool_call(block.name, block.input),
                         )
-                    )
-                elif isinstance(block, ThinkingBlock):
-                    await self._events(
-                        self._activity("Reasoning about the next step", tool_call("reasoning"))
                     )
         elif isinstance(message, SystemMessage) and message.subtype:
             summary = _system_activity(message.subtype)
@@ -209,6 +217,5 @@ def _tool_activity(tool_name, input_data):
 
 
 def _system_activity(subtype):
-    hidden = {"hook_started", "hook_response", "init"}
     normalized = str(subtype).lower()
-    return None if normalized in hidden else normalized.replace("_", " ").capitalize()
+    return None if normalized in HIDDEN_SYSTEM_STEPS else normalized.replace("_", " ").capitalize()
