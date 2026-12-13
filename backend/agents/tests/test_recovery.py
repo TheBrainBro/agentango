@@ -1,5 +1,6 @@
 import asyncio
 import uuid
+from concurrent.futures import Future
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -10,7 +11,12 @@ from django.utils import timezone
 
 from agents.models import Agent, Approval, Event, Repository, RuntimeStatus, Session
 from agents.runtime.recovery import RecoverBeforeFirstRequest, recover_interrupted_sessions
-from agents.runtime.service import resume_session, send_instruction
+from agents.runtime.service import (
+    close_idle_sessions,
+    resume_session,
+    send_instruction,
+    stop_session,
+)
 from agents.runtime.supervisor import RuntimeSupervisor
 from agents.services.event_writer import EventInput, append_events
 
@@ -152,6 +158,39 @@ class ReconnectTests(RecoveryTestCase):
         self.supervisor.run()
         self.assertEqual(self.status(), RuntimeStatus.WAITING_FOR_INPUT)
 
+    def test_says_that_a_queued_message_was_lost_when_it_cannot_reconnect(self):
+        with patch(
+            "agents.runtime.codex_app_server.CodexAppServerProvider._open",
+            AsyncMock(side_effect=RuntimeError("Codex is not signed in.")),
+        ):
+            self.send("First")
+            self.send("Second")
+            self.supervisor.run()
+
+        self.assertEqual(self.status(), RuntimeStatus.DISCONNECTED)
+        self.assertIn("Send it again", self.events("activity.reported").last().payload["summary"])
+
+    def test_only_a_working_agent_can_be_stopped(self):
+        with self.assertRaisesMessage(ValidationError, "not working"):
+            stop_session(**self.scope())
+
+    def test_closes_idle_conversations_but_not_a_working_agent(self):
+        scope = {"project_id": self.project.id, "agent_id": self.agent.id}
+        self.set_session(RuntimeStatus.RUNNING)
+        close_idle_sessions(**scope)
+        self.assertEqual(self.status(), RuntimeStatus.RUNNING)
+
+        self.set_session(RuntimeStatus.DISCONNECTED)
+        close_idle_sessions(**scope)
+        self.assertEqual(self.status(), RuntimeStatus.CANCELLED)
+
+    def test_a_conversation_that_closes_with_an_error_does_not_block_removing_the_agent(self):
+        closing = Future()
+        closing.set_exception(RuntimeError("The process was already gone."))
+        with patch("agents.runtime.service.cancel_session", return_value=closing) as cancel:
+            close_idle_sessions(project_id=self.project.id, agent_id=self.agent.id)
+        cancel.assert_called_once()
+
     def test_finished_session_does_not_reopen_on_its_own(self):
         self.set_session(RuntimeStatus.CANCELLED, ended_at=timezone.now())
 
@@ -188,6 +227,7 @@ class InterruptedSessionsTests(RecoveryTestCase):
         cases = (
             (RuntimeStatus.CANCELLING, "thread-1", RuntimeStatus.CANCELLED),
             (RuntimeStatus.STARTING, "", RuntimeStatus.FAILED),
+            (RuntimeStatus.WAITING_FOR_INPUT, "", RuntimeStatus.FAILED),
         )
         for status, provider_session_id, expected in cases:
             with self.subTest(status=status):

@@ -229,6 +229,25 @@ class CodexAppServerProviderTests(TransactionTestCase):
             Event.objects.filter(session=self.session, type="session.cancelled").exists()
         )
 
+    def test_stopping_the_active_turn_keeps_the_conversation(self):
+        async def scenario():
+            provider = self.provider()
+            task = asyncio.create_task(provider.start("wait for cancellation", "command-1"))
+            for _ in range(100):
+                if provider.turn_id:
+                    break
+                await asyncio.sleep(0.01)
+            await provider.stop()
+            await asyncio.wait_for(task, timeout=5)
+            await provider.send("say hello", "command-2")
+
+        async_to_sync(scenario)()
+
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.WAITING_FOR_INPUT)
+        reply = Event.objects.get(session=self.session, payload__role="assistant")
+        self.assertEqual(reply.payload["content"], "Mock Codex response")
+
     def test_resumes_existing_thread(self):
         self.session.provider_session_id = "thread-existing"
         self.session.save(update_fields=["provider_session_id"])

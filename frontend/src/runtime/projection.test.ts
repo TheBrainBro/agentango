@@ -36,7 +36,17 @@ describe('runtime projections', () => {
     expect(actions.filter((action) => action.id === 'approval-1')).toHaveLength(1);
   });
 
-  it.each(['failed', 'disconnected'] as const)('drops unanswered approvals when the session is %s and keeps the other actions', (status) => {
+  it('forgets why a session failed once it works again', () => {
+    const failed: RuntimeEvent = { ...base, type: 'session.failed', code: 'provider_failure', message: 'Not signed in.', recoverable: true };
+    const status = (eventId: string, sequence: number, value: 'disconnected' | 'starting'): RuntimeEvent => ({ ...base, eventId, sequence, type: 'session.status_changed', status: value });
+    const failureAfter = (events: RuntimeEvent[]) => events.reduce(applyRuntimeEvent, fixtureAgents).find((candidate) => candidate.id === base.agentId)?.data.lastFailure;
+
+    const disconnected = [failed, status('event-2', 2, 'disconnected')];
+    expect(failureAfter(disconnected)?.message).toBe('Not signed in.');
+    expect(failureAfter([...disconnected, status('event-3', 3, 'starting'), status('event-4', 4, 'disconnected')])).toBeUndefined();
+  });
+
+  it.each(['failed', 'disconnected', 'waiting_for_input'] as const)('drops unanswered approvals when the session is %s and keeps the other actions', (status) => {
     const requested: RuntimeEvent = { ...base, type: 'approval.requested', approvalId: 'approval-1', title: 'Approval required', summary: 'Approve command' };
     const stopped: RuntimeEvent = { ...base, eventId: 'event-2', sequence: 2, type: 'session.status_changed', status };
     const agents = [requested, stopped].reduce(applyRuntimeEvent, fixtureAgents);

@@ -19,7 +19,7 @@ describe('Focus view', () => {
         onCreateAgent={vi.fn()}
         onAction={vi.fn()}
         onInstruction={vi.fn()}
-        onCancel={vi.fn()}
+        onStop={vi.fn()} onNewConversation={vi.fn()}
         onArchive={vi.fn()}
         onDelete={vi.fn()}
         onResolveApproval={vi.fn()}
@@ -39,12 +39,12 @@ describe('Focus view', () => {
       ...fixtureAgents[3],
       data: { ...fixtureAgents[3].data, status: 'Blocked' as const, sessionId: 'session-1', sessionStatus: 'failed' as const },
     };
-    render(<FocusView agent={agent} highlightedActionId={null} models={[]} onModelChange={vi.fn()} session={{ activeTab: 'Activity', instructionDraft: 'Try again' }} onCreateAgent={vi.fn()} onAction={vi.fn()} onInstruction={vi.fn()} onCancel={vi.fn()} onArchive={vi.fn()} onDelete={vi.fn()} onResolveApproval={vi.fn()} />);
+    render(<FocusView agent={agent} highlightedActionId={null} models={[]} onModelChange={vi.fn()} session={{ activeTab: 'Activity', instructionDraft: 'Try again' }} onCreateAgent={vi.fn()} onAction={vi.fn()} onInstruction={vi.fn()} onStop={vi.fn()} onNewConversation={vi.fn()} onArchive={vi.fn()} onDelete={vi.fn()} onResolveApproval={vi.fn()} />);
 
     expect(screen.getByRole('button', { name: /start task/i })).toBeEnabled();
     expect(screen.getByRole('button', { name: /archive/i })).toBeEnabled();
     expect(screen.getByRole('button', { name: /delete/i })).toBeEnabled();
-    expect(screen.getByRole('button', { name: /cancel/i })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /stop|new conversation/i })).not.toBeInTheDocument();
   });
 
   it('uses the shared empty-state spacing', () => {
@@ -54,7 +54,7 @@ describe('Focus view', () => {
         onCreateAgent={vi.fn()}
         onAction={vi.fn()}
         onInstruction={vi.fn()}
-        onCancel={vi.fn()}
+        onStop={vi.fn()} onNewConversation={vi.fn()}
         onArchive={vi.fn()}
         onDelete={vi.fn()}
         onResolveApproval={vi.fn()}
@@ -70,9 +70,24 @@ describe('Focus view', () => {
       ...fixtureAgents[3],
       data: { ...fixtureAgents[3].data, actions: [{ id: 'approval-1', kind: 'approval' as const, title: 'Allow command?', summary: 'Run tests', age: 'Now', resolvable: true }] },
     };
-    render(<FocusView agent={agent} highlightedActionId="approval-1" models={[]} onModelChange={vi.fn()} session={{ activeTab: 'Activity', instructionDraft: '' }} onCreateAgent={vi.fn()} onAction={vi.fn()} onInstruction={vi.fn()} onCancel={vi.fn()} onArchive={vi.fn()} onDelete={vi.fn()} onResolveApproval={vi.fn()} />);
+    render(<FocusView agent={agent} highlightedActionId="approval-1" models={[]} onModelChange={vi.fn()} session={{ activeTab: 'Activity', instructionDraft: '' }} onCreateAgent={vi.fn()} onAction={vi.fn()} onInstruction={vi.fn()} onStop={vi.fn()} onNewConversation={vi.fn()} onArchive={vi.fn()} onDelete={vi.fn()} onResolveApproval={vi.fn()} />);
 
     expect(screen.getByRole('region', { name: 'Approval required' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['running', ['Stop'], true],
+    ['waiting_for_approval', ['Stop'], true],
+    ['waiting_for_input', ['New conversation'], false],
+    ['disconnected', ['New conversation'], false],
+    ['cancelled', [], false],
+  ] as const)('offers what makes sense when the session is %s', (sessionStatus, actions, busy) => {
+    const agent = { ...fixtureAgents[3], data: { ...fixtureAgents[3].data, sessionId: 'session-1', sessionStatus } };
+    render(<FocusView agent={agent} highlightedActionId={null} models={[]} onModelChange={vi.fn()} session={{ activeTab: 'Activity', instructionDraft: '' }} onCreateAgent={vi.fn()} onAction={vi.fn()} onInstruction={vi.fn()} onStop={vi.fn()} onNewConversation={vi.fn()} onArchive={vi.fn()} onDelete={vi.fn()} onResolveApproval={vi.fn()} />);
+
+    expect(screen.queryAllByRole('button', { name: /^(stop|new conversation)$/i }).map((button) => button.textContent?.trim())).toEqual(actions);
+    expect(screen.getByRole('button', { name: /archive/i }).hasAttribute('disabled')).toBe(busy);
+    expect(screen.getByRole('button', { name: /delete/i }).hasAttribute('disabled')).toBe(busy);
   });
 });

@@ -8,7 +8,16 @@ from claude_agent_sdk.types import TextBlock
 from django.test import SimpleTestCase, TransactionTestCase
 from django.utils import timezone
 
-from agents.models import Agent, Event, Project, Repository, RuntimeStatus, Session
+from agents.models import (
+    Agent,
+    Approval,
+    ApprovalStatus,
+    Event,
+    Project,
+    Repository,
+    RuntimeStatus,
+    Session,
+)
 from agents.runtime.claude_code import ClaudeCodeProvider, _turn_error
 
 
@@ -203,6 +212,115 @@ class ClaudeCodeProviderTests(TransactionTestCase):
             [event.payload["status"] for event in statuses][-2:],
             ["waiting_for_approval", "running"],
         )
+
+    def test_stopping_a_turn_keeps_the_conversation(self):
+        async def scenario():
+            task = asyncio.create_task(self.provider.start("wait", "command-1"))
+            await self.wait_for_status(RuntimeStatus.RUNNING)
+            await self.provider.stop()
+            await task
+            await self.provider.send("continue", "command-2")
+            # Nothing is running, so there is nothing to stop.
+            await self.provider.stop()
+
+        async_to_sync(scenario)()
+
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.WAITING_FOR_INPUT)
+        self.assertNotIn("session.failed", self.event_types())
+        self.assertFalse(self.provider.client.disconnected)
+        contents = Event.objects.filter(session=self.session, payload__role="assistant")
+        self.assertEqual(contents.get().payload["content"], "Done: continue")
+        stopped = Event.objects.filter(
+            session=self.session, payload__summary="You stopped the agent."
+        )
+        self.assertEqual(stopped.count(), 1)
+
+    def stop_with_a_failed_interruption(self, then):
+        """The first interruption fails. `then` is what ends the turn after that."""
+        interrupts = []
+
+        async def interrupt(client):
+            interrupts.append(client)
+            if len(interrupts) == 1:
+                raise TimeoutError
+            client.interrupted.set()
+
+        async def scenario():
+            task = asyncio.create_task(self.provider.start("wait", "command-1"))
+            await self.wait_for_status(RuntimeStatus.RUNNING)
+            await self.provider.stop()
+            await then()
+            await asyncio.wait_for(task, timeout=5)
+
+        with (
+            patch.object(FakeClaudeClient, "interrupt", interrupt),
+            self.assertLogs("agents.runtime.base", "WARNING"),
+        ):
+            async_to_sync(scenario)()
+        self.session.refresh_from_db()
+
+    def test_interruption_that_arrives_late_keeps_the_conversation(self):
+        async def interruption_arrives():
+            self.provider.client.interrupted.set()
+
+        self.stop_with_a_failed_interruption(interruption_arrives)
+
+        self.assertEqual(self.session.status, RuntimeStatus.WAITING_FOR_INPUT)
+        self.assertNotIn("session.failed", self.event_types())
+
+    def test_a_turn_that_did_not_stop_can_be_stopped_again(self):
+        self.stop_with_a_failed_interruption(self.provider.stop)
+
+        self.assertEqual(self.session.status, RuntimeStatus.WAITING_FOR_INPUT)
+        stopped = Event.objects.filter(
+            session=self.session, payload__summary="You stopped the agent."
+        )
+        self.assertEqual(stopped.count(), 1)
+
+    def test_approval_abandoned_while_it_is_recorded_is_forgotten(self):
+        async def scenario():
+            with patch.object(self.provider, "_events", side_effect=asyncio.CancelledError):
+                with self.assertRaises(asyncio.CancelledError):
+                    await self.provider._can_use_tool("Bash", {"command": "ls"}, None)
+
+        async_to_sync(scenario)()
+
+        self.assertEqual(self.provider.pending_approvals, {})
+
+    def test_stopping_before_the_provider_is_ready_does_not_run_the_turn(self):
+        async def connect(client):
+            await self.provider.stop()
+
+        with patch.object(FakeClaudeClient, "connect", connect):
+            async_to_sync(self.provider.start)("first", "command-1")
+
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.WAITING_FOR_INPUT)
+        self.assertEqual(self.provider.client.prompts, [])
+
+    def test_stopping_rejects_the_pending_approval(self):
+        answers = []
+
+        async def receive_response(client):
+            answers.append(await self.provider._can_use_tool("Bash", {"command": "ls"}, None))
+            yield result(is_error=True)
+
+        async def scenario():
+            task = asyncio.create_task(self.provider.start("first", "command-1"))
+            await self.wait_for_status(RuntimeStatus.WAITING_FOR_APPROVAL)
+            await self.provider.stop()
+            await task
+
+        with patch.object(FakeClaudeClient, "receive_response", receive_response):
+            async_to_sync(scenario)()
+
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.WAITING_FOR_INPUT)
+        self.assertEqual(answers[0].behavior, "deny")
+        self.assertEqual(self.provider.pending_approvals, {})
+        approval = Approval.objects.get(session=self.session)
+        self.assertEqual(approval.status, ApprovalStatus.CANCELLED)
 
     def test_cancelling_a_turn_is_not_reported_as_a_failure(self):
         async def scenario():
