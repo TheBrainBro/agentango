@@ -12,7 +12,12 @@ from django.utils import timezone
 
 from agents.models import Agent, Approval, Event, Project, Repository, RuntimeStatus, Session
 from agents.runtime.availability import claude_code_availability, codex_availability
-from agents.runtime.claude_code import _approval_summary, _system_activity, _tool_activity
+from agents.runtime.claude_code import (
+    _approval_summary,
+    _system_activity,
+    _tool_activity,
+    _tool_call,
+)
 from agents.runtime.codex_app_server import CodexAppServerProvider, _item_activity
 from agents.runtime.service import cancel_session, resume_session, start_session
 
@@ -41,6 +46,24 @@ class ClaudeCodeAvailabilityTests(SimpleTestCase):
         self.assertTrue(availability.available)
         self.assertTrue(availability.authenticated)
         self.assertEqual(run.call_args_list[1].args[0], ["/usr/bin/claude", "auth", "status"])
+
+    def test_tool_call_keeps_the_whole_command_and_only_known_inputs(self):
+        command = "echo " + "x" * 5000
+        tool = _tool_call(
+            "Bash", {"command": command, "description": "Print", "token": "must-not-appear"}
+        )
+
+        self.assertEqual(
+            tool,
+            {"kind": "command", "name": "Bash", "detail": command, "description": "Print"},
+        )
+        self.assertEqual(_tool_call("mcp__x__y", {"token": "secret"})["detail"], "")
+
+    def test_tool_call_of_a_search_says_where_it_looks(self):
+        tool = _tool_call("Grep", {"pattern": "password", "path": "/etc"})
+
+        self.assertEqual(tool["detail"], "password in /etc")
+        self.assertEqual(_tool_call("Glob", {"pattern": "*.py"})["detail"], "*.py")
 
     def test_approval_summary_only_exposes_a_bounded_action_hint(self):
         summary = _approval_summary("Bash", {"command": "git status", "token": "must-not-appear"})
@@ -150,6 +173,9 @@ class CodexAppServerProviderTests(TransactionTestCase):
                     break
                 await asyncio.sleep(0.01)
             self.assertIsNotNone(approval)
+            requested = await Event.objects.aget(id=approval.requested_event_id)
+            self.assertEqual(requested.payload["tool"]["kind"], "command")
+            self.assertEqual(requested.payload["tool"]["detail"], "git status")
             await provider.resolve_approval(approval.id, "rejected")
             await task
 

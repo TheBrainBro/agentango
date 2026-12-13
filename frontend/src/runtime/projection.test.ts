@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { getInboxItems } from '../inbox/actions';
 import { fixtureAgents } from '../test/fixtures';
 import type { RuntimeEvent } from './contract';
-import { applyRuntimeEvent } from './projection';
+import { applyRuntimeEvent, applyStartedSession } from './projection';
 
 const base = {
   schemaVersion: 1 as const,
@@ -53,5 +54,22 @@ describe('runtime projections', () => {
   it('does not project events into another project', () => {
     const event: RuntimeEvent = { ...base, projectId: 'Project Beta', type: 'activity.reported', summary: 'Private event' };
     expect(applyRuntimeEvent(fixtureAgents, event)).toEqual(fixtureAgents);
+  });
+
+  it('does not give a new session the failure of the previous one', () => {
+    const failed: RuntimeEvent = { ...base, type: 'session.status_changed', status: 'failed' };
+    const started: RuntimeEvent = { ...base, eventId: 'event-2', sessionId: 'session-2', type: 'session.started', provider: 'Codex' };
+    const agent = [failed, started].reduce(applyRuntimeEvent, fixtureAgents).find((candidate) => candidate.id === base.agentId)!;
+
+    expect(agent.data).toMatchObject({ sessionId: 'session-2', sessionStatus: 'starting', status: 'Working' });
+    expect(getInboxItems([agent]).filter((item) => item.kind === 'error')).toEqual([]);
+  });
+
+  it('does not hide a session that failed before its start was confirmed', () => {
+    const failed: RuntimeEvent = { ...base, type: 'session.status_changed', status: 'failed' };
+    const data = applyRuntimeEvent(fixtureAgents, failed).find((candidate) => candidate.id === base.agentId)!.data;
+
+    expect(applyStartedSession(data, { id: 'session-1', status: 'starting' }, 'New task')).toMatchObject({ status: 'Needs attention', sessionStatus: 'failed', task: 'New task' });
+    expect(applyStartedSession(data, { id: 'session-2', status: 'starting' }, 'New task')).toMatchObject({ status: 'Working', sessionStatus: 'starting', sessionId: 'session-2' });
   });
 });

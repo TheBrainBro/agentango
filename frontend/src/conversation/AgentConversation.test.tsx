@@ -2,13 +2,14 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { fixtureAgents } from '../test/fixtures';
+import type { AgentAction, AgentNode } from '../types/canvas';
 import { AgentConversation } from './AgentConversation';
 
-const agentWith = (events: string[]) => ({
+const agentWith = (events: string[]): AgentNode & { data: { actions: AgentAction[] } } => ({
   ...fixtureAgents[0],
   data: {
     ...fixtureAgents[0].data,
-    events,
+    events: events.map((content) => ({ id: content, type: 'activity' as const, content })),
     actions: [{ id: 'approval-1', kind: 'approval' as const, title: 'Allow Bash?', summary: 'Run tests', age: 'Now', resolvable: true }],
   },
 });
@@ -66,5 +67,34 @@ describe('Agent conversation', () => {
     fireEvent.scroll(timeline);
     resize();
     expect(timeline.scrollTop).toBe(100);
+  });
+
+  it('shows the whole command of an approval, and the buttons after it', () => {
+    const command = `gh issue list ${'--label example '.repeat(60)}--json number`;
+    const agent = agentWith([]);
+    agent.data.actions = [{ ...agent.data.actions[0], tool: { kind: 'command', name: 'Bash', detail: command, description: 'List issues' } }];
+    render(<AgentConversation agent={agent} draft="" onDraftChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} />);
+    const terminal = screen.getByLabelText('Requested action');
+
+    expect(terminal).toHaveTextContent(command);
+    expect(screen.getByText('List issues')).toBeInTheDocument();
+    expect(terminal.compareDocumentPosition(screen.getByRole('button', { name: 'Approve' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('shows the reason of an approval once when there is nothing else to show', () => {
+    const agent = agentWith([]);
+    agent.data.actions = [{ ...agent.data.actions[0], summary: 'Codex wants to perform a file change. Fix the tests', tool: { kind: 'edit', name: '', detail: '', description: 'Fix the tests' } }];
+    render(<AgentConversation agent={agent} draft="" onDraftChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} />);
+
+    expect(screen.getAllByText(/Fix the tests/)).toHaveLength(1);
+  });
+
+  it('shows the message of the user as a bubble, without a visible label', () => {
+    const agent = agentWith([]);
+    agent.data.events = [{ id: '1', type: 'user', content: 'Review the issues' }];
+    render(<AgentConversation agent={agent} draft="" onDraftChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} />);
+
+    expect(screen.getByText('Review the issues').closest('li')).toHaveClass('is-user');
+    expect(screen.getByText(/Your message/)).toHaveClass('sr-only');
   });
 });

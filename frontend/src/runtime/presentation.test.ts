@@ -1,19 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
-import { presentAgentState, presentRuntimeEvent } from './presentation';
+import { entryLabel, isVisibleEntry, presentAgentState } from './presentation';
 
-describe('runtime event presentation', () => {
-  it('does not expose the internal simulator label', () => {
-    expect(presentRuntimeEvent('Simulated session initialized')).toEqual({ label: 'Session', content: 'Started' });
+describe('timeline entries', () => {
+  it('hides provider hook plumbing, but not a message with the same text', () => {
+    expect(isVisibleEntry({ id: '1', type: 'activity', content: 'Hook Started' })).toBe(false);
+    expect(isVisibleEntry({ id: '2', type: 'activity', content: 'Init' })).toBe(false);
+    expect(isVisibleEntry({ id: '3', type: 'user', content: 'init' })).toBe(true);
   });
 
-  it('preserves ordinary activity messages', () => {
-    expect(presentRuntimeEvent('You: Review the issue')).toEqual({ label: 'Your message', content: 'Review the issue' });
-  });
-
-  it('hides provider hook plumbing', () => {
-    expect(presentRuntimeEvent('Hook Started')).toBeNull();
-    expect(presentRuntimeEvent('Init')).toBeNull();
+  it('prefers the description the provider gives over the kind of tool', () => {
+    const tool = { kind: 'command' as const, name: 'Bash', detail: 'git status', description: '' };
+    expect(entryLabel({ id: '1', type: 'activity', content: '', tool })).toBe('Command');
+    expect(entryLabel({ id: '1', type: 'activity', content: '', tool: { ...tool, description: 'Show changes' } })).toBe('Show changes');
   });
 });
 

@@ -161,6 +161,32 @@ class LocalApiTests(TestCase):
         self.assertEqual(sequences, list(range(1, len(sequences) + 1)))
         self.assertTrue(Approval.objects.filter(session_id=session_id, status="pending").exists())
 
+    def test_bootstrap_includes_what_each_approval_wants_to_run(self):
+        tool = {"kind": "command", "name": "Bash", "detail": "git status", "description": ""}
+        append_events(
+            project_id=self.project.id,
+            agent_id=self.agent.id,
+            session_id=self.session.id,
+            events=[
+                EventInput(
+                    type="approval.requested",
+                    occurred_at=timezone.now(),
+                    payload={
+                        "approvalId": str(uuid.uuid4()),
+                        "title": title,
+                        "summary": "Run it",
+                        **extra,
+                    },
+                )
+                for title, extra in (("New", {"tool": tool}), ("From an older version", {}))
+            ],
+        )
+
+        response = self.client.get(f"/api/v1/projects/{self.project.id}/bootstrap/")
+
+        tools = {item["title"]: item["tool"] for item in response.json()["approvals"]}
+        self.assertEqual(tools, {"New": tool, "From an older version": None})
+
     def test_event_page_filters_and_uses_durable_cursor(self):
         append_events(
             project_id=self.project.id,
