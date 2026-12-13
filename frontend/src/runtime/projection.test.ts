@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { getInboxItems } from '../inbox/actions';
 import { fixtureAgents } from '../test/fixtures';
 import type { RuntimeEvent } from './contract';
-import { applyRuntimeEvent } from './projection';
+import { applyRuntimeEvent, applyStartedSession } from './projection';
 
 const base = {
   schemaVersion: 1 as const,
@@ -23,7 +24,7 @@ describe('runtime projections', () => {
     const agents = applyRuntimeEvent(applyRuntimeEvent(fixtureAgents, requested), waiting);
     const agent = agents.find((candidate) => candidate.id === base.agentId);
 
-    expect(agent?.data.status).toBe('Needs attention');
+    expect(agent?.data.status).toBe('Blocked');
     expect(agent?.data.actions).toContainEqual(expect.objectContaining({ id: 'approval-1', kind: 'approval' }));
   });
 
@@ -43,8 +44,32 @@ describe('runtime projections', () => {
     expect(agents.find((candidate) => candidate.id === base.agentId)?.data.actions?.map((action) => action.id)).toEqual(['review-campaign-engine']);
   });
 
+  it('keeps the reason of a failed session', () => {
+    const failed: RuntimeEvent = { ...base, type: 'session.failed', code: 'provider_failure', message: 'Not signed in.', recoverable: true };
+    const agent = applyRuntimeEvent(fixtureAgents, failed).find((candidate) => candidate.id === base.agentId);
+
+    expect(agent?.data.lastFailure).toEqual({ sessionId: 'session-1', message: 'Not signed in.', occurredAt: base.occurredAt });
+  });
+
   it('does not project events into another project', () => {
     const event: RuntimeEvent = { ...base, projectId: 'Project Beta', type: 'activity.reported', summary: 'Private event' };
     expect(applyRuntimeEvent(fixtureAgents, event)).toEqual(fixtureAgents);
+  });
+
+  it('does not give a new session the failure of the previous one', () => {
+    const failed: RuntimeEvent = { ...base, type: 'session.status_changed', status: 'failed' };
+    const started: RuntimeEvent = { ...base, eventId: 'event-2', sessionId: 'session-2', type: 'session.started', provider: 'Codex' };
+    const agent = [failed, started].reduce(applyRuntimeEvent, fixtureAgents).find((candidate) => candidate.id === base.agentId)!;
+
+    expect(agent.data).toMatchObject({ sessionId: 'session-2', sessionStatus: 'starting', status: 'Working' });
+    expect(getInboxItems([agent]).filter((item) => item.kind === 'error')).toEqual([]);
+  });
+
+  it('does not hide a session that failed before its start was confirmed', () => {
+    const failed: RuntimeEvent = { ...base, type: 'session.status_changed', status: 'failed' };
+    const data = applyRuntimeEvent(fixtureAgents, failed).find((candidate) => candidate.id === base.agentId)!.data;
+
+    expect(applyStartedSession(data, { id: 'session-1', status: 'starting' }, 'New task')).toMatchObject({ status: 'Blocked', sessionStatus: 'failed', task: 'New task' });
+    expect(applyStartedSession(data, { id: 'session-2', status: 'starting' }, 'New task')).toMatchObject({ status: 'Working', sessionStatus: 'starting', sessionId: 'session-2' });
   });
 });

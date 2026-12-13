@@ -1,0 +1,28 @@
+import { useEffect, useRef } from 'react';
+
+import type { InboxItem } from '../inbox/actions';
+import { playAttentionSound, unlockSound } from './sound';
+
+/** Plays a sound when an approval or an error enters Inbox. What was already there when the app
+ * loaded stays silent, and so does the same item arriving again. */
+export function useAttentionSound(items: InboxItem[], { enabled, loaded }: { enabled: boolean; loaded: boolean }): void {
+  const known = useRef<Set<string> | null>(null);
+
+  useEffect(() => {
+    if (!enabled) return;
+    window.addEventListener('pointerdown', unlockSound);
+    window.addEventListener('keydown', unlockSound);
+    return () => {
+      window.removeEventListener('pointerdown', unlockSound);
+      window.removeEventListener('keydown', unlockSound);
+    };
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    const urgent = items.filter((item) => item.kind === 'approval' || item.kind === 'error').map((item) => item.id);
+    const previous = known.current;
+    known.current = new Set([...(previous ?? []), ...urgent]);
+    if (enabled && previous && urgent.some((id) => !previous.has(id))) playAttentionSound();
+  }, [enabled, items, loaded]);
+}

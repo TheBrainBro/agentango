@@ -69,7 +69,7 @@ def send_instruction(*, project_id, agent_id, session_id, instruction, command_i
             return
     elif not _accepts_instructions(session):
         raise ValidationError({"session": "This session cannot accept instructions."})
-    supervisor.submit(provider, provider.send(instruction, command_id))
+    supervisor.submit(provider, provider.send(instruction, command_id, session.agent.model or None))
 
 
 def resume_session(*, project_id, agent_id, session_id, instruction, command_id):

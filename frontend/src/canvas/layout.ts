@@ -14,7 +14,6 @@ export type ProjectGroupData = {
   project: string;
   repositories: string[];
   agentCount: number;
-  attentionCount: number;
 };
 
 export type ProjectGroupNode = Node<ProjectGroupData, 'projectGroup'>;
@@ -73,9 +72,6 @@ export function buildProjectGroups(agents: AgentNode[]): ProjectGroupNode[] {
         project: projectAgents[0].data.projectName ?? project,
         repositories,
         agentCount: projectAgents.length,
-        attentionCount: projectAgents.filter(
-          (agent) => agent.data.status === 'Needs attention',
-        ).length,
       },
       draggable: false,
       selectable: false,

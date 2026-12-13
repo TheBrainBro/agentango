@@ -1,36 +1,44 @@
 import type { ApiApproval } from '../api/contracts';
-import type { AgentAction, AgentNode, AgentStatus } from '../types/canvas';
-import type { RuntimeEvent, RuntimeStatus } from './contract';
+import type { AgentAction, AgentData, AgentNode, AgentStatus, TimelineEntry } from '../types/canvas';
+import type { RuntimeEvent, RuntimeSession, RuntimeStatus } from './contract';
 import { isSessionEnded } from './session';
 
 export const agentStatusByRuntimeStatus: Record<RuntimeStatus, AgentStatus> = {
   starting: 'Working',
   running: 'Working',
-  waiting_for_input: 'Waiting',
-  waiting_for_approval: 'Needs attention',
+  waiting_for_input: 'Idle',
+  waiting_for_approval: 'Blocked',
   cancelling: 'Working',
   cancelled: 'Idle',
   completed: 'Idle',
-  failed: 'Needs attention',
-  disconnected: 'Needs attention',
+  failed: 'Blocked',
+  disconnected: 'Blocked',
 };
 
 export function applyRuntimeEvent(agents: AgentNode[], event: RuntimeEvent): AgentNode[] {
   return agents.map((agent) => {
     if (agent.id !== event.agentId || agent.data.project !== event.projectId) return agent;
     const data = { ...agent.data, origin: event.origin, sessionId: event.sessionId };
+    if (event.type === 'session.started') {
+      // The agent still has the status of its previous session, which can be a failure.
+      data.status = agentStatusByRuntimeStatus.starting;
+      data.sessionStatus = 'starting';
+    }
     if (event.type === 'session.status_changed') {
       data.status = agentStatusByRuntimeStatus[event.status];
       data.sessionStatus = event.status;
       // Nobody is waiting for these answers once the session ended or lost its process.
       if (isSessionEnded(event.status) || event.status === 'disconnected') data.actions = data.actions?.filter((action) => !action.resolvable);
     }
-    if (event.type === 'message.created') appendTransientEvent(data, `${event.role === 'user' ? 'You' : 'Agent'}: ${event.content}`);
-    if (event.type === 'activity.reported') appendTransientEvent(data, event.summary);
-    if (event.type === 'session.cancelled') appendTransientEvent(data, 'Session cancelled');
-    if (event.type === 'session.failed') appendTransientEvent(data, `Failed: ${event.message}`);
+    if (event.type === 'message.created') appendEntry(data, { id: event.eventId, type: event.role === 'user' ? 'user' : 'assistant', content: event.content });
+    if (event.type === 'activity.reported') appendEntry(data, { id: event.eventId, type: 'activity', content: event.summary, tool: event.tool });
+    if (event.type === 'session.cancelled') appendEntry(data, { id: event.eventId, type: 'activity', content: 'Session cancelled' });
+    if (event.type === 'session.failed') {
+      appendEntry(data, { id: event.eventId, type: 'error', content: event.message });
+      data.lastFailure = { sessionId: event.sessionId, message: event.message, occurredAt: event.occurredAt };
+    }
     if (event.type === 'approval.requested') {
-      const action = approvalAction({ id: event.approvalId, title: event.title, summary: event.summary });
+      const action = approvalAction({ id: event.approvalId, title: event.title, summary: event.summary, tool: event.tool });
       data.actions = [...(data.actions ?? []).filter((current) => current.id !== action.id), action];
     }
     if (event.type === 'approval.resolved') {
@@ -40,10 +48,17 @@ export function applyRuntimeEvent(agents: AgentNode[], event: RuntimeEvent): Age
   });
 }
 
-export function approvalAction(approval: Pick<ApiApproval, 'id' | 'title' | 'summary'>): AgentAction {
-  return { id: approval.id, kind: 'approval', title: approval.title, summary: approval.summary, age: 'Now', resolvable: true };
+/** Links the agent to the session that was just created. Its first events can arrive before the
+ * response that creates it, and they know better: a session can already have failed. */
+export function applyStartedSession(data: AgentData, session: Pick<RuntimeSession, 'id' | 'status'>, task: string): AgentData {
+  if (data.sessionId === session.id) return { ...data, task };
+  return { ...data, task, sessionId: session.id, sessionStatus: session.status, status: 'Working' };
 }
 
-function appendTransientEvent(data: AgentNode['data'], event: string): void {
-  data.events = [...data.events, event];
+export function approvalAction(approval: Pick<ApiApproval, 'id' | 'title' | 'summary'> & { tool?: ApiApproval['tool'] }): AgentAction {
+  return { id: approval.id, kind: 'approval', title: approval.title, summary: approval.summary, age: 'Now', resolvable: true, tool: approval.tool ?? undefined };
+}
+
+function appendEntry(data: AgentData, entry: TimelineEntry): void {
+  data.events = [...data.events, entry];
 }

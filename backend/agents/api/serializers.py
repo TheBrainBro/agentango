@@ -198,6 +198,10 @@ class ApprovalSerializer(serializers.ModelSerializer):
     sessionId = serializers.UUIDField(source="session_id")
     requestedAt = serializers.DateTimeField(source="requested_at")
     resolvedAt = serializers.DateTimeField(source="resolved_at")
+    # What the provider wants to run. Approvals from older versions do not have it.
+    tool = serializers.JSONField(
+        source="requested_event.payload.tool", read_only=True, default=None
+    )
 
     class Meta:
         model = Approval
@@ -208,6 +212,7 @@ class ApprovalSerializer(serializers.ModelSerializer):
             "sessionId",
             "title",
             "summary",
+            "tool",
             "status",
             "requestedAt",
             "resolvedAt",

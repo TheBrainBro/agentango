@@ -47,7 +47,7 @@ def start_simulated_session(*, project_id, agent_id, instruction, command_id):
             EventInput(
                 type="activity.reported",
                 occurred_at=now,
-                payload={"summary": "Simulated session initialized"},
+                payload={"summary": "Session started"},
             ),
         ],
     )

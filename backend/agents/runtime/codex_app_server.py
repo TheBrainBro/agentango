@@ -10,6 +10,7 @@ from agents.models import Session
 from agents.services.event_writer import EventInput
 
 from .base import SessionProvider
+from .tools import tool_call
 
 APPROVAL_METHODS = {
     "item/commandExecution/requestApproval": "command",
@@ -34,6 +35,7 @@ class CodexAppServerProvider(SessionProvider):
         self.process = None
         self.reader_task = None
         self.thread_id = None
+        self.turn_model = self.model
         self.pending_requests = {}
         self.message_buffers = {}
         self.reasoning_buffers = {}
@@ -89,6 +91,9 @@ class CodexAppServerProvider(SessionProvider):
         else:
             result = await self._request("thread/start", params)
         self.thread_id = result["thread"]["id"]
+        if resume_id and not self.model:
+            # The thread keeps its last model, which may not be the default.
+            self.turn_model = await self._default_model()
         await sync_to_async(Session.objects.filter(id=self.session_id).update)(
             provider_session_id=self.thread_id
         )
@@ -103,7 +108,7 @@ class CodexAppServerProvider(SessionProvider):
                 "input": [{"type": "text", "text": instruction}],
                 "approvalPolicy": "on-request",
                 "approvalsReviewer": self._approvals_reviewer,
-                "model": self.model,
+                "model": self.turn_model,
                 "effort": self.reasoning_effort,
             },
         )
@@ -118,6 +123,18 @@ class CodexAppServerProvider(SessionProvider):
             return
         await self._events(self._status("waiting_for_input"))
         await self._report_rate_limits()
+
+    async def _change_model(self, model):
+        self.turn_model = model or await self._default_model()
+
+    async def _default_model(self):
+        """A turn without a model keeps the previous one, so the default needs its name."""
+        result = await self._request("config/read", {"cwd": str(self.cwd), "includeLayers": False})
+        configured = result["config"].get("model")
+        if configured:
+            return configured
+        models = (await self._request("model/list", {}))["data"]
+        return next((item["model"] for item in models if item.get("isDefault")), None)
 
     async def _interrupt(self):
         if self.turn_id and self.process and self.process.returncode is None:
@@ -180,6 +197,11 @@ class CodexAppServerProvider(SessionProvider):
                     "approvalId": str(approval_id),
                     "title": f"Allow Codex {action}?",
                     "summary": _approval_summary(action, params),
+                    "tool": tool_call(
+                        "command" if action == "command" else "edit",
+                        detail=params.get("command"),
+                        description=params.get("reason"),
+                    ),
                 },
             ),
             self._status("waiting_for_approval"),
@@ -200,7 +222,7 @@ class CodexAppServerProvider(SessionProvider):
             item = params.get("item") or {}
             summary = _item_activity(item)
             if summary:
-                await self._events(self._activity(summary))
+                await self._events(self._activity(summary, _item_tool(item)))
         elif method == "item/completed":
             item = params.get("item") or {}
             if item.get("type") == "agentMessage":
@@ -211,7 +233,11 @@ class CodexAppServerProvider(SessionProvider):
             elif item.get("type") == "reasoning":
                 summary = self.reasoning_buffers.pop(str(item.get("id", "")), "").strip()
                 if summary:
-                    await self._events(self._activity(f"Reasoning summary: {summary[:500]}"))
+                    await self._events(
+                        self._activity(
+                            f"Reasoning summary: {summary[:500]}", tool_call("reasoning")
+                        )
+                    )
         elif method == "turn/completed":
             turn = params.get("turn") or {}
             if self.turn_completed and not self.turn_completed.done():
@@ -299,6 +325,15 @@ def _rpc_error_message(error):
     if isinstance(error, dict):
         return str(error.get("message") or "Codex App Server request failed.")
     return str(error)
+
+
+def _item_tool(item):
+    item_type = item.get("type")
+    if item_type == "commandExecution":
+        return tool_call("command", detail=item.get("command"))
+    if item_type == "fileChange":
+        return tool_call("edit")
+    return tool_call("tool", name=item.get("tool"))
 
 
 def _item_activity(item):

@@ -1,13 +1,13 @@
 import { Handle, Position, useViewportStore, type NodeProps } from '@xyflow/react';
-import { CircleAlert, Play, TimerReset } from 'lucide-react';
+import { CircleAlert, Pause, Play } from 'lucide-react';
 
+import { currentTask, presentAgentState } from '../runtime/presentation';
 import type { AgentNode as AgentNodeType } from '../types/canvas';
 
 const statusIcons = {
   Working: Play,
-  Waiting: TimerReset,
-  'Needs attention': CircleAlert,
-  Idle: TimerReset,
+  Blocked: CircleAlert,
+  Idle: Pause,
 };
 
 function zoomLevel(zoom: number): 'far' | 'middle' | 'near' {
@@ -24,9 +24,7 @@ export function AgentNode({ data, selected }: NodeProps<AgentNodeType>) {
 
   return (
     <article
-      className={`canvas-agent provider-${data.provider.toLowerCase()} status-${data.status
-        .toLowerCase()
-        .replaceAll(' ', '-')} ${selected ? 'is-selected' : ''}`}
+      className={`canvas-agent provider-${data.provider.toLowerCase()} status-${data.status.toLowerCase()} ${data.status === 'Blocked' ? 'needs-attention' : ''} ${selected ? 'is-selected' : ''}`}
       data-zoom-level={level}
       aria-label={`${data.name}, ${data.status}, ${data.task}`}
     >
@@ -41,14 +39,14 @@ export function AgentNode({ data, selected }: NodeProps<AgentNodeType>) {
             <strong>{data.name}</strong>
             <small>{data.projectName ?? data.project}</small>
           </span>
-          <span className="agent-status" title={data.status}>
-            <StatusIcon size={13} />
+          <span className="agent-status" title={presentAgentState(data).label}>
+            <StatusIcon size={13} aria-hidden="true" />
             {data.status}
           </span>
         </header>
         <div className="agent-task">
           <span>{data.task}</span>
-          <small>{data.status === 'Idle' ? 'Ready for a new task' : 'Current task'}</small>
+          <small>{currentTask(data) === null ? 'Ready for a new task' : 'Current task'}</small>
         </div>
       </div>
       <Handle type="source" position={Position.Right} aria-label="Outgoing connection" />

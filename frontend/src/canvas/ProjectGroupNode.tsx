@@ -23,7 +23,6 @@ export function ProjectGroupNode({ data }: NodeProps<ProjectGroupNodeType>) {
           <strong>{data.project}</strong>
           <small>Project</small>
         </span>
-        {data.attentionCount > 0 && <span className="project-attention">Needs attention</span>}
       </header>
     </section>
   );

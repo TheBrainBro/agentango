@@ -12,7 +12,7 @@ import {
   Settings,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import '@xyflow/react/dist/style.css';
@@ -36,6 +36,7 @@ import {
 } from './agents/creation';
 import { FocusView } from './focus/FocusView';
 import { selectFocusAgent } from './focus/selection';
+import { getInboxItems } from './inbox/actions';
 import { InboxView } from './inbox/InboxView';
 import { Onboarding } from './onboarding/Onboarding';
 import { AgentInspector } from './inspector/AgentInspector';
@@ -44,12 +45,15 @@ import {
   initialInspectorState,
   inspectorReducer,
 } from './inspector/state';
+import { playAttentionSound, unlockSound } from './notifications/sound';
+import { useAttentionSound } from './notifications/useAttentionSound';
 import { loadStoredValue } from './storage';
 import { loadNavigationState, saveNavigationState } from './navigation/storage';
 import { normalizeTheme, type Theme } from './theme';
 import type { AgentEdge, AgentNode } from './types/canvas';
 import { nodeFromApi, nodesFromBootstrap } from './runtime/bootstrap';
-import { applyRuntimeEvent } from './runtime/projection';
+import { applyRuntimeEvent, applyStartedSession } from './runtime/projection';
+import { ModelChanges } from './runtime/ModelChanges';
 import { RemoteRuntimeAdapter } from './runtime/RemoteRuntimeAdapter';
 import { needsNewSession } from './runtime/session';
 import { AgentangoApi } from './api/client';
@@ -101,6 +105,9 @@ function App() {
   const api = useMemo(() => new AgentangoApi(), []);
   const runtime = useMemo(() => new RemoteRuntimeAdapter(api, setRuntimeError), [api]);
   const flow = useReactFlow();
+  const modelChanges = useMemo(() => new ModelChanges(), []);
+  // Agents whose new session is still being created: the node does not have it yet.
+  const startingAgents = useRef(new Set<string>());
 
   const selectedAgent = nodes.find((node) => node.id === selected);
   const agent = inspectorOpen ? selectedAgent : undefined;
@@ -127,6 +134,9 @@ function App() {
       (edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target),
     );
   }, [edges, filteredNodes]);
+  // From every project, so nothing is missed while another project is selected.
+  const inboxItems = useMemo(() => getInboxItems(nodes), [nodes]);
+  useAttentionSound(inboxItems, { enabled: sound, loaded: localLoaded });
   const focusAgent = selectFocusAgent(filteredNodes, selected);
 
   const loadLocalData = useCallback(async () => {
@@ -218,8 +228,10 @@ function App() {
         setCreationPosition(null);
         setProject('All projects');
         openAgent(created.id);
-        const session = await runtime.start({ projectId: bootstrap.project.id, agentId: created.id, provider: created.provider, instruction: draft.instruction.trim() });
-        setNodes((current) => current.map((candidate) => candidate.id === created.id ? { ...candidate, data: { ...candidate.data, sessionId: session.id, status: 'Working' } } : candidate));
+        startingAgents.current.add(created.id);
+        const session = await runtime.start({ projectId: bootstrap.project.id, agentId: created.id, provider: created.provider, instruction: draft.instruction.trim() })
+          .finally(() => startingAgents.current.delete(created.id));
+        setNodes((current) => current.map((candidate) => candidate.id === created.id ? { ...candidate, data: applyStartedSession(candidate.data, session, candidate.data.task) } : candidate));
       }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
@@ -241,6 +253,13 @@ function App() {
     setCreating(false);
     setCreationPosition(null);
   }, []);
+
+  const changeSound = (enabled: boolean) => {
+    setSound(enabled);
+    if (!enabled) return;
+    unlockSound();
+    playAttentionSound();
+  };
 
   const closeContextMenu = useCallback(() => setMenu(null), []);
   const closeInspector = useCallback(() => setInspectorOpen(false), []);
@@ -277,6 +296,25 @@ function App() {
     setEdges((current) => changes.applyTo(current));
   };
 
+  const modelsOf = (node: AgentNode) => providers.find((provider) => provider.name === node.data.provider)?.configuration.models ?? [];
+
+  const changeModel = (agentId: string, model: string) => {
+    const target = nodes.find((node) => node.id === agentId);
+    if (!target) return;
+    const showModel = (value: string | undefined) => setNodes((current) => current.map((node) => node.id === agentId
+      ? { ...node, data: { ...node.data, model: value } }
+      : node));
+    setRuntimeError(null);
+    showModel(model);
+    void modelChanges.save({
+      agentId,
+      current: target.data.model,
+      model,
+      request: () => api.changeAgentModel(target.data.project, agentId, model),
+      onRevert: showModel,
+    }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+  };
+
   const submitInstruction = (agentId: string, instruction: string) => {
     const target = nodes.find((node) => node.id === agentId);
     if (!target || !instruction) return;
@@ -285,16 +323,24 @@ function App() {
       setRuntimeError(runtimeErrorMessage(error));
       dispatchInspector({ type: 'restore-instruction', agentId, value: instruction });
     };
+    const modelSaved = modelChanges.settled(agentId);
     if (needsNewSession(target.data)) {
-      void runtime.start({ projectId: target.data.project, agentId, provider: target.data.provider, instruction })
+      if (startingAgents.current.has(agentId)) {
+        // Later, because the composer clears the draft right after this.
+        queueMicrotask(() => handleRejection(new Error('This agent is still starting. Send the message again in a moment.')));
+        return;
+      }
+      startingAgents.current.add(agentId);
+      void modelSaved.then(() => runtime.start({ projectId: target.data.project, agentId, provider: target.data.provider, instruction }))
         .then((session) => setNodes((current) => current.map((candidate) => candidate.id === agentId ? {
           ...candidate,
-          data: { ...candidate.data, task: instruction, sessionId: session.id, sessionStatus: session.status, status: 'Working' },
+          data: applyStartedSession(candidate.data, session, instruction),
         } : candidate)))
-        .catch(handleRejection);
+        .catch(handleRejection)
+        .finally(() => startingAgents.current.delete(agentId));
       return;
     }
-    void runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId!, commandId: crypto.randomUUID(), instruction })
+    void modelSaved.then(() => runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId!, commandId: crypto.randomUUID(), instruction }))
       .catch(handleRejection);
   };
 
@@ -357,6 +403,9 @@ function App() {
               }}
             >
               {nextView}
+              {nextView === 'Inbox' && inboxItems.length > 0 && (
+                <span className="nav-badge">{inboxItems.length > 99 ? '99+' : inboxItems.length}<span className="sr-only"> pending</span></span>
+              )}
             </button>
           ))}
         </nav>
@@ -429,10 +478,12 @@ function App() {
           <FocusView
             agent={focusAgent}
             highlightedActionId={selectedAction}
+            models={focusAgent ? modelsOf(focusAgent) : []}
             session={focusAgent ? getInspectorSession(inspectorState, focusAgent.id) : undefined}
             onCreateAgent={() => openCreation('toolbar', flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }))}
             onAction={dispatchInspector}
             onInstruction={submitInstruction}
+            onModelChange={changeModel}
             onCancel={cancelSession}
             onArchive={archiveAgent}
             onDelete={deleteAgent}
@@ -468,10 +519,12 @@ function App() {
         <AgentInspector
           agent={agent}
           docked={inspectorState.docked}
+          models={modelsOf(agent)}
           session={inspectorSession}
           onAction={dispatchInspector}
           onClose={closeInspector}
           onInstruction={submitInstruction}
+          onModelChange={changeModel}
           onResolveApproval={resolveApproval}
           onOpenFocus={() => {
             setSelected(agent.id);
@@ -507,7 +560,7 @@ function App() {
           />
         ) : null;
       })()}
-      {settings && <SettingsDialog theme={theme} sound={sound} onThemeChange={setTheme} onSoundChange={setSound} onClose={() => setSettings(false)} />}
+      {settings && <SettingsDialog theme={theme} sound={sound} onThemeChange={setTheme} onSoundChange={changeSound} onClose={() => setSettings(false)} />}
       {edgeInfo && <RelationshipDetails edge={edgeInfo} agents={nodes} onClose={() => setEdgeInfo(null)} />}
     </div>
   );

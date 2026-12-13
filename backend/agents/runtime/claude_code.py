@@ -12,13 +12,43 @@ from claude_agent_sdk import (
     ResultMessage,
     SystemMessage,
 )
-from claude_agent_sdk.types import TextBlock, ThinkingBlock, ToolUseBlock
+from claude_agent_sdk.types import TextBlock, ToolUseBlock
 from django.utils import timezone
 
 from agents.models import Session
 from agents.services.event_writer import EventInput
 
 from .base import SessionProvider
+from .tools import tool_call
+
+TOOL_KINDS = {
+    "Bash": "command",
+    "Read": "read",
+    "Edit": "edit",
+    "MultiEdit": "edit",
+    "NotebookEdit": "edit",
+    "Write": "edit",
+    "Glob": "search",
+    "Grep": "search",
+    "WebFetch": "web",
+    "WebSearch": "web",
+    "Agent": "agent",
+    "Task": "agent",
+}
+# The only inputs that are shown. The others can be long or hold private data.
+DETAIL_KEYS = ("command", "file_path", "notebook_path", "pattern", "path", "url", "query")
+# Internal steps that say nothing to the user. The task ones surround a tool call that is
+# already in the timeline, and the interface shows on its own that the agent is thinking.
+HIDDEN_SYSTEM_STEPS = {
+    "hook_started",
+    "hook_response",
+    "init",
+    "task_started",
+    "task_progress",
+    "task_updated",
+    "task_notification",
+    "thinking_tokens",
+}
 
 
 class ClaudeCodeProvider(SessionProvider):
@@ -57,6 +87,9 @@ class ClaudeCodeProvider(SessionProvider):
                 return
             await self._receive(message)
 
+    async def _change_model(self, model):
+        await self.client.set_model(model)
+
     async def _interrupt(self):
         if self.client is not None:
             await self.client.interrupt()
@@ -78,16 +111,19 @@ class ClaudeCodeProvider(SessionProvider):
                         self._message("assistant", block.text, self.active_command_id)
                     )
                 elif isinstance(block, ToolUseBlock):
-                    await self._events(self._activity(_tool_activity(block.name, block.input)))
-                elif isinstance(block, ThinkingBlock):
-                    await self._events(self._activity("Reasoning about the next step"))
+                    await self._events(
+                        self._activity(
+                            _tool_activity(block.name, block.input),
+                            _tool_call(block.name, block.input),
+                        )
+                    )
         elif isinstance(message, SystemMessage) and message.subtype:
             summary = _system_activity(message.subtype)
             if summary:
                 await self._events(self._activity(summary))
         elif isinstance(message, ResultMessage):
             if message.is_error:
-                raise RuntimeError(message.result or "Claude Code could not complete the turn.")
+                raise RuntimeError(_turn_error(message))
             events = []
             if message.usage:
                 events.append(
@@ -128,6 +164,7 @@ class ClaudeCodeProvider(SessionProvider):
                     "approvalId": str(approval_id),
                     "title": f"Allow {tool_name}?",
                     "summary": _approval_summary(tool_name, input_data),
+                    "tool": _tool_call(tool_name, input_data),
                 },
             ),
             self._status("waiting_for_approval"),
@@ -138,6 +175,37 @@ class ClaudeCodeProvider(SessionProvider):
         if resolution == "approved":
             return PermissionResultAllow()
         return PermissionResultDeny(message="The user rejected this action.")
+
+
+def _turn_error(result):
+    """Say why a turn failed, with the reason Claude Code gives when there is one."""
+    if (result.terminal_reason or "").startswith("aborted"):
+        return "Claude Code was interrupted before it finished."
+    # The CLI mixes its own debugging lines with the reasons it writes for people.
+    # The SDK passes them as they come: some versions send one string, or blank lines.
+    raw_errors = [result.errors] if isinstance(result.errors, str) else result.errors or []
+    errors = [str(error).strip() for error in raw_errors]
+    errors = [error for error in errors if error and not error.startswith("[ede_diagnostic]")]
+    if errors:
+        return "\n".join(errors)
+    if result.result and result.result.strip():
+        return result.result.strip()
+    if result.api_error_status:
+        return f"The Claude API returned an error (HTTP {result.api_error_status})."
+    return "Claude Code stopped before finishing, and did not say why."
+
+
+def _tool_call(tool_name, input_data):
+    detail = next((input_data[key] for key in DETAIL_KEYS if input_data.get(key)), "")
+    if tool_name in ("Glob", "Grep") and input_data.get("pattern") and input_data.get("path"):
+        # The folder is often the reason why a search needs an approval.
+        detail = f"{input_data['pattern']} in {input_data['path']}"
+    return tool_call(
+        TOOL_KINDS.get(tool_name, "tool"),
+        name=tool_name,
+        detail=detail,
+        description=input_data.get("description"),
+    )
 
 
 def _approval_summary(tool_name, input_data):
@@ -152,6 +220,5 @@ def _tool_activity(tool_name, input_data):
 
 
 def _system_activity(subtype):
-    hidden = {"hook_started", "hook_response", "init"}
     normalized = str(subtype).lower()
-    return None if normalized in hidden else normalized.replace("_", " ").capitalize()
+    return None if normalized in HIDDEN_SYSTEM_STEPS else normalized.replace("_", " ").capitalize()

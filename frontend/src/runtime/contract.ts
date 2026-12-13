@@ -1,3 +1,5 @@
+import type { ToolCall } from '../types/canvas';
+
 export type DataOrigin = 'live' | 'simulated' | 'unavailable';
 
 export type CapabilitySupport = 'supported' | 'unsupported' | 'unknown';
@@ -51,8 +53,8 @@ export type RuntimeEvent =
   | (EventBase & { type: 'session.resumed' })
   | (EventBase & { type: 'session.status_changed'; status: RuntimeStatus })
   | (EventBase & { type: 'message.created'; role: 'user' | 'assistant' | 'system'; content: string; commandId: string })
-  | (EventBase & { type: 'activity.reported'; summary: string })
-  | (EventBase & { type: 'approval.requested'; approvalId: string; title: string; summary: string })
+  | (EventBase & { type: 'activity.reported'; summary: string; tool?: ToolCall })
+  | (EventBase & { type: 'approval.requested'; approvalId: string; title: string; summary: string; tool?: ToolCall })
   | (EventBase & { type: 'approval.resolved'; approvalId: string; resolution: 'approved' | 'rejected' })
   | (EventBase & { type: 'session.cancelled' })
   | (EventBase & { type: 'session.completed' })

@@ -17,11 +17,10 @@ describe('buildProjectGroups', () => {
     expect(groups[0].style?.height).toEqual(expect.any(Number));
   });
 
-  it('summarizes repositories and attention state', () => {
+  it('summarizes repositories', () => {
     const alpha = buildProjectGroups(fixtureAgents)[0];
 
     expect(alpha.data.repositories).toEqual(['campaign-service', 'customer-console']);
-    expect(alpha.data.attentionCount).toBe(1);
   });
 });
 
