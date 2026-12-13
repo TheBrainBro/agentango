@@ -29,7 +29,7 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET, PATCH, DELETE projects/{id}/agents/{id}/` | Read, change, archive (`{"status": "archived"}`) or delete an agent |
 | `GET, POST projects/{id}/sessions/` | List sessions, or start one with `agentId`, `instruction` and `commandId`. Filters: `agentId`, `status` |
 | `GET projects/{id}/sessions/{id}/` | One session |
-| `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction` and `commandId`. Reconnects the session if its process ended with the backend |
+| `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction` and `commandId`. Reconnects the session if its process ended, with the backend or after a failure |
 | `POST projects/{id}/sessions/{id}/resume/` | Reconnect a session with `instruction` and `commandId` |
 | `POST projects/{id}/sessions/{id}/stop/` | Stop what the agent is doing and keep the conversation |
 | `POST projects/{id}/sessions/{id}/cancel/` | End the conversation, with `commandId` |
@@ -77,7 +77,8 @@ older versions do not have `tool`.
 
 Session statuses: `starting`, `running`, `waiting_for_input`, `waiting_for_approval`,
 `cancelling`, `cancelled`, `completed`, `failed` and `disconnected`. A `disconnected` session lost its
-process but keeps its conversation, and accepts instructions.
+process, or its last turn failed, but it keeps its conversation and accepts instructions. A `failed`
+one had no conversation to keep.
 
 ## Errors
 

@@ -6,6 +6,7 @@ from pathlib import Path
 from asgiref.sync import sync_to_async
 from django.utils import timezone
 
+from agents.models import Session
 from agents.services.event_writer import EventInput, append_events
 
 from .tools import for_activity
@@ -13,6 +14,7 @@ from .tools import for_activity
 logger = logging.getLogger(__name__)
 
 INTERRUPT_TIMEOUT_SECONDS = 10
+OPEN_TIMEOUT_SECONDS = 60
 
 
 class SessionProvider:
@@ -54,15 +56,12 @@ class SessionProvider:
         async with self._turn_slot():
             if self.cancelled:
                 return
-            # A conversation that cannot be reopened now may be later, so it does not end.
-            failed_status = "disconnected" if resume_id else "failed"
             message = self._message("user", instruction, command_id)
             try:
                 if resume_id:
                     # Reopening takes seconds, and the user already sees this conversation.
                     await self._events(message, self._status("starting"))
-                await self._open(resume_id)
-                failed_status = "failed"
+                await self._open_in_time(resume_id)
                 if resume_id:
                     await self._events(
                         EventInput(type="session.resumed", occurred_at=timezone.now()),
@@ -80,7 +79,7 @@ class SessionProvider:
                     )
                 await self._turn(instruction, command_id)
             except Exception as error:
-                await self._fail(error, failed_status)
+                await self._fail(error)
 
     async def send(self, instruction, command_id, model=None):
         """Record the instruction now and run it when the current turn ends.
@@ -104,6 +103,16 @@ class SessionProvider:
                 await self._turn(instruction, command_id)
             except Exception as error:
                 await self._fail(error)
+
+    async def _open_in_time(self, resume_id):
+        """Open the provider, or fail: a turn cannot be stopped until its provider is open."""
+        try:
+            async with asyncio.timeout(OPEN_TIMEOUT_SECONDS) as limit:
+                await self._open(resume_id)
+        except TimeoutError as error:
+            if not limit.expired():
+                raise
+            raise RuntimeError(f"{self.name} took too long to start. Try again.") from error
 
     @asynccontextmanager
     async def _turn_slot(self):
@@ -190,8 +199,19 @@ class SessionProvider:
     async def _close(self):
         raise NotImplementedError
 
-    async def _fail(self, error, status="failed"):
+    async def _fail(self, error):
+        try:
+            # Before the status says that it can continue: the next instruction opens another
+            # process, and two of them must not use the same conversation.
+            await self._close()
+        except Exception:
+            logger.warning("Could not close session %s", self.session_id, exc_info=True)
         if not self.finished:
+            # The provider keeps the conversation once it gave it an id, so the next instruction
+            # reopens it.
+            can_reconnect = await sync_to_async(
+                Session.objects.filter(id=self.session_id).exclude(provider_session_id="").exists
+            )()
             await self._events(
                 EventInput(
                     type="session.failed",
@@ -202,9 +222,9 @@ class SessionProvider:
                         "recoverable": True,
                     },
                 ),
-                self._status(status),
+                self._status("disconnected" if can_reconnect else "failed"),
             )
-        await self._finish()
+        self.finished = True
 
     async def _finish(self):
         self.finished = True

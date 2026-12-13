@@ -71,7 +71,7 @@ def send_instruction(*, project_id, agent_id, session_id, instruction, command_i
             command_id=command_id,
         )
     if provider is None and session.status not in TERMINAL_RUNTIME_STATUSES:
-        # Its process ended with a previous run of the backend, but the conversation did not.
+        # Its process ended, with a failure or with the backend, but the conversation did not.
         provider, created = _connect(session, instruction, command_id, resume=True)
         if created:
             return
@@ -154,7 +154,7 @@ def cancel_session(*, project_id, agent_id, session_id, command_id):
     provider = supervisor.get(session_id)
     if provider is not None:
         return supervisor.submit(provider, provider.cancel())
-    # Its process ended with a previous run of the backend, so only the record is left to close.
+    # Its process ended, with a failure or with the backend, so only the record is left to close.
     now = timezone.now()
     append_events(
         project_id=project_id,

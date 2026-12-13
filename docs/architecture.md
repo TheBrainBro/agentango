@@ -51,11 +51,12 @@ failures and cancellation.
 Both check that the CLI is installed and signed in with its own status command. Agentango never
 reads credentials.
 
-Provider processes end with the backend, but the providers keep the conversations on disk and
+Provider processes end with the backend or after a failure, but the providers keep the conversations on disk and
 `Session.provider_session_id` points to them. An instruction for a session without a process
 reopens its conversation, and `supervisor.connect` makes sure that two requests share one process.
-If it cannot be reopened, the session becomes `disconnected` with the reason, and the next
-instruction tries again.
+If it cannot be reopened, or a turn fails, the session becomes `disconnected` with the reason, and
+the next instruction reopens it. It becomes `failed`, which is final, only when the provider had not
+given the conversation an id. A provider that takes more than 60 seconds to open counts as a failure.
 
 `runtime/recovery.py` closes what the previous run left half done, before the first request. A
 session that was working or waiting for an approval becomes `disconnected`, its approvals are
