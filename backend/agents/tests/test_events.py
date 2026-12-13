@@ -120,7 +120,7 @@ class EventWriterTests(TestCase):
         self.assertEqual(approval.status, "approved")
         self.assertIsNotNone(approval.resolved_event)
 
-    def test_finished_session_cancels_its_pending_approvals(self):
+    def test_finished_session_cancels_its_pending_answers(self):
         project, _, agent, session = create_domain()
         now = timezone.now()
 

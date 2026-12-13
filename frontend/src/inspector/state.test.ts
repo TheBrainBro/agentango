@@ -26,6 +26,14 @@ describe('inspector state', () => {
     expect(getInspectorSession(second, 'agent-campaign').instructionDraft).toBe('');
   });
 
+  it('keeps what is marked in each question', () => {
+    const drafts = [{ selected: ['develop'], usesOther: false, other: '' }];
+    const first = inspectorReducer(initialInspectorState, { type: 'set-answers', agentId: 'agent-campaign', questionId: 'one', drafts });
+    const second = inspectorReducer(first, { type: 'set-answers', agentId: 'agent-campaign', questionId: 'two', drafts: [] });
+
+    expect(getInspectorSession(second, 'agent-campaign').answerDrafts).toEqual({ one: drafts, two: [] });
+  });
+
   it('keeps drafts while toggling dock mode', () => {
     const withDraft = inspectorReducer(initialInspectorState, {
       type: 'set-instruction',

@@ -232,8 +232,8 @@ class ClaudeCodeProviderTests(TransactionTestCase):
     def test_keeps_waiting_while_another_approval_is_pending(self):
         async def pending(count):
             for _ in range(200):
-                if len(self.provider.pending_approvals) == count:
-                    return list(self.provider.pending_approvals)
+                if len(self.provider.pending_answers) == count:
+                    return list(self.provider.pending_answers)
                 await asyncio.sleep(0.01)
             self.fail(f"There were never {count} pending approvals.")
 
@@ -331,7 +331,7 @@ class ClaudeCodeProviderTests(TransactionTestCase):
 
         async_to_sync(scenario)()
 
-        self.assertEqual(self.provider.pending_approvals, {})
+        self.assertEqual(self.provider.pending_answers, {})
 
     def test_stopping_before_the_provider_is_ready_does_not_run_the_turn(self):
         async def connect(client):
@@ -363,7 +363,7 @@ class ClaudeCodeProviderTests(TransactionTestCase):
         self.session.refresh_from_db()
         self.assertEqual(self.session.status, RuntimeStatus.WAITING_FOR_INPUT)
         self.assertEqual(answers[0].behavior, "deny")
-        self.assertEqual(self.provider.pending_approvals, {})
+        self.assertEqual(self.provider.pending_answers, {})
         approval = Approval.objects.get(session=self.session)
         self.assertEqual(approval.status, ApprovalStatus.CANCELLED)
 

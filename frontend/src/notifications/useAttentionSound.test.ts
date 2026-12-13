@@ -17,7 +17,7 @@ function setup(initial: { items: InboxItem[]; enabled?: boolean; loaded?: boolea
 describe('Attention sound', () => {
   beforeEach(() => vi.mocked(playAttentionSound).mockClear());
 
-  it('sounds once for each new approval or error', () => {
+  it('sounds once for each new approval, question or error', () => {
     const { rerender } = setup({ items: [item('old')] });
     expect(playAttentionSound).not.toHaveBeenCalled();
 
@@ -27,6 +27,9 @@ describe('Attention sound', () => {
 
     rerender({ items: [item('failed', 'error')] });
     expect(playAttentionSound).toHaveBeenCalledTimes(2);
+
+    rerender({ items: [item('asked', 'question')] });
+    expect(playAttentionSound).toHaveBeenCalledTimes(3);
   });
 
   it('stays silent for what was pending when the app loaded', () => {

@@ -66,6 +66,14 @@ describe('agent state', () => {
     expect(presentAgentState({ status: 'Blocked', sessionStatus })).toEqual({ label, tone: 'blocked' });
   });
 
+  it('tells a question from an approval', () => {
+    const action = (kind: 'approval' | 'question') => ({ id: kind, kind, title: '', summary: '', age: '', resolvable: true });
+    const label = (...kinds: Array<'approval' | 'question'>) => presentAgentState({ status: 'Blocked', sessionStatus: 'waiting_for_approval', actions: kinds.map(action) }).label;
+
+    expect(label('question')).toBe('Waiting for your answer');
+    expect(label('question', 'approval')).toBe('Waiting for your approval');
+  });
+
   it('says that a disconnected session stopped with an error when it has one', () => {
     const lastFailure = { sessionId: 'session-1', message: 'Overloaded', occurredAt: '2026-01-01T00:00:00.000Z' };
     expect(presentAgentState({ status: 'Blocked', sessionStatus: 'disconnected', sessionId: 'session-1', lastFailure }).label).toBe('Stopped with an error');

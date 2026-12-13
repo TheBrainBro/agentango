@@ -8,7 +8,7 @@ const models = [{ id: '', name: 'Provider default' }, { id: 'opus', name: 'Opus'
 function renderComposer(props: Partial<Parameters<typeof Composer>[0]> = {}) {
   const onSubmit = vi.fn();
   const onModelChange = vi.fn();
-  render(<Composer draft=" Run the tests " model="" models={models} startsNewSession={false} onDraftChange={vi.fn()} onModelChange={onModelChange} onSubmit={onSubmit} {...props} />);
+  render(<Composer draft=" Run the tests " model="" models={models} startsNewSession={false} answersQuestion={false} onDraftChange={vi.fn()} onModelChange={onModelChange} onSubmit={onSubmit} {...props} />);
   return { onSubmit, onModelChange, input: screen.getByRole('textbox') };
 }
 

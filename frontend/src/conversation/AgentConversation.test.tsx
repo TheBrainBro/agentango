@@ -1,9 +1,11 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { fixtureAgents } from '../test/fixtures';
-import type { AgentAction, AgentNode } from '../types/canvas';
+import type { AgentAction, AgentNode, AgentQuestion } from '../types/canvas';
 import { AgentConversation } from './AgentConversation';
+import type { AnswerDraft } from './answers';
 import { AgentState } from './AgentState';
 
 const agentWith = (events: string[]): AgentNode & { data: { actions: AgentAction[] } } => ({
@@ -15,8 +17,10 @@ const agentWith = (events: string[]): AgentNode & { data: { actions: AgentAction
   },
 });
 
+const questionProps = { answerDrafts: {}, onAnswersChange: vi.fn(), onResolveQuestion: vi.fn(async () => true) };
+
 const conversation = (events: string[]) => (
-  <AgentConversation agent={agentWith(events)} draft="" models={[]} onDraftChange={vi.fn()} onModelChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} />
+  <AgentConversation agent={agentWith(events)} draft="" models={[]} onDraftChange={vi.fn()} onModelChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} {...questionProps} />
 );
 
 function sizeTimeline(timeline: HTMLElement) {
@@ -74,7 +78,7 @@ describe('Agent conversation', () => {
     const command = `gh issue list ${'--label example '.repeat(60)}--json number`;
     const agent = agentWith([]);
     agent.data.actions = [{ ...agent.data.actions[0], tool: { kind: 'command', name: 'Bash', detail: command, description: 'List issues' } }];
-    render(<AgentConversation agent={agent} draft="" models={[]} onDraftChange={vi.fn()} onModelChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} />);
+    render(<AgentConversation agent={agent} draft="" models={[]} onDraftChange={vi.fn()} onModelChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} {...questionProps} />);
     const terminal = screen.getByLabelText('Requested action');
 
     expect(terminal).toHaveTextContent(command);
@@ -85,7 +89,7 @@ describe('Agent conversation', () => {
   it('shows the reason of an approval once when there is nothing else to show', () => {
     const agent = agentWith([]);
     agent.data.actions = [{ ...agent.data.actions[0], summary: 'Codex wants to perform a file change. Fix the tests', tool: { kind: 'edit', name: '', detail: '', description: 'Fix the tests' } }];
-    render(<AgentConversation agent={agent} draft="" models={[]} onDraftChange={vi.fn()} onModelChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} />);
+    render(<AgentConversation agent={agent} draft="" models={[]} onDraftChange={vi.fn()} onModelChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} {...questionProps} />);
 
     expect(screen.getAllByText(/Fix the tests/)).toHaveLength(1);
   });
@@ -93,7 +97,7 @@ describe('Agent conversation', () => {
   it('shows the message of the user as a bubble, without a visible label', () => {
     const agent = agentWith([]);
     agent.data.events = [{ id: '1', type: 'user', content: 'Review the issues' }];
-    render(<AgentConversation agent={agent} draft="" models={[]} onDraftChange={vi.fn()} onModelChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} />);
+    render(<AgentConversation agent={agent} draft="" models={[]} onDraftChange={vi.fn()} onModelChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} {...questionProps} />);
 
     expect(screen.getByText('Review the issues').closest('li')).toHaveClass('is-user');
     expect(screen.getByText(/Your message/)).toHaveClass('sr-only');
@@ -102,13 +106,100 @@ describe('Agent conversation', () => {
   it('shows that the agent is thinking only while it works', () => {
     const agent = agentWith(['First']);
     const show = (data: Partial<AgentNode['data']>) => (
-      <AgentConversation agent={{ ...agent, data: { ...agent.data, actions: [], ...data } }} draft="" models={[]} onDraftChange={vi.fn()} onModelChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} />
+      <AgentConversation agent={{ ...agent, data: { ...agent.data, actions: [], ...data } }} draft="" models={[]} onDraftChange={vi.fn()} onModelChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} {...questionProps} />
     );
     const { rerender } = render(show({ status: 'Working', sessionStatus: 'running' }));
     expect(screen.getByText('Thinking…')).toBeInTheDocument();
 
     rerender(show({ status: 'Idle', sessionStatus: 'waiting_for_input' }));
     expect(screen.queryByText('Thinking…')).not.toBeInTheDocument();
+  });
+});
+
+describe('Agent questions', () => {
+  const options = (...labels: string[]) => labels.map((label) => ({ label, description: `About ${label}` }));
+  const base: AgentQuestion = { question: 'Which base?', header: 'Base', options: options('develop', 'main'), multiSelect: false, allowOther: true, isSecret: false };
+  const checks: AgentQuestion = { ...base, question: 'Which checks?', options: options('lint', 'tests', 'build'), multiSelect: true };
+
+  function Asking({ questions, onResolve }: { questions: AgentQuestion[]; onResolve: () => Promise<boolean> }) {
+    const [answerDrafts, setAnswerDrafts] = useState<Record<string, AnswerDraft[]>>({});
+    const agent = agentWith([]);
+    agent.data.actions = [{ id: 'question-1', kind: 'question', title: '', summary: '', age: '', resolvable: true, questions }];
+    return (
+      <AgentConversation
+        agent={agent} draft="" models={[]} onDraftChange={vi.fn()} onModelChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()}
+        answerDrafts={answerDrafts}
+        onAnswersChange={(id, drafts) => setAnswerDrafts((current) => ({ ...current, [id]: drafts }))}
+        onResolveQuestion={onResolve}
+      />
+    );
+  }
+
+  it('sends every answer together: one option, several and a text of its own', async () => {
+    const onResolve = vi.fn(async () => false);
+    render(<Asking questions={[base, checks]} onResolve={onResolve} />);
+    const send = screen.getByRole('button', { name: 'Send answer' });
+
+    fireEvent.click(screen.getByRole('radio', { name: /develop/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /main/ }));
+    expect(send).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /build/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /lint/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Other' }));
+    expect(send).toBeDisabled();
+
+    fireEvent.change(screen.getAllByRole('textbox', { name: 'Your own answer' })[1], { target: { value: ' types ' } });
+    fireEvent.click(send);
+    expect(send).toBeDisabled();
+    expect(onResolve).toHaveBeenCalledExactlyOnceWith('question-1', { resolution: 'answered', answers: [['main'], ['lint', 'build', 'types']] });
+    await waitFor(() => expect(send).toBeEnabled());
+  });
+
+  it('uses a written answer instead of the option that was chosen', async () => {
+    const onResolve = vi.fn(async () => true);
+    render(<Asking questions={[base]} onResolve={onResolve} />);
+
+    fireEvent.click(screen.getByRole('radio', { name: /develop/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your own answer' }), { target: { value: 'staging' } });
+    expect(screen.getByRole('radio', { name: /develop/ })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }));
+
+    await waitFor(() => expect(onResolve).toHaveBeenCalledWith('question-1', { resolution: 'answered', answers: [['staging']] }));
+  });
+
+  it('does not take a second reply while the accepted one is on its way', async () => {
+    const onResolve = vi.fn(async () => true);
+    render(<Asking questions={[base]} onResolve={onResolve} />);
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Skip' })); });
+
+    expect(screen.getByRole('button', { name: 'Skip' })).toBeDisabled();
+  });
+
+  it('can be skipped, or answered in the composer', async () => {
+    const onResolve = vi.fn(async () => true);
+    render(<Asking questions={[base]} onResolve={onResolve} />);
+    expect(screen.getByPlaceholderText('Or answer in your own words...')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    await waitFor(() => expect(onResolve).toHaveBeenCalledWith('question-1', { resolution: 'skipped' }));
+  });
+
+  it.each([
+    [{ status: 'answered', answers: [['lint', 'types']] }, false, 'lint, types'],
+    [{ status: 'answered', answers: [[]] }, true, 'Hidden answer'],
+    [{ status: 'answered', response: 'Whatever is faster' }, false, 'Answered in your message'],
+    [{ status: 'skipped' }, false, 'Skipped'],
+    [{ status: 'cancelled' }, false, 'Not answered'],
+  ] as const)('keeps how it ended in the timeline: %o', (outcome, isSecret, text) => {
+    const agent = agentWith([]);
+    const record = { ...outcome, answers: 'answers' in outcome ? outcome.answers.map((answer) => [...answer]) : undefined };
+    agent.data.events = [{ id: '1', type: 'question', content: checks.question, question: { questions: [{ ...checks, isSecret }], ...record } }];
+    render(<AgentConversation agent={agent} draft="" models={[]} onDraftChange={vi.fn()} onModelChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} {...questionProps} />);
+
+    expect(screen.getByText('Which checks?')).toBeInTheDocument();
+    expect(screen.getByText(text)).toBeInTheDocument();
   });
 });
 

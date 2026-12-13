@@ -42,6 +42,7 @@ def complete_turn(turn_id, content="Mock Codex response"):
 
 
 approval_request_id = None
+question_request_id = None
 active_turn_id = None
 for raw_line in sys.stdin:
     message = json.loads(raw_line)
@@ -97,6 +98,43 @@ for raw_line in sys.stdin:
                     },
                 }
             )
+        elif instruction == "ask a question":
+            question_request_id = 901
+            options = [
+                {"label": "develop", "description": "The default"},
+                {"label": "main", "description": "Production"},
+            ]
+            send(
+                {
+                    "id": question_request_id,
+                    "method": "item/tool/requestUserInput",
+                    "params": {
+                        "threadId": "thread-mock",
+                        "turnId": active_turn_id,
+                        "itemId": "question-1",
+                        "isBlocking": False,
+                        "autoResolutionMs": None,
+                        "questions": [
+                            {
+                                "id": "base",
+                                "header": "Base",
+                                "question": "Which base?",
+                                "isOther": True,
+                                "isSecret": False,
+                                "options": options,
+                            },
+                            {
+                                "id": "token",
+                                "header": "Token",
+                                "question": "Which token?",
+                                "isOther": False,
+                                "isSecret": True,
+                                "options": None,
+                            },
+                        ],
+                    },
+                }
+            )
         elif instruction == "reconnect":
             send(
                 {
@@ -123,6 +161,8 @@ for raw_line in sys.stdin:
             complete_turn(active_turn_id)
     elif request_id == approval_request_id:
         complete_turn(active_turn_id, f"Approval decision: {message['result']['decision']}")
+    elif request_id == question_request_id:
+        complete_turn(active_turn_id, f"Answers: {json.dumps(message['result']['answers'])}")
     elif method == "turn/interrupt":
         send({"id": request_id, "result": {}})
         send(

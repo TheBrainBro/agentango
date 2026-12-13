@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { getInboxItems } from '../inbox/actions';
 import { fixtureAgents } from '../test/fixtures';
 import type { RuntimeEvent } from './contract';
+import { isVisibleEntry } from './presentation';
 import { applyRuntimeEvent, applyStartedSession } from './projection';
 
 const base = {
@@ -52,6 +53,28 @@ describe('runtime projections', () => {
     const agents = [requested, stopped].reduce(applyRuntimeEvent, fixtureAgents);
 
     expect(agents.find((candidate) => candidate.id === base.agentId)?.data.actions?.map((action) => action.id)).toEqual(['review-campaign-engine']);
+  });
+
+  it('lists a question until it is answered and then keeps it in the timeline', () => {
+    const question = { question: 'Which base?', header: 'Base', options: [{ label: 'develop', description: '' }, { label: 'main', description: '' }], multiSelect: false, allowOther: true, isSecret: false };
+    const requested: RuntimeEvent = { ...base, type: 'question.requested', questionId: 'question-1', questions: [question] };
+    const waiting: RuntimeEvent = { ...base, eventId: 'event-2', sequence: 2, type: 'session.status_changed', status: 'waiting_for_approval' };
+    const agentOf = (events: RuntimeEvent[]) => events.reduce(applyRuntimeEvent, fixtureAgents).filter((candidate) => candidate.id === base.agentId);
+    const pending = agentOf([requested, waiting]);
+
+    expect(pending[0].data.status).toBe('Blocked');
+    expect(getInboxItems(pending)[0]).toMatchObject({ id: 'question-1', kind: 'question', title: 'Which base?', summary: 'develop · main' });
+    expect(pending[0].data.events.filter(isVisibleEntry).some((entry) => entry.type === 'question')).toBe(false);
+
+    const resolved: RuntimeEvent = { ...base, eventId: 'event-3', sequence: 3, type: 'question.resolved', questionId: 'question-1', resolution: 'answered', answers: [['main']] };
+    const [answered] = agentOf([requested, waiting, resolved]);
+    expect(answered.data.actions?.some((action) => action.kind === 'question')).toBe(false);
+    expect(answered.data.events.filter(isVisibleEntry).at(-1)?.question).toMatchObject({ status: 'answered', answers: [['main']] });
+
+    const stopped: RuntimeEvent = { ...base, eventId: 'event-3', sequence: 3, type: 'session.status_changed', status: 'waiting_for_input' };
+    const [cancelled] = agentOf([requested, waiting, stopped]);
+    expect(cancelled.data.actions?.some((action) => action.kind === 'question')).toBe(false);
+    expect(cancelled.data.events.at(-1)?.question?.status).toBe('cancelled');
   });
 
   it('keeps the reason of a failed session', () => {
