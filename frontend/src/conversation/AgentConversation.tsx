@@ -1,17 +1,19 @@
-import { Send } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 import { isVisibleEntry, progressLabel } from '../runtime/presentation';
 import { needsNewSession } from '../runtime/session';
 import type { AgentNode } from '../types/canvas';
+import { Composer, type ModelOption } from './Composer';
 import { PendingApproval } from './PendingApproval';
 import { TimelineItem } from './TimelineItem';
 
 type AgentConversationProps = {
   agent: AgentNode;
   draft: string;
+  models: ModelOption[];
   highlightedActionId?: string | null;
   onDraftChange: (value: string) => void;
+  onModelChange: (model: string) => void;
   onSubmit: (instruction: string) => void;
   onResolveApproval: (approvalId: string, resolution: 'approved' | 'rejected') => void;
 };
@@ -22,16 +24,16 @@ const BOTTOM_TOLERANCE_PX = 40;
 export function AgentConversation({
   agent,
   draft,
+  models,
   highlightedActionId = null,
   onDraftChange,
+  onModelChange,
   onSubmit,
   onResolveApproval,
 }: AgentConversationProps) {
-  const composerId = useId();
   const scrollRef = useRef<HTMLDivElement>(null);
   const highlightedRef = useRef<HTMLElement>(null);
   const followsLatest = useRef(true);
-  const startsNewSession = needsNewSession(agent.data);
   const approvals = agent.data.actions?.filter((action) => action.kind === 'approval' && action.resolvable) ?? [];
   const visibleEntries = agent.data.events.filter(isVisibleEntry);
   const progress = progressLabel(agent.data, visibleEntries.at(-1));
@@ -61,10 +63,7 @@ export function AgentConversation({
     if (highlightedActionId) highlightedRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [highlightedActionId]);
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const instruction = draft.trim();
-    if (!instruction) return;
+  const submit = (instruction: string) => {
     followsLatest.current = true;
     onSubmit(instruction);
   };
@@ -104,18 +103,15 @@ export function AgentConversation({
               ))}
             </div>
           )}
-          <form className="conversation-composer" onSubmit={submit}>
-            <label htmlFor={composerId}>What should this agent do next?</label>
-            <textarea
-              id={composerId}
-              value={draft}
-              onChange={(event) => onDraftChange(event.target.value)}
-              placeholder={startsNewSession ? 'Describe the next task...' : 'Add context or ask for the next step...'}
-            />
-            <div className="composer-footer">
-              <button className="primary" type="submit" disabled={!draft.trim()}><Send size={15} /> {startsNewSession ? 'Start task' : 'Send'}</button>
-            </div>
-          </form>
+          <Composer
+            draft={draft}
+            model={agent.data.model ?? ''}
+            models={models}
+            startsNewSession={needsNewSession(agent.data)}
+            onDraftChange={onDraftChange}
+            onModelChange={onModelChange}
+            onSubmit={submit}
+          />
         </div>
       </div>
     </div>

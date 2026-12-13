@@ -11,14 +11,14 @@ development.
 
 - **Agents on a canvas.** Claude Code and Codex agents, each with its own codebase, model,
   reasoning effort and approval mode.
-- **Live sessions.** Start a task, send follow-up instructions and cancel. Messages, activity and
+- **Live sessions.** Start a task, send follow-up instructions, change the model and cancel. Messages, activity and
   usage arrive as they happen and are stored locally.
 - **Approvals.** Commands and file changes that need permission wait for you in Inbox, Focus and
   the canvas inspector. Nothing is approved on its own unless you choose `Auto review safe
   actions`, which uses the provider's own review mode.
 - **Focus and Inbox.** One agent at a time, or everything that needs your attention: approvals
-  and sessions that stopped with an error. On the canvas, those agents have a pulsing red
-  border.
+  and sessions that stopped with an error. On the canvas, those agents say
+  `Blocked` and have a pulsing red border.
 - **Sounds.** Optional, when an agent needs your approval or stops with an error, while Agentango
   is open in the browser.
 

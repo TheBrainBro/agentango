@@ -6,13 +6,13 @@ import { isSessionEnded } from './session';
 export const agentStatusByRuntimeStatus: Record<RuntimeStatus, AgentStatus> = {
   starting: 'Working',
   running: 'Working',
-  waiting_for_input: 'Waiting',
-  waiting_for_approval: 'Needs attention',
+  waiting_for_input: 'Idle',
+  waiting_for_approval: 'Blocked',
   cancelling: 'Working',
   cancelled: 'Idle',
   completed: 'Idle',
-  failed: 'Needs attention',
-  disconnected: 'Needs attention',
+  failed: 'Blocked',
+  disconnected: 'Blocked',
 };
 
 export function applyRuntimeEvent(agents: AgentNode[], event: RuntimeEvent): AgentNode[] {

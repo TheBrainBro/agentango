@@ -410,11 +410,6 @@ html[data-theme='dark'] .inbox-copy code { color: #b5bac5; }
 
 .timeline-entry.is-error .timeline-icon { background: #fdebec; color: #c9343a; }
 
-.composer-footer {
-  display: flex;
-  justify-content: flex-end;
-}
-
 .simulation-banner {
   display: flex;
   align-items: center;
@@ -580,7 +575,7 @@ html[data-theme='dark'] .environment-flow i {
 }
 
 .agent-state.tone-working { background: #269b72; }
-.agent-state.tone-attention { background: #e5484d; }
+.agent-state.tone-blocked { background: #e5484d; }
 
 /* When the window is too short for the dock, everything scrolls so the composer can be reached. */
 .conversation {
@@ -608,9 +603,54 @@ html[data-theme='dark'] .environment-flow i {
   padding: 14px 0 16px;
 }
 
-.conversation-composer { margin: 0; }
-.conversation-composer label { font-size: 12px; font-weight: 650; }
-.conversation-composer textarea { min-height: 64px; max-height: 30vh; }
+.conversation-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  border: 1px solid #dfe2e8;
+  border-radius: 18px;
+  background: white;
+  padding: 10px 10px 8px;
+}
+
+.conversation-composer:focus-within { border-color: #7d6cdf; box-shadow: 0 0 0 1px #7d6cdf; }
+
+/* The box has the border and shows the focus of the text. It grows with the text where the browser can. */
+.conversation-composer .composer-input {
+  width: 100%;
+  min-height: calc(2lh + 4px);
+  max-height: 30vh;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  padding: 2px 6px;
+  line-height: 1.5;
+  resize: none;
+  field-sizing: content;
+}
+
+.composer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.conversation-composer .composer-model {
+  width: auto;
+  max-width: 22ch;
+  border: 0;
+  background: transparent;
+  padding: 6px;
+  color: #656b77;
+  font-size: 12px;
+  cursor: pointer;
+  field-sizing: content;
+}
+
+.conversation-composer .composer-model:hover { background: #edf0f5; }
+.composer-send { width: 34px; height: 34px; flex: none; border-radius: 50%; padding: 0; }
 
 .pending-approvals {
   display: flex;
@@ -949,6 +989,21 @@ html[data-theme='dark'] .environment-empty { border-color: #343946; }
 
 html:not([data-theme]) .progress-indicator,
 html[data-theme='dark'] .progress-indicator { --shine: #e8eaf0; }
+
+html:not([data-theme]) .conversation-composer,
+html[data-theme='dark'] .conversation-composer { border-color: #343946; background: #14171e; }
+
+html:not([data-theme]) .conversation-composer:focus-within,
+html[data-theme='dark'] .conversation-composer:focus-within { border-color: #7d6cdf; }
+
+html:not([data-theme]) .conversation-composer .composer-model,
+html[data-theme='dark'] .conversation-composer .composer-model { color: #b5bac5; }
+
+html:not([data-theme]) .conversation-composer .composer-model:hover,
+html[data-theme='dark'] .conversation-composer .composer-model:hover { background: #262a34; }
+
+html:not([data-theme]) .composer-model option,
+html[data-theme='dark'] .composer-model option { background: #1a1d25; color: #e8eaf0; }
 
 html:not([data-theme]) .markdown a,
 html[data-theme='dark'] .markdown a { color: #b7abf8; }

@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 
 import type { AgentNode } from '../types/canvas';
 import { AgentState } from '../conversation/AgentState';
+import type { ModelOption } from '../conversation/Composer';
 import { ActivityTab } from './ActivityTab';
 import { EnvironmentsTab } from './EnvironmentsTab';
 import {
@@ -14,10 +15,12 @@ import {
 type AgentInspectorProps = {
   agent: AgentNode;
   docked: boolean;
+  models: ModelOption[];
   session: AgentInspectorSession;
   onAction: (action: InspectorAction) => void;
   onClose: () => void;
   onInstruction: (agentId: string, instruction: string) => void;
+  onModelChange: (agentId: string, model: string) => void;
   onOpenFocus: () => void;
   onResolveApproval: (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => void;
 };
@@ -30,10 +33,12 @@ type AgentScopedAction =
 export function AgentInspector({
   agent,
   docked,
+  models,
   session,
   onAction,
   onClose,
   onInstruction,
+  onModelChange,
   onOpenFocus,
   onResolveApproval,
 }: AgentInspectorProps) {
@@ -108,6 +113,8 @@ export function AgentInspector({
           <ActivityTab
             agent={agent}
             draft={session.instructionDraft}
+            models={models}
+            onModelChange={(model) => onModelChange(agent.id, model)}
             onDraftChange={(value) =>
               dispatchForAgent({ type: 'set-instruction', value })
             }

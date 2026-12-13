@@ -1,12 +1,13 @@
 import { Handle, Position, useViewportStore, type NodeProps } from '@xyflow/react';
-import { Play, TimerReset } from 'lucide-react';
+import { CircleAlert, Pause, Play } from 'lucide-react';
 
+import { currentTask, presentAgentState } from '../runtime/presentation';
 import type { AgentNode as AgentNodeType } from '../types/canvas';
 
 const statusIcons = {
   Working: Play,
-  Waiting: TimerReset,
-  Idle: TimerReset,
+  Blocked: CircleAlert,
+  Idle: Pause,
 };
 
 function zoomLevel(zoom: number): 'far' | 'middle' | 'near' {
@@ -17,16 +18,13 @@ function zoomLevel(zoom: number): 'far' | 'middle' | 'near' {
 
 export function AgentNode({ data, selected }: NodeProps<AgentNodeType>) {
   const zoom = useViewportStore((state) => state.transform[2]);
-  // The border already says that the agent needs attention.
-  const StatusIcon = data.status === 'Needs attention' ? null : statusIcons[data.status];
+  const StatusIcon = statusIcons[data.status];
   const level = zoomLevel(zoom);
   const initials = data.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 
   return (
     <article
-      className={`canvas-agent provider-${data.provider.toLowerCase()} status-${data.status
-        .toLowerCase()
-        .replaceAll(' ', '-')} ${data.status === 'Needs attention' ? 'needs-attention' : ''} ${selected ? 'is-selected' : ''}`}
+      className={`canvas-agent provider-${data.provider.toLowerCase()} status-${data.status.toLowerCase()} ${data.status === 'Blocked' ? 'needs-attention' : ''} ${selected ? 'is-selected' : ''}`}
       data-zoom-level={level}
       aria-label={`${data.name}, ${data.status}, ${data.task}`}
     >
@@ -41,16 +39,14 @@ export function AgentNode({ data, selected }: NodeProps<AgentNodeType>) {
             <strong>{data.name}</strong>
             <small>{data.projectName ?? data.project}</small>
           </span>
-          {StatusIcon && (
-            <span className="agent-status" title={data.status}>
-              <StatusIcon size={13} />
-              {data.status}
-            </span>
-          )}
+          <span className="agent-status" title={presentAgentState(data).label}>
+            <StatusIcon size={13} aria-hidden="true" />
+            {data.status}
+          </span>
         </header>
         <div className="agent-task">
           <span>{data.task}</span>
-          <small>{data.status === 'Idle' ? 'Ready for a new task' : 'Current task'}</small>
+          <small>{currentTask(data) === null ? 'Ready for a new task' : 'Current task'}</small>
         </div>
       </div>
       <Handle type="source" position={Position.Right} aria-label="Outgoing connection" />

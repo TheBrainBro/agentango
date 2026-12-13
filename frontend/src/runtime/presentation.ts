@@ -1,10 +1,16 @@
 import type { AgentData, TimelineEntry, ToolKind } from '../types/canvas';
+import { needsNewSession } from './session';
 
 const internalSteps = /^(hook started|hook response|init|task (started|progress|updated|notification)|thinking tokens|reasoning about the next step)$/i;
 
 /** Hides the internal provider steps that older versions stored as activity. */
 export function isVisibleEntry(entry: TimelineEntry): boolean {
   return entry.type !== 'activity' || !internalSteps.test(entry.content.trim());
+}
+
+/** The task of the open session, or null when the agent can take a new one. */
+export function currentTask(data: AgentData): string | null {
+  return data.status === 'Idle' && needsNewSession(data) ? null : data.task;
 }
 
 /** What the agent does right now, or null when it is not working. */
@@ -34,14 +40,14 @@ export function entryLabel(entry: TimelineEntry): string {
   return entry.tool.description || toolLabels[entry.tool.kind] || 'Activity';
 }
 
-export type AgentStatePresentation = { label: string; tone: 'working' | 'waiting' | 'attention' | 'idle' };
+export type AgentStatePresentation = { label: string; tone: 'working' | 'blocked' | 'idle' };
 
-const tones = { Working: 'working', Waiting: 'waiting', 'Needs attention': 'attention', Idle: 'idle' } as const;
+const tones = { Working: 'working', Blocked: 'blocked', Idle: 'idle' } as const;
 
-/** Says why an agent needs attention instead of only that it does. */
+/** Says why an agent is blocked instead of only that it is. */
 export function presentAgentState({ status, sessionStatus }: Pick<AgentData, 'status' | 'sessionStatus'>): AgentStatePresentation {
   const tone = tones[status];
-  if (tone !== 'attention') return { label: status, tone };
+  if (tone !== 'blocked') return { label: status, tone };
   if (sessionStatus === 'failed') return { label: 'Stopped with an error', tone };
   if (sessionStatus === 'disconnected') return { label: 'Connection lost', tone };
   if (sessionStatus === 'waiting_for_approval') return { label: 'Waiting for your approval', tone };

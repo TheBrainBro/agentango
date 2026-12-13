@@ -110,6 +110,11 @@
   color: #147451;
 }
 
+.status-blocked .agent-status {
+  background: #fdebec;
+  color: #b4232a;
+}
+
 .agent-task {
   margin-top: 12px;
   min-width: 0;
@@ -382,6 +387,18 @@ html:not([data-theme]) .agent-status,
 html[data-theme='dark'] .agent-status {
   background: #2a2e38;
   color: #b7bdc8;
+}
+
+html:not([data-theme]) .status-working .agent-status,
+html[data-theme='dark'] .status-working .agent-status {
+  background: rgba(38, 155, 114, .2);
+  color: #6fdcb0;
+}
+
+html:not([data-theme]) .status-blocked .agent-status,
+html[data-theme='dark'] .status-blocked .agent-status {
+  background: rgba(229, 72, 77, .2);
+  color: #f7999d;
 }
 
 html:not([data-theme]) .react-flow__controls,

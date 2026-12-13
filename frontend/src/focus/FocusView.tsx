@@ -2,17 +2,21 @@ import { Archive, Bot, GitBranch, MessageSquare, Plus, Square, Trash2 } from 'lu
 
 import { AgentConversation } from '../conversation/AgentConversation';
 import { AgentState } from '../conversation/AgentState';
+import type { ModelOption } from '../conversation/Composer';
 import type { AgentInspectorSession, InspectorAction } from '../inspector/state';
 import type { AgentNode } from '../types/canvas';
+import { currentTask } from '../runtime/presentation';
 import { needsNewSession } from '../runtime/session';
 
 type FocusViewProps = {
   agent?: AgentNode;
   highlightedActionId: string | null;
+  models: ModelOption[];
   session?: AgentInspectorSession;
   onCreateAgent: () => void;
   onAction: (action: InspectorAction) => void;
   onInstruction: (agentId: string, instruction: string) => void;
+  onModelChange: (agentId: string, model: string) => void;
   onCancel: (agentId: string) => void;
   onArchive: (agentId: string) => void;
   onDelete: (agentId: string) => void;
@@ -22,10 +26,12 @@ type FocusViewProps = {
 export function FocusView({
   agent,
   highlightedActionId,
+  models,
   session,
   onCreateAgent,
   onAction,
   onInstruction,
+  onModelChange,
   onCancel,
   onArchive,
   onDelete,
@@ -43,7 +49,7 @@ export function FocusView({
   }
 
   const startsNewSession = needsNewSession(agent.data);
-  const task = agent.data.status === 'Idle' ? 'Ready for a new task' : agent.data.task;
+  const task = currentTask(agent.data) ?? 'Ready for a new task';
 
   return (
     <div className="focus-view">
@@ -53,7 +59,7 @@ export function FocusView({
             <div className="focus-title"><h1>{agent.data.name}</h1><AgentState data={agent.data} /></div>
             <p className="focus-task" title={task}>{task}</p>
             <div className="focus-meta">
-              <span><Bot size={14} /> {agent.data.provider}{agent.data.model ? ` · ${agent.data.model}` : ''}</span>
+              <span><Bot size={14} /> {agent.data.provider}</span>
               <span><GitBranch size={14} /> {agent.data.repository}</span>
             </div>
           </div>
@@ -67,6 +73,8 @@ export function FocusView({
       <AgentConversation
         agent={agent}
         draft={session.instructionDraft}
+        models={models}
+        onModelChange={(model) => onModelChange(agent.id, model)}
         highlightedActionId={highlightedActionId}
         onDraftChange={(value) => onAction({ type: 'set-instruction', agentId: agent.id, value })}
         onSubmit={(instruction) => {
