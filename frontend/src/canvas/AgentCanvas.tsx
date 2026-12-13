@@ -52,8 +52,9 @@ const nodeTypes = {
 };
 
 const edgeTypes = { relationship: RelationshipEdge };
-// The same colors as the lines, in canvas.css.
-const arrowColors = { message: '#6f63c9', dependency: '#748092', handoff: '#c57b38', review: '#318169' };
+// The same colors as the lines, in canvas.css. A message is --violet, which depends on the theme.
+const arrowColors = { dependency: '#81778f', handoff: '#c57b38', review: '#318169' };
+const messageArrowColors = { dark: '#c4a3f2', light: '#6a2ba8' };
 type CanvasNode = AgentNodeType | ProjectGroupNodeType;
 
 export function AgentCanvas({
@@ -79,10 +80,13 @@ export function AgentCanvas({
     [agents, projectGroups],
   );
   // Here and not in each edge, so the ones that are already stored get it too.
-  const directedEdges = useMemo(() => edges.map((edge) => ({
-    ...edge,
-    markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: arrowColors[edge.data?.kind ?? 'message'] },
-  })), [edges]);
+  const directedEdges = useMemo(() => {
+    const colors = { ...arrowColors, message: messageArrowColors[theme] };
+    return edges.map((edge) => ({
+      ...edge,
+      markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: colors[edge.data?.kind ?? 'message'] },
+    }));
+  }, [edges, theme]);
   const [canvasNodes, setCanvasNodes, onCanvasNodesChange] = useNodesState(externalNodes);
 
   useEffect(() => {
@@ -138,11 +142,11 @@ export function AgentCanvas({
     >
       <Background
         variant={BackgroundVariant.Dots}
-        bgColor={theme === 'dark' ? '#111318' : '#f8f9fc'}
+        bgColor={theme === 'dark' ? '#130c1f' : '#faf8fc'}
         gap={28}
         size={0.75}
         color={
-          theme === 'dark' ? 'rgba(154, 164, 188, 0.16)' : 'rgba(96, 106, 128, 0.22)'
+          theme === 'dark' ? 'rgba(171, 156, 194, 0.16)' : 'rgba(110, 96, 132, 0.22)'
         }
       />
       <Controls position="bottom-right" showInteractive={false} />
@@ -152,11 +156,11 @@ export function AgentCanvas({
         zoomable
         nodeStrokeWidth={2}
         nodeColor={(node) => {
-          if (node.type === 'projectGroup') return theme === 'dark' ? '#2a2e3a' : '#e6e9f1';
-          return node.data.provider === 'Claude Code' ? '#d97757' : '#5b6ee1';
+          if (node.type === 'projectGroup') return theme === 'dark' ? '#30243f' : '#ebe5f2';
+          return node.data.provider === 'Claude Code' ? '#d97757' : '#9a63dc';
         }}
         maskColor={
-          theme === 'dark' ? 'rgba(17, 19, 24, 0.76)' : 'rgba(248, 249, 252, 0.72)'
+          theme === 'dark' ? 'rgba(19, 12, 31, 0.76)' : 'rgba(250, 248, 252, 0.72)'
         }
       />
       {children}

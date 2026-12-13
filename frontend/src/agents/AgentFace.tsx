@@ -1,7 +1,7 @@
 import type { AgentStatus } from '../types/canvas';
 
 /* Neither green nor red: those are the states Working and Blocked. */
-const hues = [252, 212, 190, 38, 22, 328, 284, 230];
+const colors = ['#a98bff', '#5cc4ff', '#3fe3e6', '#ffd23f', '#ff9d42', '#ff7ac1', '#e27dff', '#7c9cff'];
 
 /** FNV-1a. The same id always gives the same face. */
 function hash(value: string): number {
@@ -12,7 +12,7 @@ function hash(value: string): number {
 
 export function faceTraits(seed: string) {
   const value = hash(seed);
-  return { hue: hues[value % 8], head: (value >>> 3) % 4, antenna: (value >>> 5) % 3, ears: (value >>> 8) % 3, eyes: (value >>> 11) % 3, mouth: (value >>> 14) % 3 };
+  return { color: colors[value % 8], head: (value >>> 3) % 4, antenna: (value >>> 5) % 3, ears: (value >>> 8) % 3, eyes: (value >>> 11) % 3, mouth: (value >>> 14) % 3 };
 }
 
 const heads = [
@@ -54,22 +54,21 @@ type AgentFaceProps = {
 };
 
 /** The robot of an agent. Its shape and color say which agent it is, and its eyes what it does:
- * they move while it works, sleep when it is idle and stare when it needs the user. */
+ * they look ahead when it is idle, move while it works and stare when it needs the user. */
 export function AgentFace({ seed, status, className = '' }: AgentFaceProps) {
   const traits = faceTraits(seed);
   const antenna = antennas[traits.antenna];
   return (
-    <svg className={`agent-face is-${status.toLowerCase()} ${className}`} style={{ color: `hsl(${traits.hue} 62% 66%)` }} viewBox="0 0 48 48" aria-hidden="true">
+    <svg className={`agent-face is-${status.toLowerCase()} ${className}`} style={{ color: traits.color }} viewBox="0 0 48 48" aria-hidden="true">
       <path d={antenna.stem} stroke="currentColor" strokeWidth="2" strokeLinecap="round" fill="none" />
       {antenna.tips.map(([x, y]) => <circle key={x} className="face-signal" cx={x} cy={y} r="2.8" />)}
       <g fill="currentColor">
         <g opacity=".7">{ears[traits.ears]}</g>
         {heads[traits.head]}
       </g>
-      <rect x="12" y="18" width="24" height="15" rx="6.5" fill="#12151c" />
+      <rect x="12" y="18" width="24" height="15" rx="6.5" fill="#10061f" />
       <g className="face-mouth">{mouths[traits.mouth]}</g>
-      {status === 'Idle' && <path className="face-closed-eyes" d="M16.5 25.5q2.5 2.6 5 0M26.5 25.5q2.5 2.6 5 0" />}
-      {status === 'Working' && <g className="face-eyes">{[19, 29].map(openEyes[traits.eyes])}</g>}
+      {status !== 'Blocked' && <g className="face-eyes">{[19, 29].map(openEyes[traits.eyes])}</g>}
       {status === 'Blocked' && (
         <g className="face-eyes">
           {[19, 29].map((x) => <circle key={x} cx={x} cy="25.5" r="4.2" />)}

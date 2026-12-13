@@ -4,8 +4,7 @@ import { useEffect } from 'react';
 
 import { AgentFace } from '../agents/AgentFace';
 import { ProviderLogo } from '../agents/ProviderLogo';
-import { toolIcons } from '../conversation/toolIcons';
-import { currentTask, entryLabel, presentActivity, presentAgentState, recentSteps } from '../runtime/presentation';
+import { currentTask, presentActivity, presentAgentState } from '../runtime/presentation';
 import type { AgentData, AgentNode as AgentNodeType } from '../types/canvas';
 
 const statusIcons = {
@@ -26,7 +25,6 @@ export function AgentNode({ id, data, selected }: NodeProps<AgentNodeType>) {
   const StatusIcon = statusIcons[data.status];
   const state = presentAgentState(data).label;
   const model = data.modelName ?? data.model;
-  const steps = recentSteps(data.events);
   const task = currentTask(data) ?? 'Ready for a new task';
 
   // The small card takes the same place as the whole one, so XYFlow does not notice on its own that
@@ -58,12 +56,6 @@ export function AgentNode({ id, data, selected }: NodeProps<AgentNodeType>) {
         <p className="agent-task" title={task}>{task}</p>
         <p className="agent-activity">{presentActivity(data)}</p>
         <footer>
-          <span className="agent-steps" role="img" aria-label={steps.length > 0 ? `Last steps: ${steps.map(entryLabel).join(', ')}` : 'No steps yet'}>
-            {steps.map((step) => {
-              const Icon = toolIcons[step.tool!.kind] ?? toolIcons.tool;
-              return <span key={step.id} title={entryLabel(step)}><Icon size={12} aria-hidden="true" /></span>;
-            })}
-          </span>
           <span className="agent-provider" title={[data.provider, model].filter(Boolean).join(' · ')}>
             <span className="sr-only">{data.provider}</span>
             {model && <small>{model}</small>}
