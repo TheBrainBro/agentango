@@ -43,7 +43,7 @@ export function clampContextMenuPosition(
   viewportHeight: number,
 ): { left: number; top: number } {
   const menuWidth = 208;
-  const menuHeight = 48;
+  const menuHeight = 84;
   const margin = 12;
 
   return {

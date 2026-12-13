@@ -1,0 +1,58 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import { fixtureAgents } from '../test/fixtures';
+import type { AgentData } from '../types/canvas';
+import { AgentInspector } from './AgentInspector';
+
+function renderInspector(data: Partial<AgentData>) {
+  const handlers = { onClose: vi.fn(), onStop: vi.fn(), onNewConversation: vi.fn(), onArchive: vi.fn(), onDelete: vi.fn() };
+  render(
+    <AgentInspector
+      agent={{ ...fixtureAgents[1], data: { ...fixtureAgents[1].data, sessionId: 'session-1', ...data } }}
+      docked={false}
+      models={[]}
+      session={{ activeTab: 'Activity', instructionDraft: '', answerDrafts: {} }}
+      onAction={vi.fn()}
+      onInstruction={vi.fn()}
+      onModelChange={vi.fn()}
+      onOpenFocus={vi.fn()}
+      onResolveApproval={vi.fn()}
+      onResolveQuestion={vi.fn()}
+      {...handlers}
+    />,
+  );
+  return handlers;
+}
+
+const openMenu = () => fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+
+describe('agent inspector actions', () => {
+  it('starts a new conversation, archives and deletes an idle agent', () => {
+    const handlers = renderInspector({ status: 'Idle', sessionStatus: 'waiting_for_input' });
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+    for (const [name, handler] of [['New conversation', handlers.onNewConversation], ['Archive', handlers.onArchive], ['Delete', handlers.onDelete]] as const) {
+      openMenu();
+      fireEvent.click(screen.getByRole('menuitem', { name }));
+      expect(handler).toHaveBeenCalledWith('agent-review');
+    }
+  });
+
+  it('only lets a working agent be stopped', () => {
+    const handlers = renderInspector({ status: 'Working', sessionStatus: 'running' });
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    expect(handlers.onDelete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(handlers.onStop).toHaveBeenCalledWith('agent-review');
+  });
+
+  it('closes its menu with Escape and stays open', () => {
+    const handlers = renderInspector({ status: 'Idle', sessionStatus: 'completed' });
+    openMenu();
+    expect(screen.queryByRole('menuitem', { name: 'New conversation' })).not.toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Archive' }), { key: 'Escape' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(handlers.onClose).not.toHaveBeenCalled();
+  });
+});

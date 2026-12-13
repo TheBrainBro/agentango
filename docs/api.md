@@ -20,7 +20,7 @@ Paths after `projects/{id}/` only return data of that project.
 | --- | --- |
 | `GET csrf/` | CSRF token |
 | `GET providers/` | Providers, whether they can be used, and their options |
-| `GET, POST projects/` | List or create projects |
+| `GET, POST projects/` | List or create projects. With `localPath`, the folder of its code, it also adds the codebase, or creates nothing if the folder does not exist |
 | `GET projects/{id}/` | One project |
 | `GET projects/{id}/bootstrap/` | Everything needed to draw the project, its last 500 events and the `cursor` |
 | `GET, POST projects/{id}/repositories/` | List or add codebases. Filter: `status` |

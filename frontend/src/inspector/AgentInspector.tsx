@@ -1,10 +1,12 @@
-import { ArrowRight, Maximize2, PanelRight, X } from 'lucide-react';
+import { Archive, ArrowRight, Ellipsis, Maximize2, PanelRight, Square, SquarePen, Trash2, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 import type { AgentNode } from '../types/canvas';
 import { AgentState } from '../conversation/AgentState';
 import type { ModelOption } from '../conversation/Composer';
 import type { QuestionReply } from '../conversation/PendingQuestion';
+import { MenuButton, type MenuItem } from '../menu/Menu';
+import { isBusy, needsNewSession } from '../runtime/session';
 import { ActivityTab } from './ActivityTab';
 import { EnvironmentsTab } from './EnvironmentsTab';
 import {
@@ -22,6 +24,10 @@ type AgentInspectorProps = {
   onClose: () => void;
   onInstruction: (agentId: string, instruction: string) => void;
   onModelChange: (agentId: string, model: string) => void;
+  onStop: (agentId: string) => void;
+  onNewConversation: (agentId: string) => void;
+  onArchive: (agentId: string) => void;
+  onDelete: (agentId: string) => void;
   onOpenFocus: () => void;
   onResolveApproval: (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => void;
   onResolveQuestion: (agentId: string, questionId: string, reply: QuestionReply) => Promise<boolean>;
@@ -41,6 +47,10 @@ export function AgentInspector({
   onClose,
   onInstruction,
   onModelChange,
+  onStop,
+  onNewConversation,
+  onArchive,
+  onDelete,
   onOpenFocus,
   onResolveApproval,
   onResolveQuestion,
@@ -67,6 +77,14 @@ export function AgentInspector({
     onAction({ ...action, agentId: agent.id });
   };
 
+  const busy = isBusy(agent.data);
+  const disabledReason = busy ? 'Stop the agent first' : undefined;
+  const menuItems: MenuItem[] = [
+    ...(needsNewSession(agent.data) ? [] : [{ label: 'New conversation', icon: SquarePen, disabledReason, onSelect: () => onNewConversation(agent.id) }]),
+    { label: 'Archive', icon: Archive, disabledReason, onSelect: () => onArchive(agent.id) },
+    { label: 'Delete', icon: Trash2, disabledReason, danger: true, onSelect: () => onDelete(agent.id) },
+  ];
+
   return (
     <section
       className={`inspector ${docked ? 'docked' : 'floating'}`}
@@ -82,6 +100,11 @@ export function AgentInspector({
           <div className="inspector-title"><strong id="agent-inspector-title">{agent.data.name}</strong><AgentState data={agent.data} /></div>
           <small>{agent.data.projectName ?? agent.data.project}</small>
         </div>
+        {busy && (
+          <button type="button" className="danger-ghost" title="Stop the agent and keep the conversation" disabled={agent.data.sessionStatus === 'cancelling'} onClick={() => onStop(agent.id)}>
+            <Square size={14} aria-hidden="true" /> <span className={docked ? 'sr-only' : undefined}>Stop</span>
+          </button>
+        )}
         <button type="button" className="open-focus" onClick={onOpenFocus}>
           Focus <ArrowRight size={15} />
         </button>
@@ -93,6 +116,7 @@ export function AgentInspector({
         >
           {docked ? <Maximize2 size={18} /> : <PanelRight size={18} />}
         </button>
+        <MenuButton label="More actions" iconOnly items={menuItems}><Ellipsis size={18} aria-hidden="true" /></MenuButton>
         <button ref={closeButtonRef} type="button" aria-label="Close inspector" onClick={onClose}>
           <X size={18} />
         </button>

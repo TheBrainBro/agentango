@@ -10,7 +10,7 @@ import {
   type EdgeChangeset,
   type Viewport,
 } from '@xyflow/react';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type MouseEvent, type ReactNode } from 'react';
 
 import type { AgentEdge, AgentNode as AgentNodeType } from '../types/canvas';
 import { AgentNode } from './AgentNode';
@@ -20,11 +20,13 @@ import { RelationshipEdge } from './RelationshipEdge';
 
 import './canvas.css';
 
-type CanvasContextMenu = {
+export type CanvasContextMenu = {
   clientX: number;
   clientY: number;
   flowX: number;
   flowY: number;
+  /** The project under the pointer, when there is one. */
+  projectId?: string;
 };
 
 type AgentCanvasProps = {
@@ -40,6 +42,7 @@ type AgentCanvasProps = {
   onPaneClick: () => void;
   onPaneContextMenu: (menu: CanvasContextMenu) => void;
   onViewportChange: (viewport: Viewport) => void;
+  children?: ReactNode;
 };
 
 const nodeTypes = {
@@ -63,6 +66,7 @@ export function AgentCanvas({
   onPaneClick,
   onPaneContextMenu,
   onViewportChange,
+  children,
 }: AgentCanvasProps) {
   const flow = useReactFlow();
   const draggingAgentId = useRef<string | null>(null);
@@ -76,6 +80,12 @@ export function AgentCanvas({
   useEffect(() => {
     setCanvasNodes((current) => syncCanvasNodes(current, externalNodes, draggingAgentId.current));
   }, [externalNodes, setCanvasNodes]);
+
+  const openContextMenu = (event: MouseEvent | globalThis.MouseEvent, projectId?: string) => {
+    event.preventDefault();
+    const position = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
+    onPaneContextMenu({ clientX: event.clientX, clientY: event.clientY, flowX: position.x, flowY: position.y, projectId });
+  };
 
   return (
     <ReactFlow
@@ -102,15 +112,10 @@ export function AgentCanvas({
       }}
       onEdgeClick={(_, edge) => onEdgeClick(edge)}
       onPaneClick={onPaneClick}
-      onPaneContextMenu={(event) => {
-        event.preventDefault();
-        const position = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
-        onPaneContextMenu({
-          clientX: event.clientX,
-          clientY: event.clientY,
-          flowX: position.x,
-          flowY: position.y,
-        });
+      onPaneContextMenu={(event) => openContextMenu(event)}
+      // The area of a project covers the canvas, so a click on it does not reach the pane.
+      onNodeContextMenu={(event, node) => {
+        if (node.type === 'projectGroup') openContextMenu(event, node.data.projectId);
       }}
       onMoveEnd={(_, viewport) => onViewportChange(viewport)}
       nodesFocusable
@@ -143,6 +148,7 @@ export function AgentCanvas({
           theme === 'dark' ? 'rgba(17, 19, 24, 0.76)' : 'rgba(248, 249, 252, 0.72)'
         }
       />
+      {children}
     </ReactFlow>
   );
 }
