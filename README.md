@@ -16,7 +16,9 @@ development.
 - **Approvals.** Commands and file changes that need permission wait for you in Inbox, Focus and
   the canvas inspector. Nothing is approved on its own unless you choose `Auto review safe
   actions`, which uses the provider's own review mode.
-- **Focus and Inbox.** One agent at a time, or everything that needs your attention.
+- **Focus and Inbox.** One agent at a time, or everything that needs your attention: approvals
+  and sessions that stopped with an error. On the canvas, those agents and their projects have a
+  pulsing red border.
 
 Not available yet: one Git worktree per agent, recovering sessions after a restart, messages and
 handoffs between agents, GitHub, environments and native notifications. Relationships drawn on

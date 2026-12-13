@@ -2,10 +2,25 @@ import type { AgentAction, AgentNode } from '../types/canvas';
 
 export type InboxItem = AgentAction & { agent: AgentNode };
 
-const kindPriority = { blocker: 0, approval: 1, decision: 2, review: 3 } as const;
+const kindPriority = { error: 0, blocker: 1, approval: 2, decision: 3, review: 4 } as const;
 
 export function getInboxItems(agents: AgentNode[]): InboxItem[] {
   return agents
-    .flatMap((agent) => (agent.data.actions ?? []).map((action) => ({ ...action, agent })))
+    .flatMap((agent) => [...stoppedSessionItems(agent), ...(agent.data.actions ?? [])].map((action) => ({ ...action, agent })))
     .sort((left, right) => kindPriority[left.kind] - kindPriority[right.kind]);
+}
+
+/** A session that stopped on its own also needs the user. The item is not stored: it goes away when
+ * the agent starts another session. */
+function stoppedSessionItems({ data }: AgentNode): AgentAction[] {
+  if (data.sessionStatus !== 'failed' && data.sessionStatus !== 'disconnected') return [];
+  const failure = data.lastFailure?.sessionId === data.sessionId ? data.lastFailure : undefined;
+  return [{
+    id: `stopped-${data.sessionId}`,
+    kind: 'error',
+    title: data.sessionStatus === 'failed' ? `${data.name} stopped with an error` : `${data.name} lost its connection`,
+    // Some provider errors have no text.
+    summary: failure?.message.trim() || 'Open the agent to see what happened.',
+    age: failure ? new Date(failure.occurredAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '',
+  }];
 }

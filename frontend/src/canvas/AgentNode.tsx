@@ -1,12 +1,11 @@
 import { Handle, Position, useViewportStore, type NodeProps } from '@xyflow/react';
-import { CircleAlert, Play, TimerReset } from 'lucide-react';
+import { Play, TimerReset } from 'lucide-react';
 
 import type { AgentNode as AgentNodeType } from '../types/canvas';
 
 const statusIcons = {
   Working: Play,
   Waiting: TimerReset,
-  'Needs attention': CircleAlert,
   Idle: TimerReset,
 };
 
@@ -18,7 +17,8 @@ function zoomLevel(zoom: number): 'far' | 'middle' | 'near' {
 
 export function AgentNode({ data, selected }: NodeProps<AgentNodeType>) {
   const zoom = useViewportStore((state) => state.transform[2]);
-  const StatusIcon = statusIcons[data.status];
+  // The border already says that the agent needs attention.
+  const StatusIcon = data.status === 'Needs attention' ? null : statusIcons[data.status];
   const level = zoomLevel(zoom);
   const initials = data.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 
@@ -26,7 +26,7 @@ export function AgentNode({ data, selected }: NodeProps<AgentNodeType>) {
     <article
       className={`canvas-agent provider-${data.provider.toLowerCase()} status-${data.status
         .toLowerCase()
-        .replaceAll(' ', '-')} ${selected ? 'is-selected' : ''}`}
+        .replaceAll(' ', '-')} ${data.status === 'Needs attention' ? 'needs-attention' : ''} ${selected ? 'is-selected' : ''}`}
       data-zoom-level={level}
       aria-label={`${data.name}, ${data.status}, ${data.task}`}
     >
@@ -41,10 +41,12 @@ export function AgentNode({ data, selected }: NodeProps<AgentNodeType>) {
             <strong>{data.name}</strong>
             <small>{data.projectName ?? data.project}</small>
           </span>
-          <span className="agent-status" title={data.status}>
-            <StatusIcon size={13} />
-            {data.status}
-          </span>
+          {StatusIcon && (
+            <span className="agent-status" title={data.status}>
+              <StatusIcon size={13} />
+              {data.status}
+            </span>
+          )}
         </header>
         <div className="agent-task">
           <span>{data.task}</span>

@@ -4,7 +4,7 @@ import type { DataOrigin, RuntimeStatus } from '../runtime/contract';
 export type AgentProvider = 'Claude Code' | 'Codex' | 'Simulator';
 export type AgentStatus = 'Working' | 'Waiting' | 'Needs attention' | 'Idle';
 
-export type ActionKind = 'approval' | 'blocker' | 'decision' | 'review';
+export type ActionKind = 'error' | 'approval' | 'blocker' | 'decision' | 'review';
 
 export type AgentAction = {
   id: string;
@@ -14,6 +14,8 @@ export type AgentAction = {
   age: string;
   resolvable?: boolean;
 };
+
+export type SessionFailure = { sessionId: string; message: string; occurredAt: string };
 
 export type AgentData = {
   name: string;
@@ -33,6 +35,8 @@ export type AgentData = {
   origin: DataOrigin;
   sessionId?: string;
   sessionStatus?: RuntimeStatus;
+  /** The last failure. It can belong to an older session than the current one. */
+  lastFailure?: SessionFailure;
 };
 
 export type AgentNode = Node<AgentData, 'agent'>;

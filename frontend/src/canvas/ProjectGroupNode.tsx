@@ -13,9 +13,9 @@ export function ProjectGroupNode({ data }: NodeProps<ProjectGroupNodeType>) {
 
   return (
     <section
-      className="project-group"
+      className={`project-group ${data.attentionCount > 0 ? 'needs-attention' : ''}`}
       data-overview={zoom < 0.55 ? 'true' : 'false'}
-      aria-label={data.project}
+      aria-label={data.attentionCount > 0 ? `${data.project}, needs attention` : data.project}
     >
       <header>
         <span className="project-icon" style={{ '--project-hue': hue } as CSSProperties}>{initials}</span>
@@ -23,7 +23,6 @@ export function ProjectGroupNode({ data }: NodeProps<ProjectGroupNodeType>) {
           <strong>{data.project}</strong>
           <small>Project</small>
         </span>
-        {data.attentionCount > 0 && <span className="project-attention">Needs attention</span>}
       </header>
     </section>
   );

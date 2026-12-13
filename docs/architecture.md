@@ -76,6 +76,14 @@ from there. `runtime/projection.ts` applies each event to the agents. If the str
 number, `api/eventStream.ts` asks the API for the missing events first. It also opens a new stream
 when the browser gives up on the old one, for example while the backend restarts.
 
+An agent needs attention when its session waits for an approval, failed or lost its connection.
+Inbox lists all three. The item of a stopped session is derived from the session status, not
+stored, so it goes away when the agent starts another session.
+
+Focus and the inspector share `conversation/AgentConversation.tsx`: only the timeline scrolls, and
+the pending approvals and the composer stay below it. In a window too short for both, the whole
+conversation scrolls.
+
 The browser stores the canvas layout, the visual relationships, the open view, the theme and the
 sound preference. Nothing else.
 

@@ -28,7 +28,10 @@ export function applyRuntimeEvent(agents: AgentNode[], event: RuntimeEvent): Age
     if (event.type === 'message.created') appendTransientEvent(data, `${event.role === 'user' ? 'You' : 'Agent'}: ${event.content}`);
     if (event.type === 'activity.reported') appendTransientEvent(data, event.summary);
     if (event.type === 'session.cancelled') appendTransientEvent(data, 'Session cancelled');
-    if (event.type === 'session.failed') appendTransientEvent(data, `Failed: ${event.message}`);
+    if (event.type === 'session.failed') {
+      appendTransientEvent(data, `Failed: ${event.message}`);
+      data.lastFailure = { sessionId: event.sessionId, message: event.message, occurredAt: event.occurredAt };
+    }
     if (event.type === 'approval.requested') {
       const action = approvalAction({ id: event.approvalId, title: event.title, summary: event.summary });
       data.actions = [...(data.actions ?? []).filter((current) => current.id !== action.id), action];

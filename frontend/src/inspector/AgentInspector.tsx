@@ -2,6 +2,7 @@ import { ArrowRight, Maximize2, PanelRight, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 import type { AgentNode } from '../types/canvas';
+import { AgentState } from '../conversation/AgentState';
 import { ActivityTab } from './ActivityTab';
 import { EnvironmentsTab } from './EnvironmentsTab';
 import {
@@ -71,11 +72,8 @@ export function AgentInspector({
         </div>
         <div className="grow">
           <strong id="agent-inspector-title">{agent.data.name}</strong>
-          <small>{agent.data.projectName ?? agent.data.project}</small>
+          <div className="inspector-subtitle"><AgentState data={agent.data} /><small>{agent.data.projectName ?? agent.data.project}</small></div>
         </div>
-        <span className={`inspector-status status-${agent.data.status.toLowerCase().replaceAll(' ', '-')}`}>
-          {agent.data.status}
-        </span>
         <button type="button" className="open-focus" onClick={onOpenFocus}>
           Focus <ArrowRight size={15} />
         </button>
@@ -113,8 +111,8 @@ export function AgentInspector({
             onDraftChange={(value) =>
               dispatchForAgent({ type: 'set-instruction', value })
             }
-            onSubmit={() => {
-              onInstruction(agent.id, session.instructionDraft.trim());
+            onSubmit={(instruction) => {
+              onInstruction(agent.id, instruction);
               dispatchForAgent({ type: 'clear-instruction' });
             }}
             onResolveApproval={(approvalId, resolution) => onResolveApproval(agent.id, approvalId, resolution)}
