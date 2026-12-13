@@ -65,6 +65,16 @@ class ClaudeCodeAvailabilityTests(SimpleTestCase):
         self.assertEqual(tool["detail"], "password in /etc")
         self.assertEqual(_tool_call("Glob", {"pattern": "*.py"})["detail"], "*.py")
 
+    def test_tool_call_of_a_skill_says_which_one_without_its_arguments(self):
+        skill_input = {"skill": "issue", "args": "private text"}
+
+        self.assertEqual(_tool_call("Skill", skill_input)["detail"], "issue")
+        self.assertEqual(_tool_activity("Skill", skill_input), "Using Skill: issue")
+        self.assertNotIn("private", str(_tool_call("Skill", skill_input)))
+        self.assertEqual(
+            _approval_summary("Skill", skill_input), "Claude Code wants to use Skill. issue"
+        )
+
     def test_approval_summary_only_exposes_a_bounded_action_hint(self):
         summary = _approval_summary("Bash", {"command": "git status", "token": "must-not-appear"})
 
