@@ -1,6 +1,7 @@
 import json
 import uuid
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from asgiref.sync import async_to_sync
@@ -11,7 +12,7 @@ from django.utils import timezone
 
 from agents.api.errors import api_exception_handler
 from agents.api.serializers import EventSerializer
-from agents.models import Agent, Approval, Event, Session
+from agents.models import Agent, Approval, Event, Project, Repository, Session
 from agents.services import EventInput, append_events
 from agents.services.event_stream import encode_sse
 
@@ -82,6 +83,47 @@ class LocalApiTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["results"][0]["name"], "Claude Code")
+
+    def test_creates_a_project_with_its_codebase(self):
+        with TemporaryDirectory() as folder:
+            response = self.post(
+                "/api/v1/projects/", {"name": "Shop", "slug": "shop", "localPath": folder}
+            )
+
+            self.assertEqual(response.status_code, 201)
+            repository = Repository.objects.get(project_id=response.json()["id"])
+            self.assertEqual(repository.local_path, str(Path(folder).resolve()))
+            self.assertEqual(repository.name, Path(folder).name)
+
+    def test_creates_a_project_from_a_folder_with_a_very_long_name(self):
+        with TemporaryDirectory() as parent:
+            folder = Path(parent) / ("a" * 220)
+            folder.mkdir()
+            response = self.post(
+                "/api/v1/projects/", {"name": "Shop", "slug": "shop", "localPath": str(folder)}
+            )
+
+            self.assertEqual(response.status_code, 201)
+            repository = Repository.objects.get(project_id=response.json()["id"])
+            self.assertEqual(repository.name, "a" * 200)
+            self.assertEqual(repository.local_path, str(folder.resolve()))
+
+    def test_does_not_create_a_project_without_a_usable_folder(self):
+        paths = (
+            "/does/not/exist",
+            "relative/folder",
+            " ",
+            "~user-that-does-not-exist/code",
+            "/" + "a" * 300,
+        )
+        for path in paths:
+            with self.subTest(path=path):
+                response = self.post(
+                    "/api/v1/projects/", {"name": "Shop", "slug": "shop", "localPath": path}
+                )
+
+                self.assertIn(response.status_code, (400, 422))
+                self.assertFalse(Project.objects.filter(slug="shop").exists())
 
     def test_creates_persistent_project_and_repository(self):
         project_response = self.post(
