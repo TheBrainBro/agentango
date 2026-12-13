@@ -173,7 +173,7 @@ class ClaudeCodeProviderTests(TransactionTestCase):
         self.session.refresh_from_db()
         self.assertEqual(self.session.status, RuntimeStatus.CANCELLED)
 
-    def test_failed_follow_up_marks_the_session_as_failed(self):
+    def test_failed_follow_up_keeps_the_conversation(self):
         async def scenario():
             await self.provider.start("first", "command-1")
             await self.provider.send("lose connection", "command-2")
@@ -181,8 +181,53 @@ class ClaudeCodeProviderTests(TransactionTestCase):
         async_to_sync(scenario)()
 
         self.session.refresh_from_db()
-        self.assertEqual(self.session.status, RuntimeStatus.FAILED)
+        self.assertEqual(self.session.status, RuntimeStatus.DISCONNECTED)
+        self.assertIsNone(self.session.ended_at)
         self.assertIn("session.failed", self.event_types())
+
+    def test_closes_the_process_before_saying_that_the_conversation_can_continue(self):
+        statuses = []
+
+        async def disconnect(_client):
+            session = await Session.objects.aget(id=self.session.id)
+            statuses.append(session.status)
+            raise RuntimeError("The process was already gone.")
+
+        async def scenario():
+            await self.provider.start("first", "command-1")
+            await self.provider.send("lose connection", "command-2")
+
+        with patch.object(FakeClaudeClient, "disconnect", disconnect):
+            async_to_sync(scenario)()
+
+        self.assertEqual(statuses, [RuntimeStatus.RUNNING])
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.DISCONNECTED)
+        self.assertTrue(self.provider.finished)
+
+    def test_failure_before_the_conversation_has_an_id_ends_the_session(self):
+        async_to_sync(self.provider.start)("lose connection", "command-1")
+
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.FAILED)
+
+    def test_a_provider_that_does_not_open_fails_and_is_closed(self):
+        async def never(_client):
+            await asyncio.Event().wait()
+
+        with (
+            patch.object(FakeClaudeClient, "connect", never),
+            patch("agents.runtime.base.OPEN_TIMEOUT_SECONDS", 0.01),
+        ):
+            async_to_sync(self.provider.start)("first", "command-1")
+
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.FAILED)
+        failure = Event.objects.get(session=self.session, type="session.failed")
+        self.assertEqual(
+            failure.payload["message"], "Claude Code took too long to start. Try again."
+        )
+        self.assertTrue(self.provider.client.disconnected)
 
     def test_keeps_waiting_while_another_approval_is_pending(self):
         async def pending(count):

@@ -158,6 +158,16 @@ class ReconnectTests(RecoveryTestCase):
         self.supervisor.run()
         self.assertEqual(self.status(), RuntimeStatus.WAITING_FOR_INPUT)
 
+    def test_conversation_continues_after_a_failed_turn(self):
+        self.send("invalid json")
+        self.supervisor.run()
+        self.assertEqual(self.status(), RuntimeStatus.DISCONNECTED)
+
+        self.send("Try again")
+        self.supervisor.run()
+        self.assertEqual(self.status(), RuntimeStatus.WAITING_FOR_INPUT)
+        self.assertEqual(self.events("session.resumed").count(), 2)
+
     def test_says_that_a_queued_message_was_lost_when_it_cannot_reconnect(self):
         with patch(
             "agents.runtime.codex_app_server.CodexAppServerProvider._open",

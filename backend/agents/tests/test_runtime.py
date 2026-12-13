@@ -192,7 +192,7 @@ class CodexAppServerProviderTests(TransactionTestCase):
         async_to_sync(self.provider().start)("invalid json", "command-1")
 
         self.session.refresh_from_db()
-        self.assertEqual(self.session.status, RuntimeStatus.FAILED)
+        self.assertEqual(self.session.status, RuntimeStatus.DISCONNECTED)
         failure = Event.objects.get(session=self.session, type="session.failed")
         self.assertEqual(failure.payload["code"], "provider_failure")
         self.assertTrue(failure.payload["recoverable"])
