@@ -194,10 +194,14 @@ class Approval(models.Model):
             self.resolved_event_id or self.resolved_at is not None
         ):
             raise ValidationError("Pending approvals cannot be resolved.")
-        if self.status != ApprovalStatus.PENDING and (
-            not self.resolved_event_id or self.resolved_at is None
+        if self.status != ApprovalStatus.PENDING and self.resolved_at is None:
+            raise ValidationError("Resolved approvals require a timestamp.")
+        # A cancelled approval was never answered: it closed with its session.
+        if (
+            self.status in {ApprovalStatus.APPROVED, ApprovalStatus.REJECTED}
+            and not self.resolved_event_id
         ):
-            raise ValidationError("Resolved approvals require an event and timestamp.")
+            raise ValidationError("Resolved approvals require an event.")
         for field_name in ("agent", "session", "requested_event", "resolved_event"):
             object_id = getattr(self, f"{field_name}_id")
             if object_id and getattr(self, field_name).project_id != self.project_id:

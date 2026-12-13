@@ -1,10 +1,12 @@
 import asyncio
 import json
+import uuid
 from pathlib import Path
 from subprocess import CompletedProcess
 from unittest.mock import patch
 
 from asgiref.sync import async_to_sync, sync_to_async
+from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase, TransactionTestCase
 from django.utils import timezone
 
@@ -12,6 +14,9 @@ from agents.models import Agent, Approval, Event, Project, Repository, RuntimeSt
 from agents.runtime.availability import claude_code_availability, codex_availability
 from agents.runtime.claude_code import _approval_summary, _system_activity, _tool_activity
 from agents.runtime.codex_app_server import CodexAppServerProvider, _item_activity
+from agents.runtime.service import cancel_session, resume_session, start_session
+
+from .factories import create_domain
 
 
 class ClaudeCodeAvailabilityTests(SimpleTestCase):
@@ -28,9 +33,7 @@ class ClaudeCodeAvailabilityTests(SimpleTestCase):
     def test_uses_official_auth_status(self, run, _which):
         run.side_effect = [
             CompletedProcess([], 0, stdout="2.1.346 (Claude Code)\n", stderr=""),
-            CompletedProcess(
-                [], 0, stdout=json.dumps({"authMethod": "claude.ai"}), stderr=""
-            ),
+            CompletedProcess([], 0, stdout=json.dumps({"authMethod": "claude.ai"}), stderr=""),
         ]
 
         availability = claude_code_availability()
@@ -40,9 +43,7 @@ class ClaudeCodeAvailabilityTests(SimpleTestCase):
         self.assertEqual(run.call_args_list[1].args[0], ["/usr/bin/claude", "auth", "status"])
 
     def test_approval_summary_only_exposes_a_bounded_action_hint(self):
-        summary = _approval_summary(
-            "Bash", {"command": "git status", "token": "must-not-appear"}
-        )
+        summary = _approval_summary("Bash", {"command": "git status", "token": "must-not-appear"})
 
         self.assertIn("git status", summary)
         self.assertNotIn("must-not-appear", summary)
@@ -133,9 +134,7 @@ class CodexAppServerProviderTests(TransactionTestCase):
                 payload__content="Mock Codex response",
             ).exists()
         )
-        rate_limit = Event.objects.filter(
-            session=self.session, type="rate_limit.reported"
-        ).first()
+        rate_limit = Event.objects.filter(session=self.session, type="rate_limit.reported").first()
         self.assertEqual(rate_limit.payload["rateLimitType"], "codex")
         self.assertEqual(rate_limit.payload["utilization"], 0.25)
 
@@ -145,9 +144,7 @@ class CodexAppServerProviderTests(TransactionTestCase):
             task = asyncio.create_task(provider.start("request approval", "command-1"))
             approval = None
             for _ in range(100):
-                find_approval = sync_to_async(
-                    Approval.objects.filter(session=self.session).first
-                )
+                find_approval = sync_to_async(Approval.objects.filter(session=self.session).first)
                 approval = await find_approval()
                 if approval:
                     break
@@ -172,12 +169,22 @@ class CodexAppServerProviderTests(TransactionTestCase):
         self.assertEqual(failure.payload["code"], "provider_failure")
         self.assertTrue(failure.payload["recoverable"])
 
+    def test_an_error_the_server_retries_does_not_end_the_session(self):
+        async_to_sync(self.provider().start)("reconnect", "command-1")
+
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.WAITING_FOR_INPUT)
+        self.assertFalse(Event.objects.filter(session=self.session, type="session.failed").exists())
+        self.assertTrue(
+            Event.objects.filter(
+                session=self.session, payload__summary="Retrying: Reconnecting 1/5"
+            ).exists()
+        )
+
     def test_interrupts_the_active_turn_before_cancelling(self):
         async def scenario():
             provider = self.provider()
-            task = asyncio.create_task(
-                provider.start("wait for cancellation", "command-1")
-            )
+            task = asyncio.create_task(provider.start("wait for cancellation", "command-1"))
             for _ in range(100):
                 if provider.turn_id:
                     break
@@ -198,8 +205,87 @@ class CodexAppServerProviderTests(TransactionTestCase):
         self.session.provider_session_id = "thread-existing"
         self.session.save(update_fields=["provider_session_id"])
 
-        async_to_sync(self.provider().start)(
-            "continue", "command-2", resume_id="thread-existing"
-        )
+        async_to_sync(self.provider().start)("continue", "command-2", resume_id="thread-existing")
 
         self.assertTrue(Event.objects.filter(session=self.session, type="session.resumed").exists())
+
+    def test_instruction_sent_during_a_turn_waits_for_it_to_finish(self):
+        async def scenario():
+            provider = self.provider()
+            first = asyncio.create_task(provider.start("take a while", "command-1"))
+            for _ in range(200):
+                if provider.turn_id:
+                    break
+                await asyncio.sleep(0.01)
+            await asyncio.wait_for(provider.send("say hello", "command-2"), timeout=5)
+            await asyncio.wait_for(first, timeout=5)
+
+        async_to_sync(scenario)()
+
+        events = Event.objects.filter(session=self.session).order_by("session_sequence")
+        replies = [event.payload["content"] for event in events.filter(payload__role="assistant")]
+        statuses = [
+            event.payload["status"] for event in events.filter(type="session.status_changed")
+        ]
+        self.assertEqual(replies, ["Finished the long turn", "Mock Codex response"])
+        self.assertEqual(statuses, ["running", "waiting_for_input", "running", "waiting_for_input"])
+
+    def test_accepts_messages_larger_than_the_default_stream_limit(self):
+        async_to_sync(self.provider().start)("print a large file", "command-1")
+
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.WAITING_FOR_INPUT)
+        reply = Event.objects.get(session=self.session, payload__role="assistant")
+        self.assertEqual(len(reply.payload["content"]), 200_000)
+
+
+class LiveSessionServiceTests(TransactionTestCase):
+    def setUp(self):
+        self.project, self.repository, self.agent, self.session = create_domain()
+        Agent.objects.filter(id=self.agent.id).update(provider="Codex")
+        Session.objects.filter(id=self.session.id).update(provider="Codex", origin="live")
+        self.scope = {"project_id": self.project.id, "agent_id": self.agent.id}
+
+    @patch("agents.runtime.service.codex_availability")
+    def test_missing_codebase_folder_is_a_validation_error(self, availability):
+        availability.return_value.available = True
+        availability.return_value.authenticated = True
+        Repository.objects.filter(id=self.repository.id).update(local_path="/missing/codebase")
+        sessions = Session.objects.count()
+
+        with self.assertRaisesMessage(ValidationError, "/missing/codebase"):
+            start_session(**self.scope, instruction="Go", command_id=uuid.uuid4())
+
+        self.assertEqual(Session.objects.count(), sessions)
+
+    @patch("agents.runtime.service.supervisor")
+    def test_session_cannot_be_resumed_twice_at_once(self, supervisor):
+        supervisor.submit.side_effect = lambda _provider, coroutine: coroutine.close()
+        Repository.objects.filter(id=self.repository.id).update(
+            local_path=str(Path(__file__).parent)
+        )
+        Session.objects.filter(id=self.session.id).update(
+            status=RuntimeStatus.FAILED, ended_at=timezone.now(), provider_session_id="thread-1"
+        )
+        command = {"session_id": self.session.id, "instruction": "Go", "command_id": uuid.uuid4()}
+
+        supervisor.get.return_value.finished = False
+        with self.assertRaisesMessage(ValidationError, "already connected"):
+            resume_session(**self.scope, **command)
+        supervisor.register.assert_not_called()
+
+        supervisor.get.return_value.finished = True
+        resume_session(**self.scope, **command)
+        supervisor.register.assert_called_once()
+
+    def test_session_without_a_connected_process_can_be_cancelled(self):
+        cancel_session(**self.scope, session_id=self.session.id, command_id=uuid.uuid4())
+
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.CANCELLED)
+
+    def test_finished_session_cannot_be_cancelled(self):
+        cancel_session(**self.scope, session_id=self.session.id, command_id=uuid.uuid4())
+
+        with self.assertRaisesMessage(ValidationError, "already finished"):
+            cancel_session(**self.scope, session_id=self.session.id, command_id=uuid.uuid4())

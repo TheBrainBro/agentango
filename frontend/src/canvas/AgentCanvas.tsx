@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef } from 'react';
 
 import type { AgentEdge, AgentNode as AgentNodeType } from '../types/canvas';
 import { AgentNode } from './AgentNode';
-import { buildProjectGroups, type ProjectGroupNode as ProjectGroupNodeType } from './layout';
+import { buildProjectGroups, syncCanvasNodes, type ProjectGroupNode as ProjectGroupNodeType } from './layout';
 import { ProjectGroupNode } from './ProjectGroupNode';
 import { RelationshipEdge } from './RelationshipEdge';
 
@@ -74,12 +74,7 @@ export function AgentCanvas({
   const [canvasNodes, setCanvasNodes, onCanvasNodesChange] = useNodesState(externalNodes);
 
   useEffect(() => {
-    setCanvasNodes((current) => {
-      const draggedNode = current.find((node) => node.id === draggingAgentId.current);
-      return externalNodes.map((node) =>
-        node.id === draggedNode?.id ? { ...node, position: draggedNode.position } : node,
-      );
-    });
+    setCanvasNodes((current) => syncCanvasNodes(current, externalNodes, draggingAgentId.current));
   }, [externalNodes, setCanvasNodes]);
 
   return (
@@ -142,7 +137,7 @@ export function AgentCanvas({
         nodeStrokeWidth={2}
         nodeColor={(node) => {
           if (node.type === 'projectGroup') return '#eef0f6';
-          return node.data.provider === 'Claude' ? '#d97757' : '#5b6ee1';
+          return node.data.provider === 'Claude Code' ? '#d97757' : '#5b6ee1';
         }}
         maskColor={
           theme === 'dark' ? 'rgba(17, 19, 24, 0.76)' : 'rgba(248, 249, 252, 0.72)'

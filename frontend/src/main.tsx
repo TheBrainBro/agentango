@@ -19,11 +19,8 @@ import '@xyflow/react/dist/style.css';
 import './style.css';
 
 import { AgentCanvas } from './canvas/AgentCanvas';
-import {
-  defaultViewport,
-} from './canvas/localStorage';
 import { RelationshipDetails } from './canvas/RelationshipDetails';
-import { loadLocalCanvas, saveLocalCanvas } from './canvas/localStorage';
+import { defaultViewport, loadLocalCanvas, saveLocalCanvas } from './canvas/localStorage';
 import { RelationshipDialog } from './canvas/RelationshipDialog';
 import {
   createRelationshipEdge,
@@ -51,11 +48,12 @@ import { loadStoredValue } from './storage';
 import { loadNavigationState, saveNavigationState } from './navigation/storage';
 import { normalizeTheme, type Theme } from './theme';
 import type { AgentEdge, AgentNode } from './types/canvas';
+import { nodeFromApi, nodesFromBootstrap } from './runtime/bootstrap';
 import { applyRuntimeEvent } from './runtime/projection';
 import { RemoteRuntimeAdapter } from './runtime/RemoteRuntimeAdapter';
 import { needsNewSession } from './runtime/session';
 import { AgentangoApi } from './api/client';
-import type { ApiAgent, ApiProvider, ProjectBootstrap } from './api/contracts';
+import type { ApiProvider, ProjectBootstrap } from './api/contracts';
 import { SettingsDialog } from './settings/SettingsDialog';
 
 type ContextMenu = {
@@ -283,17 +281,21 @@ function App() {
     const target = nodes.find((node) => node.id === agentId);
     if (!target || !instruction) return;
     setRuntimeError(null);
+    const handleRejection = (error: unknown) => {
+      setRuntimeError(runtimeErrorMessage(error));
+      dispatchInspector({ type: 'restore-instruction', agentId, value: instruction });
+    };
     if (needsNewSession(target.data)) {
       void runtime.start({ projectId: target.data.project, agentId, provider: target.data.provider, instruction })
         .then((session) => setNodes((current) => current.map((candidate) => candidate.id === agentId ? {
           ...candidate,
           data: { ...candidate.data, task: instruction, sessionId: session.id, sessionStatus: session.status, status: 'Working' },
         } : candidate)))
-        .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+        .catch(handleRejection);
       return;
     }
     void runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId!, commandId: crypto.randomUUID(), instruction })
-      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+      .catch(handleRejection);
   };
 
   const cancelSession = (agentId: string) => {
@@ -402,6 +404,8 @@ function App() {
           <Onboarding api={api} onComplete={loadLocalData} />
         ) : view === 'Canvas' ? (
           <AgentCanvas
+            // XYFlow reads defaultViewport only when it mounts, and the stored one arrives later.
+            key={localLoaded ? 'loaded' : 'loading'}
             agents={filteredNodes}
             edges={filteredEdges}
             theme={theme}
@@ -437,7 +441,7 @@ function App() {
         ) : (
           <InboxView
             agents={filteredNodes}
-            project={project}
+            projectName={project === 'All projects' ? null : projectLabels.get(project) ?? project}
             onOpenItem={(agentId, actionId) => {
               setSelected(agentId);
               setSelectedAction(actionId);
@@ -520,52 +524,4 @@ createRoot(rootElement).render(
 
 function runtimeErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'The runtime could not complete the command.';
-}
-
-function nodeFromApi(agent: ApiAgent, bootstrap: ProjectBootstrap, position: XYPosition): AgentNode {
-  const repository = bootstrap.repositories.find((item) => item.id === agent.repositoryId);
-  const session = bootstrap.sessions.find((item) => item.agentId === agent.id);
-  const firstTask = session
-    ? bootstrap.events.find((event) => event.sessionId === session.id && event.type === 'message.created' && event.role === 'user')
-    : undefined;
-  return {
-    id: agent.id,
-    type: 'agent',
-    ariaRole: 'button',
-    position,
-    data: {
-      name: agent.name,
-      provider: agent.provider as AgentNode['data']['provider'],
-      model: agent.model,
-      reasoningEffort: agent.reasoningEffort,
-      approvalMode: agent.approvalMode,
-      project: bootstrap.project.id,
-      projectName: bootstrap.project.name,
-      repository: repository?.name ?? 'No repository',
-      repositoryId: repository?.id ?? null,
-      status: session ? runtimeStatusToAgentStatus(session.status) : 'Idle',
-      task: firstTask?.type === 'message.created' ? firstTask.content : agent.definition.split('\n')[0] || 'Ready for a new task',
-      definition: agent.definition,
-      events: [],
-      origin: session?.origin ?? 'unavailable',
-      sessionId: session?.id,
-      sessionStatus: session?.status,
-    },
-  };
-}
-
-function nodesFromBootstrap(bootstrap: ProjectBootstrap): AgentNode[] {
-  const columns = 3;
-  const base = bootstrap.agents.map((agent, index) => nodeFromApi(agent, bootstrap, {
-    x: 180 + (index % columns) * 340,
-    y: 180 + Math.floor(index / columns) * 260,
-  }));
-  return bootstrap.events.reduce(applyRuntimeEvent, base);
-}
-
-function runtimeStatusToAgentStatus(status: string): AgentNode['data']['status'] {
-  if (status === 'waiting_for_approval' || status === 'failed' || status === 'disconnected') return 'Needs attention';
-  if (status === 'waiting_for_input') return 'Waiting';
-  if (status === 'cancelled' || status === 'completed') return 'Idle';
-  return 'Working';
 }

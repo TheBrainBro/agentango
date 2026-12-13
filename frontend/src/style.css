@@ -404,23 +404,6 @@ html[data-theme='dark'] .simulation-note {
   background: #dfe2e8;
 }
 
-.handoff-route {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 10px;
-}
-
-.handoff-route span {
-  overflow: hidden;
-  border: 1px solid #e2e5ea;
-  border-radius: 9px;
-  padding: 10px;
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .empty-state {
   margin: 0;
   color: #767b86;
@@ -439,9 +422,7 @@ html[data-theme='dark'] .simulation-note {
 .environment-empty p { max-width: 390px; margin: 0 0 10px; color: #686f7c; line-height: 1.55; }
 
 html:not([data-theme]) .agent-definition,
-html:not([data-theme]) .handoff-route span,
-html[data-theme='dark'] .agent-definition,
-html[data-theme='dark'] .handoff-route span {
+html[data-theme='dark'] .agent-definition {
   border-color: #343946;
   background: #171a21;
 }

@@ -19,6 +19,26 @@ export type ProjectGroupData = {
 
 export type ProjectGroupNode = Node<ProjectGroupData, 'projectGroup'>;
 
+/** Takes new agent data without losing what only the canvas knows. A node without its measured size
+ * is hidden, with its edges, until it is measured again. */
+export function syncCanvasNodes<CanvasNode extends Node>(
+  current: CanvasNode[],
+  next: CanvasNode[],
+  draggingId: string | null,
+): CanvasNode[] {
+  const currentById = new Map(current.map((node) => [node.id, node]));
+  return next.map((node) => {
+    const previous = currentById.get(node.id);
+    if (!previous) return node;
+    return {
+      ...node,
+      measured: previous.measured,
+      selected: previous.selected,
+      position: node.id === draggingId ? previous.position : node.position,
+    };
+  });
+}
+
 export function buildProjectGroups(agents: AgentNode[]): ProjectGroupNode[] {
   const projects = new Map<string, AgentNode[]>();
 

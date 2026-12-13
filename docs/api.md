@@ -1,0 +1,93 @@
+# Local API
+
+The API lives under `http://127.0.0.1:8000/api/v1/` and uses JSON. It is meant for the Agentango
+frontend and can still change. `GET /api/health/` says whether the backend is running.
+
+## Requests
+
+- Requests with an `Origin` header must come from `AGENTANGO_ALLOWED_ORIGINS`.
+- `POST`, `PATCH` and `DELETE` need the token from `GET csrf/`, in the `X-CSRFToken` header, and
+  the cookie that came with it.
+- Commands that act on a session include a `commandId`, a UUID created by the client. It is stored
+  with the resulting events, to trace them back to the command.
+- Lists accept `limit`, from 1 to 500 (100 by default), and return `{"results": [...]}`.
+
+## Endpoints
+
+Paths after `projects/{id}/` only return data of that project.
+
+| Method and path | Use |
+| --- | --- |
+| `GET csrf/` | CSRF token |
+| `GET providers/` | Providers, whether they can be used, and their options |
+| `GET, POST projects/` | List or create projects |
+| `GET projects/{id}/` | One project |
+| `GET projects/{id}/bootstrap/` | Everything needed to draw the project, its last 500 events and the `cursor` |
+| `GET, POST projects/{id}/repositories/` | List or add codebases. Filter: `status` |
+| `GET projects/{id}/repositories/{id}/` | One codebase |
+| `GET, POST projects/{id}/agents/` | List or create agents. Filters: `status`, `repositoryId` |
+| `GET, PATCH, DELETE projects/{id}/agents/{id}/` | Read, change, archive (`{"status": "archived"}`) or delete an agent |
+| `GET, POST projects/{id}/sessions/` | List sessions, or start one with `agentId`, `instruction` and `commandId`. Filters: `agentId`, `status` |
+| `GET projects/{id}/sessions/{id}/` | One session |
+| `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction` and `commandId` |
+| `POST projects/{id}/sessions/{id}/resume/` | Reconnect a session with `instruction` and `commandId` |
+| `POST projects/{id}/sessions/{id}/cancel/` | Cancel, with `commandId` |
+| `GET projects/{id}/events/` | Events after `afterProjectSequence`, with `nextCursor`. Filters: `agentId`, `sessionId`, `type` |
+| `GET projects/{id}/events/stream/` | Live events |
+| `GET projects/{id}/messages/` | Messages after `afterProjectSequence`. Filters: `agentId`, `sessionId` |
+| `GET projects/{id}/approvals/` | Approvals. Filters: `pending=true`, `agentId`, `sessionId` |
+| `POST projects/{id}/approvals/{id}/resolve/` | Answer with `resolution` (`approved` or `rejected`) and `commandId` |
+| `GET projects/{id}/environment-graphs/` | Environments and their transitions |
+
+Sending an instruction, resuming, cancelling and answering an approval return `202`: the result
+arrives as events. An agent with an active session cannot be archived or deleted, and deleting it
+also deletes its history. When a session ends, its unanswered approvals become `cancelled`.
+
+## Event stream
+
+`events/stream/` uses Server-Sent Events. Each message has the type `runtime-event`, an `id` equal
+to its `projectSequence`, and the event as JSON. To continue where you were, send `Last-Event-ID`
+(browsers do it when they reconnect) or `?afterProjectSequence=`.
+
+Every event has `schemaVersion`, `eventId`, `projectSequence`, `sequence` (its position in the
+session), `occurredAt`, `recordedAt`, `projectId`, `agentId`, `sessionId`, `origin`, `commandId`
+and `type`, plus the fields of its type:
+
+| Type | Fields |
+| --- | --- |
+| `session.started` | `provider` |
+| `session.resumed`, `session.completed`, `session.cancelled` | |
+| `session.status_changed` | `status` |
+| `session.failed` | `code`, `message`, `recoverable` |
+| `message.created` | `role`, `content` |
+| `activity.reported` | `summary` |
+| `approval.requested` | `approvalId`, `title`, `summary` |
+| `approval.resolved` | `approvalId`, `resolution` |
+| `usage.reported` | `usage`, `estimatedCostUsd` |
+| `rate_limit.reported` | `status`, `rateLimitType`, `resetsAt`, `utilization` |
+
+Session statuses: `starting`, `running`, `waiting_for_input`, `waiting_for_approval`,
+`cancelling`, `cancelled`, `completed`, `failed` and `disconnected`.
+
+## Errors
+
+```json
+{
+  "error": {
+    "code": "validation_error",
+    "message": "This session has already finished.",
+    "fields": { "session": ["This session has already finished."] }
+  }
+}
+```
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| 400 | `invalid_request` | The request is missing something or has a wrong value |
+| 403 | `invalid_origin`, `permission_denied` | Origin not allowed, or the CSRF token is missing |
+| 404 | `not_found` | It does not exist in that project |
+| 409 | `conflict` | It clashes with existing data |
+| 422 | `validation_error` | The request is valid but not allowed now |
+| 503 | `database_not_initialized`, `database_unavailable` | Run `make migrate`, or try again |
+
+`fields` has the messages for each field when there are any.

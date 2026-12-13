@@ -2,13 +2,14 @@ import asyncio
 import json
 import shutil
 import uuid
-from pathlib import Path
 
 from asgiref.sync import sync_to_async
 from django.utils import timezone
 
 from agents.models import Session
-from agents.services.event_writer import EventInput, append_events
+from agents.services.event_writer import EventInput
+
+from .base import SessionProvider
 
 APPROVAL_METHODS = {
     "item/commandExecution/requestApproval": "command",
@@ -16,34 +17,24 @@ APPROVAL_METHODS = {
 }
 
 
+# One JSON-RPC message per line, and a diff can be far larger than asyncio's 64 KiB default.
+MAX_MESSAGE_BYTES = 32 * 1024 * 1024
+
+
 class JsonRpcError(RuntimeError):
     pass
 
 
-class CodexAppServerProvider:
-    def __init__(
-        self,
-        session_id,
-        project_id,
-        agent_id,
-        cwd,
-        executable=None,
-        model=None,
-        reasoning_effort=None,
-        approval_mode="ask",
-    ):
-        self.session_id = session_id
-        self.project_id = project_id
-        self.agent_id = agent_id
-        self.cwd = self._validated_cwd(cwd)
+class CodexAppServerProvider(SessionProvider):
+    name = "Codex"
+
+    def __init__(self, *args, executable=None, **kwargs):
+        super().__init__(*args, **kwargs)
         self.executable = executable or shutil.which("codex") or "codex"
-        self.model = model
-        self.reasoning_effort = reasoning_effort
-        self.approval_mode = approval_mode
         self.process = None
         self.reader_task = None
+        self.thread_id = None
         self.pending_requests = {}
-        self.pending_approvals = {}
         self.message_buffers = {}
         self.reasoning_buffers = {}
         self.next_request_id = 1
@@ -51,102 +42,20 @@ class CodexAppServerProvider:
         self.turn_id = None
         self.turn_completed = None
         self.active_command_id = None
-        self.closed = False
 
-    @staticmethod
-    def _validated_cwd(value):
-        path = Path(value).expanduser().resolve(strict=True)
-        if not path.is_dir():
-            raise ValueError("The configured codebase location is not a directory.")
-        return path
-
-    async def start(self, instruction, command_id, resume_id=None):
-        try:
-            await self._connect()
-            await self._request(
-                "initialize",
-                {
-                    "clientInfo": {"name": "Agentango", "title": "Agentango", "version": "0.1"},
-                    "capabilities": None,
-                },
-            )
-            await self._notify("initialized")
-            method = "thread/resume" if resume_id else "thread/start"
-            reviewer = "auto_review" if self.approval_mode == "auto_review" else "user"
-            params = (
-                {
-                    "threadId": resume_id,
-                    "cwd": str(self.cwd),
-                    "approvalPolicy": "on-request",
-                    "approvalsReviewer": reviewer,
-                    "model": self.model,
-                }
-                if resume_id
-                else {
-                    "cwd": str(self.cwd),
-                    "approvalPolicy": "on-request",
-                    "approvalsReviewer": reviewer,
-                    "model": self.model,
-                }
-            )
-            result = await self._request(method, params)
-            thread_id = result["thread"]["id"]
-            await sync_to_async(Session.objects.filter(id=self.session_id).update)(
-                provider_session_id=thread_id
-            )
-            await self._events(
-                EventInput(
-                    type="session.resumed" if resume_id else "session.started",
-                    occurred_at=timezone.now(),
-                    payload={} if resume_id else {"provider": "Codex"},
-                ),
-                self._message("user", instruction, command_id),
-                self._status("running"),
-            )
-            await self._report_rate_limits()
-            await self._run_turn(thread_id, instruction, command_id)
-        except Exception as error:
-            await self._fail(error)
-
-    async def send(self, instruction, command_id):
-        if self.process is None or self.process.returncode is not None:
-            raise RuntimeError("The Codex App Server process is not connected.")
-        session = await sync_to_async(Session.objects.get)(id=self.session_id)
-        await self._events(
-            self._message("user", instruction, command_id),
-            self._status("running"),
-        )
-        try:
-            await self._run_turn(session.provider_session_id, instruction, command_id)
-        except Exception as error:
-            await self._fail(error)
-
-    async def cancel(self):
-        if self.process is None or self.process.returncode is not None:
-            return
-        await self._events(self._status("cancelling"))
-        if self.turn_id:
-            session = await sync_to_async(Session.objects.get)(id=self.session_id)
-            await self._request(
-                "turn/interrupt",
-                {"threadId": session.provider_session_id, "turnId": self.turn_id},
-            )
-        await self._events(
-            EventInput(type="session.cancelled", occurred_at=timezone.now()),
-            self._status("cancelled"),
-        )
-        await self._close()
+    @property
+    def _approvals_reviewer(self):
+        return "auto_review" if self.approval_mode == "auto_review" else "user"
 
     async def resolve_approval(self, approval_id, resolution):
-        pending = self.pending_approvals.pop(str(approval_id), None)
-        if pending is None:
+        request_id = self.pending_approvals.pop(str(approval_id), None)
+        if request_id is None:
             return
-        request_id, _method = pending
         decision = "accept" if resolution == "approved" else "decline"
         await self._write({"id": request_id, "result": {"decision": decision}})
-        await self._events(self._status("running"))
+        await self._events(self._status_after_approval())
 
-    async def _connect(self):
+    async def _open(self, resume_id):
         self.process = await asyncio.create_subprocess_exec(
             self.executable,
             "app-server",
@@ -155,21 +64,45 @@ class CodexAppServerProvider:
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
+            limit=MAX_MESSAGE_BYTES,
         )
+        if self.cancelled:
+            await self._close()
+            return
         self.reader_task = asyncio.create_task(self._read_messages())
+        await self._request(
+            "initialize",
+            {
+                "clientInfo": {"name": "Agentango", "title": "Agentango", "version": "0.1"},
+                "capabilities": None,
+            },
+        )
+        await self._notify("initialized")
+        params = {
+            "cwd": str(self.cwd),
+            "approvalPolicy": "on-request",
+            "approvalsReviewer": self._approvals_reviewer,
+            "model": self.model,
+        }
+        if resume_id:
+            result = await self._request("thread/resume", {"threadId": resume_id, **params})
+        else:
+            result = await self._request("thread/start", params)
+        self.thread_id = result["thread"]["id"]
+        await sync_to_async(Session.objects.filter(id=self.session_id).update)(
+            provider_session_id=self.thread_id
+        )
 
-    async def _run_turn(self, thread_id, instruction, command_id):
+    async def _run_turn(self, instruction, command_id):
         self.active_command_id = command_id
         self.turn_completed = asyncio.get_running_loop().create_future()
         result = await self._request(
             "turn/start",
             {
-                "threadId": thread_id,
+                "threadId": self.thread_id,
                 "input": [{"type": "text", "text": instruction}],
                 "approvalPolicy": "on-request",
-                "approvalsReviewer": (
-                    "auto_review" if self.approval_mode == "auto_review" else "user"
-                ),
+                "approvalsReviewer": self._approvals_reviewer,
                 "model": self.model,
                 "effort": self.reasoning_effort,
             },
@@ -185,6 +118,12 @@ class CodexAppServerProvider:
             return
         await self._events(self._status("waiting_for_input"))
         await self._report_rate_limits()
+
+    async def _interrupt(self):
+        if self.turn_id and self.process and self.process.returncode is None:
+            await self._request(
+                "turn/interrupt", {"threadId": self.thread_id, "turnId": self.turn_id}
+            )
 
     async def _read_messages(self):
         try:
@@ -207,19 +146,17 @@ class CodexAppServerProvider:
                     await self._handle_server_request(message)
                 elif "method" in message:
                     await self._handle_notification(message["method"], message.get("params") or {})
-            if not self.closed:
-                error = JsonRpcError("Codex App Server disconnected unexpectedly.")
-                for future in self.pending_requests.values():
-                    if not future.done():
-                        future.set_exception(error)
-                if self.turn_completed and not self.turn_completed.done():
-                    self.turn_completed.set_exception(error)
+            self._reject_pending(JsonRpcError("Codex App Server disconnected unexpectedly."))
         except Exception as error:
-            for future in self.pending_requests.values():
-                if not future.done():
-                    future.set_exception(error)
-            if self.turn_completed and not self.turn_completed.done():
-                self.turn_completed.set_exception(error)
+            self._reject_pending(error)
+
+    def _reject_pending(self, error):
+        for future in self.pending_requests.values():
+            if not future.done():
+                future.set_exception(error)
+        self.pending_requests.clear()
+        if self.turn_completed and not self.turn_completed.done():
+            self.turn_completed.set_exception(error)
 
     async def _handle_server_request(self, message):
         method = message["method"]
@@ -233,7 +170,7 @@ class CodexAppServerProvider:
             return
         params = message.get("params") or {}
         approval_id = uuid.uuid4()
-        self.pending_approvals[str(approval_id)] = (message["id"], method)
+        self.pending_approvals[str(approval_id)] = message["id"]
         action = APPROVAL_METHODS[method]
         await self._events(
             EventInput(
@@ -263,32 +200,18 @@ class CodexAppServerProvider:
             item = params.get("item") or {}
             summary = _item_activity(item)
             if summary:
-                await self._events(
-                    EventInput(
-                        type="activity.reported",
-                        occurred_at=timezone.now(),
-                        payload={"summary": summary},
-                    )
-                )
+                await self._events(self._activity(summary))
         elif method == "item/completed":
             item = params.get("item") or {}
             if item.get("type") == "agentMessage":
                 item_id = str(item.get("id", ""))
                 content = self.message_buffers.pop(item_id, "") or str(item.get("text", ""))
                 if content.strip():
-                    await self._events(
-                        self._message("assistant", content, self.active_command_id)
-                    )
+                    await self._events(self._message("assistant", content, self.active_command_id))
             elif item.get("type") == "reasoning":
                 summary = self.reasoning_buffers.pop(str(item.get("id", "")), "").strip()
                 if summary:
-                    await self._events(
-                        EventInput(
-                            type="activity.reported",
-                            occurred_at=timezone.now(),
-                            payload={"summary": f"Reasoning summary: {summary[:500]}"},
-                        )
-                    )
+                    await self._events(self._activity(f"Reasoning summary: {summary[:500]}"))
         elif method == "turn/completed":
             turn = params.get("turn") or {}
             if self.turn_completed and not self.turn_completed.done():
@@ -297,6 +220,9 @@ class CodexAppServerProvider:
             await self._emit_rate_limits(params)
         elif method == "error":
             error = params.get("error") or params
+            if params.get("willRetry"):
+                await self._events(self._activity(f"Retrying: {_rpc_error_message(error)[:500]}"))
+                return
             if self.turn_completed and not self.turn_completed.done():
                 self.turn_completed.set_exception(JsonRpcError(_rpc_error_message(error)))
 
@@ -351,23 +277,7 @@ class CodexAppServerProvider:
             self.process.stdin.write((json.dumps(message, separators=(",", ":")) + "\n").encode())
             await self.process.stdin.drain()
 
-    async def _fail(self, error):
-        await self._events(
-            EventInput(
-                type="session.failed",
-                occurred_at=timezone.now(),
-                payload={
-                    "code": "provider_failure",
-                    "message": str(error),
-                    "recoverable": True,
-                },
-            ),
-            self._status("failed"),
-        )
-        await self._close()
-
     async def _close(self):
-        self.closed = True
         if self.process and self.process.returncode is None:
             self.process.terminate()
             try:
@@ -377,37 +287,7 @@ class CodexAppServerProvider:
                 await self.process.wait()
         if self.reader_task and self.reader_task is not asyncio.current_task():
             self.reader_task.cancel()
-
-    def _message(self, role, content, command_id=None):
-        values = {
-            "type": "message.created",
-            "occurred_at": timezone.now(),
-            "payload": {
-                "role": role,
-                "content": content,
-                "commandId": str(command_id) if command_id else "",
-            },
-        }
-        if command_id and role == "user":
-            values["command_id"] = str(command_id)
-        return EventInput(
-            **values,
-        )
-
-    def _status(self, status):
-        return EventInput(
-            type="session.status_changed",
-            occurred_at=timezone.now(),
-            payload={"status": status},
-        )
-
-    async def _events(self, *events):
-        await sync_to_async(append_events)(
-            project_id=self.project_id,
-            agent_id=self.agent_id,
-            session_id=self.session_id,
-            events=list(events),
-        )
+        self._reject_pending(JsonRpcError("The Codex App Server process was closed."))
 
 
 def _approval_summary(action, params):

@@ -120,6 +120,35 @@ class EventWriterTests(TestCase):
         self.assertEqual(approval.status, "approved")
         self.assertIsNotNone(approval.resolved_event)
 
+    def test_finished_session_cancels_its_pending_approvals(self):
+        project, _, agent, session = create_domain()
+        now = timezone.now()
+
+        append_events(
+            project_id=project.id,
+            agent_id=agent.id,
+            session_id=session.id,
+            events=[
+                EventInput(
+                    type="approval.requested",
+                    occurred_at=now,
+                    payload={
+                        "approvalId": str(uuid.uuid4()),
+                        "title": "Approval required",
+                        "summary": "Run a protected action",
+                    },
+                ),
+                EventInput(
+                    type="session.status_changed", occurred_at=now, payload={"status": "failed"}
+                ),
+            ],
+        )
+
+        approval = Approval.objects.get(session=session)
+        self.assertEqual(approval.status, "cancelled")
+        self.assertEqual(approval.resolved_at, now)
+        approval.full_clean()
+
     def test_invalid_projection_rolls_back_entire_batch(self):
         project, _, agent, session = create_domain()
 

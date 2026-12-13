@@ -111,14 +111,9 @@ class ProjectBootstrapView(APIView):
                 .exclude(status="archived")
                 .order_by("name", "id")
             )
-            sessions = list(
-                Session.objects.for_project(project.id)
-                .select_related("agent")
-                .order_by("-started_at", "id")
-            )
+            sessions = list(Session.objects.for_project(project.id).order_by("-started_at", "id"))
             approvals = list(
                 Approval.objects.for_project(project.id)
-                .select_related("agent", "session")
                 .filter(status="pending")
                 .order_by("requested_at", "id")
             )
@@ -160,20 +155,22 @@ class RepositoryListView(APIView):
 
 class RepositoryDetailView(APIView):
     def get(self, request, project_id, repository_id):
-        repository = get_object_or_404(
-            Repository.objects.for_project(project_id), id=repository_id
-        )
+        repository = get_object_or_404(Repository.objects.for_project(project_id), id=repository_id)
         return Response(RepositorySerializer(repository).data)
 
 
 class AgentListView(APIView):
     def get(self, request, project_id):
         project_or_404(project_id)
-        queryset = filtered(
-            Agent.objects.for_project(project_id),
-            request,
-            {"status": "status", "repositoryId": "repository_id"},
-        ).exclude(status="archived").order_by("name", "id")[: page_limit(request)]
+        queryset = (
+            filtered(
+                Agent.objects.for_project(project_id),
+                request,
+                {"status": "status", "repositoryId": "repository_id"},
+            )
+            .exclude(status="archived")
+            .order_by("name", "id")[: page_limit(request)]
+        )
         return Response({"results": AgentSerializer(queryset, many=True).data})
 
     def post(self, request, project_id):
@@ -223,6 +220,9 @@ class SessionListView(APIView):
         project_or_404(project_id)
         serializer = StartSessionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        get_object_or_404(
+            Agent.objects.for_project(project_id), id=serializer.validated_data["agent_id"]
+        )
         session = start_session(project_id=project_id, **serializer.validated_data)
         return Response(SessionSerializer(session).data, status=status.HTTP_201_CREATED)
 
@@ -316,8 +316,10 @@ class MessageListView(APIView):
     def get(self, request, project_id):
         project_or_404(project_id)
         after = positive_cursor(request, "afterProjectSequence") or 0
-        queryset = Message.objects.for_project(project_id).filter(
-            event__project_sequence__gt=after
+        queryset = (
+            Message.objects.for_project(project_id)
+            .select_related("event")
+            .filter(event__project_sequence__gt=after)
         )
         queryset = filtered(
             queryset, request, {"agentId": "agent_id", "sessionId": "session_id"}

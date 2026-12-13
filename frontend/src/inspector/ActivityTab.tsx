@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 
 import type { AgentNode } from '../types/canvas';
 import { presentRuntimeEvent } from '../runtime/presentation';
+import { needsNewSession } from '../runtime/session';
 
 type ActivityTabProps = {
   agent: AgentNode;
@@ -24,6 +25,7 @@ export function ActivityTab({
     if (draft.trim()) onSubmit();
   };
 
+  const startsNewSession = needsNewSession(agent.data);
   const visibleEvents = agent.data.events.flatMap((event, index) => {
     const presentation = presentRuntimeEvent(event);
     return presentation ? [{ key: `${event}-${index}`, presentation }] : [];
@@ -57,12 +59,12 @@ export function ActivityTab({
           id={`instruction-${agent.id}`}
           value={draft}
           onChange={(event) => onDraftChange(event.target.value)}
-          placeholder={agent.data.status === 'Idle' ? 'Describe the next task...' : 'Add context or ask for the next step...'}
+          placeholder={startsNewSession ? 'Describe the next task...' : 'Add context or ask for the next step...'}
         />
         <div className="composer-footer">
-          <small>{agent.data.status === 'Idle' ? 'Starting this task creates a new session for this agent.' : 'This continues the current session.'}</small>
+          <small>{startsNewSession ? 'Starting this task creates a new session for this agent.' : 'This continues the current session.'}</small>
           <button className="primary" type="submit" disabled={!draft.trim()}>
-            <Send size={15} /> {agent.data.status === 'Idle' ? 'Start task' : 'Send'}
+            <Send size={15} /> {startsNewSession ? 'Start task' : 'Send'}
           </button>
         </div>
       </form>

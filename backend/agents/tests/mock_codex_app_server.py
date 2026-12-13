@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import sys
+import time
 
 
 def send(message):
@@ -88,8 +89,26 @@ for raw_line in sys.stdin:
                     },
                 }
             )
+        elif instruction == "reconnect":
+            send(
+                {
+                    "method": "error",
+                    "params": {
+                        "threadId": "thread-mock",
+                        "turnId": active_turn_id,
+                        "error": {"message": "Reconnecting 1/5"},
+                        "willRetry": True,
+                    },
+                }
+            )
+            complete_turn(active_turn_id)
         elif instruction == "wait for cancellation":
             continue
+        elif instruction == "print a large file":
+            complete_turn(active_turn_id, "x" * 200_000)
+        elif instruction == "take a while":
+            time.sleep(0.3)
+            complete_turn(active_turn_id, "Finished the long turn")
         else:
             complete_turn(active_turn_id)
     elif request_id == approval_request_id:

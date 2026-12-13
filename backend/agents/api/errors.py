@@ -1,6 +1,7 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, OperationalError
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
 
@@ -17,7 +18,7 @@ def api_exception_handler(exc, context):
         fields = getattr(exc, "message_dict", {})
         return error_response(
             "validation_error",
-            "The request contains invalid data.",
+            " ".join(exc.messages),
             fields=fields,
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         )
@@ -43,6 +44,17 @@ def api_exception_handler(exc, context):
     response = exception_handler(exc, context)
     if response is None:
         return None
+    if isinstance(exc, ValidationError) and isinstance(response.data, dict):
+        return error_response(
+            "invalid_request",
+            " ".join(
+                f"{field}: {message}"
+                for field, messages in response.data.items()
+                for message in (messages if isinstance(messages, list) else [messages])
+            ),
+            fields=response.data,
+            status_code=response.status_code,
+        )
     detail = response.data.get("detail") if isinstance(response.data, dict) else response.data
     code = getattr(detail, "code", None) or {
         400: "invalid_request",
