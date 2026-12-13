@@ -35,10 +35,10 @@ describe('runtime projections', () => {
     expect(actions.filter((action) => action.id === 'approval-1')).toHaveLength(1);
   });
 
-  it('drops unanswered approvals when the session ends and keeps the other actions', () => {
+  it.each(['failed', 'disconnected'] as const)('drops unanswered approvals when the session is %s and keeps the other actions', (status) => {
     const requested: RuntimeEvent = { ...base, type: 'approval.requested', approvalId: 'approval-1', title: 'Approval required', summary: 'Approve command' };
-    const failed: RuntimeEvent = { ...base, eventId: 'event-2', sequence: 2, type: 'session.status_changed', status: 'failed' };
-    const agents = [requested, failed].reduce(applyRuntimeEvent, fixtureAgents);
+    const stopped: RuntimeEvent = { ...base, eventId: 'event-2', sequence: 2, type: 'session.status_changed', status };
+    const agents = [requested, stopped].reduce(applyRuntimeEvent, fixtureAgents);
 
     expect(agents.find((candidate) => candidate.id === base.agentId)?.data.actions?.map((action) => action.id)).toEqual(['review-campaign-engine']);
   });

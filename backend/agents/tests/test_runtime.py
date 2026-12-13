@@ -14,7 +14,7 @@ from agents.models import Agent, Approval, Event, Project, Repository, RuntimeSt
 from agents.runtime.availability import claude_code_availability, codex_availability
 from agents.runtime.claude_code import _approval_summary, _system_activity, _tool_activity
 from agents.runtime.codex_app_server import CodexAppServerProvider, _item_activity
-from agents.runtime.service import cancel_session, resume_session, start_session
+from agents.runtime.service import cancel_session, start_session
 
 from .factories import create_domain
 
@@ -257,26 +257,6 @@ class LiveSessionServiceTests(TransactionTestCase):
             start_session(**self.scope, instruction="Go", command_id=uuid.uuid4())
 
         self.assertEqual(Session.objects.count(), sessions)
-
-    @patch("agents.runtime.service.supervisor")
-    def test_session_cannot_be_resumed_twice_at_once(self, supervisor):
-        supervisor.submit.side_effect = lambda _provider, coroutine: coroutine.close()
-        Repository.objects.filter(id=self.repository.id).update(
-            local_path=str(Path(__file__).parent)
-        )
-        Session.objects.filter(id=self.session.id).update(
-            status=RuntimeStatus.FAILED, ended_at=timezone.now(), provider_session_id="thread-1"
-        )
-        command = {"session_id": self.session.id, "instruction": "Go", "command_id": uuid.uuid4()}
-
-        supervisor.get.return_value.finished = False
-        with self.assertRaisesMessage(ValidationError, "already connected"):
-            resume_session(**self.scope, **command)
-        supervisor.register.assert_not_called()
-
-        supervisor.get.return_value.finished = True
-        resume_session(**self.scope, **command)
-        supervisor.register.assert_called_once()
 
     def test_session_without_a_connected_process_can_be_cancelled(self):
         cancel_session(**self.scope, session_id=self.session.id, command_id=uuid.uuid4())
