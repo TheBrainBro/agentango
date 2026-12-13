@@ -1,4 +1,5 @@
 import uuid
+from concurrent.futures import wait
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -60,6 +61,8 @@ def start_session(*, project_id, agent_id, instruction, command_id):
         status=RuntimeStatus.STARTING,
         started_at=timezone.now(),
     )
+    # The folder can change during the checks, but not once the project has an open session.
+    agent.repository.refresh_from_db()
     _connect(session, instruction, command_id)
     return session
 
@@ -123,35 +126,35 @@ def stop_session(*, project_id, agent_id, session_id):
     supervisor.submit(provider, provider.stop())
 
 
-def close_idle_sessions(*, project_id, agent_id):
-    """End the conversations of an agent that is not working, and wait for them to close.
+def close_idle_sessions(*, project_id, agent_id=None):
+    """End the conversations of an agent, or of a whole project, and wait for them to close.
 
-    If any of its sessions is working it closes none, because the agent cannot be removed."""
-    open_sessions = dict(
-        Session.objects.for_project(project_id)
-        .filter(agent_id=agent_id)
-        .exclude(status__in=TERMINAL_RUNTIME_STATUSES)
-        .values_list("id", "status")
-    )
-    if not set(open_sessions.values()) <= IDLE_STATUSES:
+    If any of the sessions is working it closes none, because nothing can be removed."""
+    sessions = Session.objects.for_project(project_id).exclude(status__in=TERMINAL_RUNTIME_STATUSES)
+    if agent_id is not None:
+        sessions = sessions.filter(agent_id=agent_id)
+    open_sessions = list(sessions.values_list("id", "agent_id", "status"))
+    if any(status not in IDLE_STATUSES for _, _, status in open_sessions):
         return
-    for session_id in open_sessions:
-        closing = cancel_session(
-            project_id=project_id,
-            agent_id=agent_id,
-            session_id=session_id,
-            command_id=uuid.uuid4(),
-        )
-        if closing is None:
-            continue
+    # All at once: while one closes, which takes seconds, another agent could begin to work.
+    closing = []
+    for session_id, owner_id, _ in open_sessions:
         try:
-            closing.result(timeout=CLOSE_TIMEOUT_SECONDS)
-        except TimeoutError as error:
-            reason = "The conversation is taking too long to close. Try again."
-            raise ValidationError({"session": reason}) from error
-        except Exception:
-            # The supervisor logged it. If the session is still open, removing the agent says so.
+            future = cancel_session(
+                project_id=project_id,
+                agent_id=owner_id,
+                session_id=session_id,
+                command_id=uuid.uuid4(),
+            )
+        except ValidationError:
+            # It finished in the meantime.
             continue
+        if future is not None:
+            closing.append(future)
+    # The supervisor logs the ones that fail. If a session is still open, the removal says so.
+    if wait(closing, timeout=CLOSE_TIMEOUT_SECONDS).not_done:
+        reason = "The conversation is taking too long to close. Try again."
+        raise ValidationError({"session": reason})
 
 
 def cancel_session(*, project_id, agent_id, session_id, command_id):

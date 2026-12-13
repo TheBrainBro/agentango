@@ -45,7 +45,11 @@ from agents.runtime import (
 )
 from agents.services.agent_lifecycle import archive_agent, delete_agent
 from agents.services.event_stream import stream_project_events
-from agents.services.project_creation import create_project_with_codebase
+from agents.services.project_lifecycle import (
+    create_project_with_codebase,
+    delete_project,
+    update_project,
+)
 
 
 class CommandSerializer(serializers.Serializer):
@@ -124,6 +128,23 @@ class ProjectListView(APIView):
 class ProjectDetailView(APIView):
     def get(self, request, project_id):
         return Response(ProjectSerializer(project_or_404(project_id)).data)
+
+    def patch(self, request, project_id):
+        project = project_or_404(project_id)
+        serializer = ProjectSerializer(project, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        folder = ProjectFolderSerializer(data=request.data)
+        folder.is_valid(raise_exception=True)
+        project = update_project(
+            project_id=project_id, **serializer.validated_data, **folder.validated_data
+        )
+        return Response(ProjectSerializer(project).data)
+
+    def delete(self, request, project_id):
+        project_or_404(project_id)
+        close_idle_sessions(project_id=project_id)
+        delete_project(project_id=project_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class ProjectBootstrapView(APIView):

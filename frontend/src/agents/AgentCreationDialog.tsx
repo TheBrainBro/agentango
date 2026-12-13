@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Sparkles, X } from 'lucide-react';
+import { FolderPlus, Sparkles, X } from 'lucide-react';
 import type { ProviderConfiguration } from '../api/contracts';
 import { useEscape } from '../menu/useEscape';
 
@@ -17,6 +17,8 @@ type AgentCreationDialogProps = {
   onChange: (draft: AgentDraft) => void;
   onCancel: () => void;
   onCreate: (draft: AgentDraft) => void;
+  /** Opens the project, to give it the folder that it does not have. */
+  onAddFolder: () => void;
 };
 
 export function AgentCreationDialog({
@@ -27,6 +29,7 @@ export function AgentCreationDialog({
   onChange,
   onCancel,
   onCreate,
+  onAddFolder,
 }: AgentCreationDialogProps) {
   const [errors, setErrors] = useState<AgentDraftErrors>({});
   const nameRef = useRef<HTMLInputElement>(null);
@@ -152,7 +155,10 @@ export function AgentCreationDialog({
               )}
               {/* There is no codebase field to show this in. */}
               {selectedProject && codebases.length === 0 && (
-                <span className="field-error" role="alert">This project has no codebase, so it cannot have agents.</span>
+                <div className="field-notice" role="alert">
+                  <span>This project has no folder, so its agents have nowhere to work.</span>
+                  <button type="button" onClick={onAddFolder}><FolderPlus size={15} aria-hidden="true" /> Add folder</button>
+                </div>
               )}
           </div>
           {codebases.length > 1 && <div className="form-field">

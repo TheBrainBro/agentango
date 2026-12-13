@@ -35,8 +35,36 @@ html[data-theme='light'] {
 
 .menu-button { position: relative; flex: none; }
 
+/* The menu of the last projects would open below the window. */
+aside { overflow-y: auto; }
 .aside-heading { display: flex; align-items: center; justify-content: space-between; }
+.aside-heading h2 { margin: 12px 10px; color: #737985; font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: .08em; }
 .aside-heading button { width: auto; margin: 0 4px 0 0; padding: 6px; }
+
+.project-list { margin: 0; padding: 0; list-style: none; }
+.project-item { position: relative; display: flex; align-items: center; margin: 4px 0; border-radius: 8px; }
+.project-item.is-dragged { opacity: .45; }
+.project-item.drops-before::before,
+.project-item.drops-after::after { position: absolute; right: 4px; left: 4px; height: 2px; border-radius: 2px; background: #7d6cdf; content: ''; }
+.project-item.drops-before::before { top: -3px; }
+.project-item.drops-after::after { bottom: -3px; }
+.project-item .project-link { min-width: 0; margin: 0; }
+.project-item .project-link svg { flex: none; }
+.project-item .project-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-item > .menu-button { position: static; }
+.project-item > .menu-button > button { width: auto; margin: 0 4px 0 0; padding: 6px; opacity: 0; }
+.project-item:hover > .menu-button > button,
+.project-item:focus-within > .menu-button > button,
+.project-item > .menu-button > button[aria-expanded='true'] { opacity: 1; }
+.project-item .menu { top: calc(100% + 2px); right: 4px; min-width: 160px; }
+/* There is no hover on a touch screen. */
+@media (hover: none) { .project-item > .menu-button > button { opacity: 1; } }
+
+.form-field input:disabled { opacity: .55; cursor: not-allowed; }
+
+.field-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #f0c4c4; border-radius: 9px; padding: 8px 8px 8px 12px; color: #b63e3e; font-size: 12px; }
+.field-notice button { flex: none; border: 1px solid currentColor; padding: 6px 10px; }
+html[data-theme='dark'] .field-notice { border-color: #5a3238; color: #f2868a; }
 
 .canvas-empty {
   position: absolute;
@@ -241,11 +269,11 @@ html[data-theme='dark'] .overlay {
 
 html:not([data-theme]) small,
 html:not([data-theme]) .muted,
-html:not([data-theme]) aside label,
+html:not([data-theme]) aside h2,
 html:not([data-theme]) aside small,
 html[data-theme='dark'] small,
 html[data-theme='dark'] .muted,
-html[data-theme='dark'] aside label,
+html[data-theme='dark'] aside h2,
 html[data-theme='dark'] aside small {
   color: #989fad;
 }
@@ -1265,6 +1293,8 @@ html[data-theme='dark'] .inbox-view > header > strong {
   }
 
   aside button { width: auto; white-space: nowrap; }
+  .project-list { display: flex; }
+  .project-item > .menu-button { display: none; }
   main { grid-row: 3; }
   .inbox-view { padding: 22px 16px; }
   .inbox-item { grid-template-columns: 1fr auto; }
