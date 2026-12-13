@@ -84,6 +84,9 @@ Focus and the inspector share `conversation/AgentConversation.tsx`: only the tim
 the pending approvals and the composer stay below it. In a window too short for both, the whole
 conversation scrolls.
 
+The number on Inbox counts the items of every project, whichever one is selected. With sounds on,
+`notifications/useAttentionSound.ts` plays one when an approval or an error enters Inbox.
+
 The browser stores the canvas layout, the visual relationships, the open view, the theme and the
 sound preference. Nothing else.
 

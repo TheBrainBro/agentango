@@ -1,16 +1,16 @@
-import { Activity, Send } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, type FormEvent, type ReactNode } from 'react';
+import { Send } from 'lucide-react';
+import { useEffect, useId, useLayoutEffect, useRef, type FormEvent } from 'react';
 
-import { presentRuntimeEvent } from '../runtime/presentation';
+import { isVisibleEntry } from '../runtime/presentation';
 import { needsNewSession } from '../runtime/session';
 import type { AgentNode } from '../types/canvas';
+import { PendingApproval } from './PendingApproval';
+import { TimelineItem } from './TimelineItem';
 
 type AgentConversationProps = {
   agent: AgentNode;
   draft: string;
   highlightedActionId?: string | null;
-  /** Scrolls with the timeline, above it. */
-  children?: ReactNode;
   onDraftChange: (value: string) => void;
   onSubmit: (instruction: string) => void;
   onResolveApproval: (approvalId: string, resolution: 'approved' | 'rejected') => void;
@@ -23,7 +23,6 @@ export function AgentConversation({
   agent,
   draft,
   highlightedActionId = null,
-  children,
   onDraftChange,
   onSubmit,
   onResolveApproval,
@@ -34,10 +33,7 @@ export function AgentConversation({
   const followsLatest = useRef(true);
   const startsNewSession = needsNewSession(agent.data);
   const approvals = agent.data.actions?.filter((action) => action.kind === 'approval' && action.resolvable) ?? [];
-  const visibleEvents = agent.data.events.flatMap((event, index) => {
-    const presentation = presentRuntimeEvent(event);
-    return presentation ? [{ key: `${event}-${index}`, presentation }] : [];
-  });
+  const visibleEntries = agent.data.events.filter(isVisibleEntry);
 
   useLayoutEffect(() => {
     followsLatest.current = true;
@@ -47,7 +43,7 @@ export function AgentConversation({
   useLayoutEffect(() => {
     const scroller = scrollRef.current;
     if (scroller && followsLatest.current) scroller.scrollTop = scroller.scrollHeight;
-  }, [agent.id, visibleEvents.length]);
+  }, [agent.id, visibleEntries.length]);
 
   // An approval, a taller composer or a smaller window make the timeline shorter without scrolling it.
   useLayoutEffect(() => {
@@ -85,15 +81,9 @@ export function AgentConversation({
         }}
       >
         <div className="conversation-column">
-          {children}
           <ol className="activity-timeline">
-            {visibleEvents.map(({ key, presentation }) => (
-              <li className={`timeline-entry ${presentation.label === 'Error' ? 'is-error' : ''}`} key={key}>
-                <span className="timeline-icon"><Activity size={13} /></span>
-                <span><small>{presentation.label}</small>{presentation.content}</span>
-              </li>
-            ))}
-            {visibleEvents.length === 0 && <li className="empty-state">No activity yet.</li>}
+            {visibleEntries.map((entry) => <TimelineItem key={entry.id} entry={entry} />)}
+            {visibleEntries.length === 0 && <li className="empty-state">No activity yet.</li>}
           </ol>
         </div>
       </div>
@@ -102,18 +92,13 @@ export function AgentConversation({
           {approvals.length > 0 && (
             <div className="pending-approvals">
               {approvals.map((approval) => (
-                <section
+                <PendingApproval
                   key={approval.id}
                   ref={highlightedActionId === approval.id ? highlightedRef : undefined}
-                  className={`pending-approval ${highlightedActionId === approval.id ? 'highlighted' : ''}`}
-                  aria-label="Approval required"
-                >
-                  <div><strong>{approval.title}</strong><span>{approval.summary}</span></div>
-                  <div className="pending-approval-actions">
-                    <button type="button" onClick={() => onResolveApproval(approval.id, 'rejected')}>Reject</button>
-                    <button type="button" className="primary" onClick={() => onResolveApproval(approval.id, 'approved')}>Approve</button>
-                  </div>
-                </section>
+                  approval={approval}
+                  highlighted={highlightedActionId === approval.id}
+                  onResolve={(resolution) => onResolveApproval(approval.id, resolution)}
+                />
               ))}
             </div>
           )}
@@ -126,7 +111,6 @@ export function AgentConversation({
               placeholder={startsNewSession ? 'Describe the next task...' : 'Add context or ask for the next step...'}
             />
             <div className="composer-footer">
-              <small>{startsNewSession ? 'Starting this task creates a new session.' : 'This continues the current session.'}</small>
               <button className="primary" type="submit" disabled={!draft.trim()}><Send size={15} /> {startsNewSession ? 'Start task' : 'Send'}</button>
             </div>
           </form>

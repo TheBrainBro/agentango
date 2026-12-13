@@ -1,14 +1,27 @@
-import type { AgentData } from '../types/canvas';
+import type { AgentData, TimelineEntry, ToolKind } from '../types/canvas';
 
-export type RuntimeEventPresentation = { label: string; content: string };
+/** Internal provider steps that older versions stored as activity. */
+export function isVisibleEntry(entry: TimelineEntry): boolean {
+  return entry.type !== 'activity' || !/^(hook started|hook response|init)$/i.test(entry.content.trim());
+}
 
-export function presentRuntimeEvent(event: string): RuntimeEventPresentation | null {
-  if (/^(hook started|hook response|init)$/i.test(event.trim())) return null;
-  if (/^Simulated session initialized$/i.test(event)) return { label: 'Session', content: 'Started' };
-  if (event.startsWith('You: ')) return { label: 'Your message', content: event.slice(5) };
-  if (event.startsWith('Agent: ')) return { label: 'Agent response', content: event.slice(7) };
-  if (event.startsWith('Failed: ')) return { label: 'Error', content: event.slice(8) };
-  return { label: 'Activity', content: event };
+const toolLabels: Record<ToolKind, string> = {
+  command: 'Command',
+  read: 'Read file',
+  edit: 'Edit file',
+  search: 'Search',
+  web: 'Web',
+  agent: 'Subagent',
+  reasoning: 'Reasoning',
+  tool: 'Tool',
+};
+
+export function entryLabel(entry: TimelineEntry): string {
+  if (entry.type === 'user') return 'Your message';
+  if (entry.type === 'assistant') return 'Agent response';
+  if (entry.type === 'error') return 'Error';
+  if (!entry.tool) return 'Activity';
+  return entry.tool.description || toolLabels[entry.tool.kind] || 'Activity';
 }
 
 export type AgentStatePresentation = { label: string; tone: 'working' | 'waiting' | 'attention' | 'idle' };

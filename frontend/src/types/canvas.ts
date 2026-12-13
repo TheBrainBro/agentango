@@ -6,6 +6,18 @@ export type AgentStatus = 'Working' | 'Waiting' | 'Needs attention' | 'Idle';
 
 export type ActionKind = 'error' | 'approval' | 'blocker' | 'decision' | 'review';
 
+export type ToolKind = 'command' | 'read' | 'edit' | 'search' | 'web' | 'agent' | 'reasoning' | 'tool';
+
+/** What an agent runs or wants to run. `detail` is the command, file, pattern or URL. */
+export type ToolCall = { kind: ToolKind; name: string; detail: string; description: string };
+
+export type TimelineEntry = {
+  id: string;
+  type: 'user' | 'assistant' | 'activity' | 'error';
+  content: string;
+  tool?: ToolCall;
+};
+
 export type AgentAction = {
   id: string;
   kind: ActionKind;
@@ -13,6 +25,7 @@ export type AgentAction = {
   summary: string;
   age: string;
   resolvable?: boolean;
+  tool?: ToolCall;
 };
 
 export type SessionFailure = { sessionId: string; message: string; occurredAt: string };
@@ -30,7 +43,7 @@ export type AgentData = {
   status: AgentStatus;
   task: string;
   definition: string;
-  events: string[];
+  events: TimelineEntry[];
   actions?: AgentAction[];
   origin: DataOrigin;
   sessionId?: string;

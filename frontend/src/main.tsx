@@ -36,6 +36,7 @@ import {
 } from './agents/creation';
 import { FocusView } from './focus/FocusView';
 import { selectFocusAgent } from './focus/selection';
+import { getInboxItems } from './inbox/actions';
 import { InboxView } from './inbox/InboxView';
 import { Onboarding } from './onboarding/Onboarding';
 import { AgentInspector } from './inspector/AgentInspector';
@@ -44,12 +45,14 @@ import {
   initialInspectorState,
   inspectorReducer,
 } from './inspector/state';
+import { playAttentionSound, unlockSound } from './notifications/sound';
+import { useAttentionSound } from './notifications/useAttentionSound';
 import { loadStoredValue } from './storage';
 import { loadNavigationState, saveNavigationState } from './navigation/storage';
 import { normalizeTheme, type Theme } from './theme';
 import type { AgentEdge, AgentNode } from './types/canvas';
 import { nodeFromApi, nodesFromBootstrap } from './runtime/bootstrap';
-import { applyRuntimeEvent } from './runtime/projection';
+import { applyRuntimeEvent, applyStartedSession } from './runtime/projection';
 import { RemoteRuntimeAdapter } from './runtime/RemoteRuntimeAdapter';
 import { needsNewSession } from './runtime/session';
 import { AgentangoApi } from './api/client';
@@ -127,6 +130,9 @@ function App() {
       (edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target),
     );
   }, [edges, filteredNodes]);
+  // From every project, so nothing is missed while another project is selected.
+  const inboxItems = useMemo(() => getInboxItems(nodes), [nodes]);
+  useAttentionSound(inboxItems, { enabled: sound, loaded: localLoaded });
   const focusAgent = selectFocusAgent(filteredNodes, selected);
 
   const loadLocalData = useCallback(async () => {
@@ -219,7 +225,7 @@ function App() {
         setProject('All projects');
         openAgent(created.id);
         const session = await runtime.start({ projectId: bootstrap.project.id, agentId: created.id, provider: created.provider, instruction: draft.instruction.trim() });
-        setNodes((current) => current.map((candidate) => candidate.id === created.id ? { ...candidate, data: { ...candidate.data, sessionId: session.id, status: 'Working' } } : candidate));
+        setNodes((current) => current.map((candidate) => candidate.id === created.id ? { ...candidate, data: applyStartedSession(candidate.data, session, candidate.data.task) } : candidate));
       }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
@@ -241,6 +247,13 @@ function App() {
     setCreating(false);
     setCreationPosition(null);
   }, []);
+
+  const changeSound = (enabled: boolean) => {
+    setSound(enabled);
+    if (!enabled) return;
+    unlockSound();
+    playAttentionSound();
+  };
 
   const closeContextMenu = useCallback(() => setMenu(null), []);
   const closeInspector = useCallback(() => setInspectorOpen(false), []);
@@ -289,7 +302,7 @@ function App() {
       void runtime.start({ projectId: target.data.project, agentId, provider: target.data.provider, instruction })
         .then((session) => setNodes((current) => current.map((candidate) => candidate.id === agentId ? {
           ...candidate,
-          data: { ...candidate.data, task: instruction, sessionId: session.id, sessionStatus: session.status, status: 'Working' },
+          data: applyStartedSession(candidate.data, session, instruction),
         } : candidate)))
         .catch(handleRejection);
       return;
@@ -357,6 +370,9 @@ function App() {
               }}
             >
               {nextView}
+              {nextView === 'Inbox' && inboxItems.length > 0 && (
+                <span className="nav-badge">{inboxItems.length > 99 ? '99+' : inboxItems.length}<span className="sr-only"> pending</span></span>
+              )}
             </button>
           ))}
         </nav>
@@ -507,7 +523,7 @@ function App() {
           />
         ) : null;
       })()}
-      {settings && <SettingsDialog theme={theme} sound={sound} onThemeChange={setTheme} onSoundChange={setSound} onClose={() => setSettings(false)} />}
+      {settings && <SettingsDialog theme={theme} sound={sound} onThemeChange={setTheme} onSoundChange={changeSound} onClose={() => setSettings(false)} />}
       {edgeInfo && <RelationshipDetails edge={edgeInfo} agents={nodes} onClose={() => setEdgeInfo(null)} />}
     </div>
   );

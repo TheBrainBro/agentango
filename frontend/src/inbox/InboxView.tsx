@@ -36,7 +36,9 @@ export function InboxView({ agents, projectName, onOpenItem, onOpenCanvas, onSho
         {items.map((item) => (
           <button key={item.id} className={`inbox-item action-${item.kind}`} onClick={() => onOpenItem(item.agent.id, item.id)}>
             <span className="action-kind">{kindLabels[item.kind]}</span>
-            <span className="inbox-copy"><strong>{item.title}</strong><small>{item.summary}</small><i>{[item.agent.data.projectName ?? item.agent.data.project, item.agent.data.name, item.age].filter(Boolean).join(' · ')}</i></span>
+            <span className="inbox-copy"><strong>{item.title}</strong>{item.tool?.detail
+              ? <>{item.tool.description && <small>{item.tool.description}</small>}<code>{item.tool.detail}</code></>
+              : <small>{item.summary}</small>}<i>{[item.agent.data.projectName ?? item.agent.data.project, item.agent.data.name, item.age].filter(Boolean).join(' · ')}</i></span>
             <ArrowUpRight size={17} />
           </button>
         ))}

@@ -58,7 +58,7 @@ export function FocusView({
             </div>
           </div>
           <div className="focus-actions">
-            <button disabled={startsNewSession} onClick={() => onCancel(agent.id)}><Square size={14} /> Cancel</button>
+            <button className="danger-ghost" disabled={startsNewSession} onClick={() => onCancel(agent.id)}><Square size={14} /> Cancel</button>
             <button disabled={!startsNewSession} onClick={() => onArchive(agent.id)}><Archive size={14} /> Archive</button>
             <button className="danger-ghost" disabled={!startsNewSession} onClick={() => onDelete(agent.id)}><Trash2 size={14} /> Delete</button>
           </div>

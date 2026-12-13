@@ -19,6 +19,8 @@ development.
 - **Focus and Inbox.** One agent at a time, or everything that needs your attention: approvals
   and sessions that stopped with an error. On the canvas, those agents and their projects have a
   pulsing red border.
+- **Sounds.** Optional, when an agent needs your approval or stops with an error, while Agentango
+  is open in the browser.
 
 Not available yet: one Git worktree per agent, recovering sessions after a restart, messages and
 handoffs between agents, GitHub, environments and native notifications. Relationships drawn on

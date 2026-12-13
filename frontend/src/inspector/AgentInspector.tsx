@@ -71,8 +71,8 @@ export function AgentInspector({
           {agent.data.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}
         </div>
         <div className="grow">
-          <strong id="agent-inspector-title">{agent.data.name}</strong>
-          <div className="inspector-subtitle"><AgentState data={agent.data} /><small>{agent.data.projectName ?? agent.data.project}</small></div>
+          <div className="inspector-title"><strong id="agent-inspector-title">{agent.data.name}</strong><AgentState data={agent.data} /></div>
+          <small>{agent.data.projectName ?? agent.data.project}</small>
         </div>
         <button type="button" className="open-focus" onClick={onOpenFocus}>
           Focus <ArrowRight size={15} />
