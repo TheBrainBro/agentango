@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from asgiref.sync import sync_to_async
@@ -17,8 +18,8 @@ INTERRUPT_TIMEOUT_SECONDS = 10
 class SessionProvider:
     """Runs one provider process for one Agentango session.
 
-    Subclasses implement the provider protocol: `_open`, `_run_turn`, `_change_model`, `_interrupt`
-    and `_close`.
+    Subclasses implement the provider protocol: `_open`, `_run_turn`, `_change_model`, `_interrupt`,
+    `_release_approvals` and `_close`.
     This class owns what every provider shares: one turn at a time, failures and cancellation.
     """
 
@@ -43,11 +44,14 @@ class SessionProvider:
         self.approval_mode = approval_mode
         self.pending_approvals = {}
         self.turn_lock = asyncio.Lock()
+        self.turn_active = False
+        self.turn_running = False
+        self.stopping = False
         self.cancelled = False
         self.finished = False
 
     async def start(self, instruction, command_id, resume_id=None):
-        async with self.turn_lock:
+        async with self._turn_slot():
             if self.cancelled:
                 return
             # A conversation that cannot be reopened now may be later, so it does not end.
@@ -74,8 +78,7 @@ class SessionProvider:
                         message,
                         self._status("running"),
                     )
-                if not self.cancelled:
-                    await self._run_turn(instruction, command_id)
+                await self._turn(instruction, command_id)
             except Exception as error:
                 await self._fail(error, failed_status)
 
@@ -84,20 +87,70 @@ class SessionProvider:
 
         `model` is the one the agent has when the instruction is sent, None for the default."""
         await self._events(self._message("user", instruction, command_id))
-        async with self.turn_lock:
-            if self.finished or self.cancelled:
+        async with self._turn_slot():
+            if self.finished:
+                # The turn before this one, or the reconnection, failed and ended the process.
+                await self._events(
+                    self._activity("The agent did not receive a queued message. Send it again.")
+                )
+                return
+            if self.cancelled:
                 return
             try:
                 await self._events(self._status("running"))
                 if model != self.model:
                     await self._change_model(model)
                     self.model = model
-                # The session can be cancelled while the provider changes the model.
-                if self.cancelled:
-                    return
-                await self._run_turn(instruction, command_id)
+                await self._turn(instruction, command_id)
             except Exception as error:
                 await self._fail(error)
+
+    @asynccontextmanager
+    async def _turn_slot(self):
+        async with self.turn_lock:
+            self.stopping = False
+            self.turn_active = True
+            try:
+                yield
+            finally:
+                self.turn_active = False
+
+    async def _turn(self, instruction, command_id):
+        """Run the turn, unless the user ended it while the provider was getting ready."""
+        if self.cancelled:
+            return
+        if self.stopping:
+            await self._events(self._status("waiting_for_input"))
+            return
+        self.turn_running = True
+        try:
+            await self._run_turn(instruction, command_id)
+        finally:
+            self.turn_running = False
+
+    async def stop(self):
+        """End the current turn and keep the conversation. The turn reports that it ended.
+
+        Stopping again a turn that did not end interrupts it again."""
+        if self.finished or self.cancelled or not self.turn_active:
+            return
+        if not self.stopping:
+            self.stopping = True
+            await self._events(self._activity("You stopped the agent."))
+        await self._stop_running_turn()
+
+    async def _stop_running_turn(self):
+        # A queued turn can start while this one is being stopped, and it resets `stopping`.
+        if not self.stopping or not self.turn_running:
+            return
+        self._release_approvals()
+        try:
+            await asyncio.wait_for(self._interrupt(), timeout=INTERRUPT_TIMEOUT_SECONDS)
+        except Exception:
+            logger.warning("Could not stop session %s", self.session_id, exc_info=True)
+            # `stopping` stays: the interruption can still arrive late, and it is not a failure.
+            if self.stopping and self.turn_running:
+                await self._events(self._activity("The agent could not be stopped. Try again."))
 
     async def cancel(self):
         if self.finished or self.cancelled:
@@ -116,6 +169,10 @@ class SessionProvider:
         await self._finish()
 
     async def resolve_approval(self, approval_id, resolution):
+        raise NotImplementedError
+
+    def _release_approvals(self):
+        """Forget the approvals of a turn that is being stopped."""
         raise NotImplementedError
 
     async def _open(self, resume_id):

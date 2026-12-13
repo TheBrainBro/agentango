@@ -32,11 +32,13 @@ from agents.models import (
 )
 from agents.runtime import (
     cancel_session,
+    close_idle_sessions,
     provider_catalog,
     resolve_approval,
     resume_session,
     send_instruction,
     start_session,
+    stop_session,
 )
 from agents.services.agent_lifecycle import archive_agent, delete_agent
 from agents.services.event_stream import stream_project_events
@@ -191,6 +193,8 @@ class AgentDetailView(APIView):
 
     def patch(self, request, project_id, agent_id):
         if request.data.get("status") == "archived":
+            self.get_object(project_id, agent_id)
+            close_idle_sessions(project_id=project_id, agent_id=agent_id)
             agent = archive_agent(project_id=project_id, agent_id=agent_id)
             return Response(AgentSerializer(agent).data)
         project = project_or_404(project_id)
@@ -203,6 +207,7 @@ class AgentDetailView(APIView):
 
     def delete(self, request, project_id, agent_id):
         self.get_object(project_id, agent_id)
+        close_idle_sessions(project_id=project_id, agent_id=agent_id)
         delete_agent(project_id=project_id, agent_id=agent_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -260,6 +265,13 @@ class SessionResumeView(APIView):
             **serializer.validated_data,
         )
         return Response(SessionSerializer(resumed).data, status=status.HTTP_202_ACCEPTED)
+
+
+class SessionStopView(APIView):
+    def post(self, request, project_id, session_id):
+        session = get_object_or_404(Session.objects.for_project(project_id), id=session_id)
+        stop_session(project_id=project_id, agent_id=session.agent_id, session_id=session.id)
+        return Response(status=status.HTTP_202_ACCEPTED)
 
 
 class SessionCancelView(APIView):

@@ -112,6 +112,35 @@ def send_simulated_instruction(*, project_id, agent_id, session_id, instruction,
 
 
 @transaction.atomic
+def stop_simulated_session(*, project_id, agent_id, session_id):
+    session = _session(project_id, agent_id, session_id)
+    if session.status not in {
+        RuntimeStatus.STARTING,
+        RuntimeStatus.RUNNING,
+        RuntimeStatus.WAITING_FOR_APPROVAL,
+    }:
+        raise ValidationError({"session": "This agent is not working."})
+    now = timezone.now()
+    append_events(
+        project_id=project_id,
+        agent_id=agent_id,
+        session_id=session_id,
+        events=[
+            EventInput(
+                type="activity.reported",
+                occurred_at=now,
+                payload={"summary": "You stopped the agent."},
+            ),
+            EventInput(
+                type="session.status_changed",
+                occurred_at=now,
+                payload={"status": RuntimeStatus.WAITING_FOR_INPUT},
+            ),
+        ],
+    )
+
+
+@transaction.atomic
 def cancel_simulated_session(*, project_id, agent_id, session_id, command_id):
     session = _session(project_id, agent_id, session_id)
     if session.status == RuntimeStatus.CANCELLED:

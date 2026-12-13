@@ -30,4 +30,4 @@ def delete_agent(*, project_id, agent_id):
 
 def _require_inactive(agent):
     if agent.sessions.exclude(status__in=TERMINAL_RUNTIME_STATUSES).exists():
-        raise ValidationError({"agent": "Cancel the active session before changing this agent."})
+        raise ValidationError({"agent": "Stop this agent before archiving or deleting it."})

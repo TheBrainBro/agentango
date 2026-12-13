@@ -2,6 +2,7 @@ import asyncio
 import logging
 
 from asgiref.sync import sync_to_async
+from django.db.models import Q
 from django.utils import timezone
 
 from agents.models import DataOrigin, RuntimeStatus, Session
@@ -23,7 +24,11 @@ INTERRUPTED_STATUSES = {
 
 def recover_interrupted_sessions():
     """Close what a previous run of the backend left open. Provider processes end with it."""
-    sessions = Session.objects.filter(origin=DataOrigin.LIVE, status__in=INTERRUPTED_STATUSES)
+    # Without an id of the provider there is no conversation to reconnect, whatever the status.
+    cannot_reconnect = Q(status=RuntimeStatus.WAITING_FOR_INPUT, provider_session_id="")
+    sessions = Session.objects.filter(
+        Q(status__in=INTERRUPTED_STATUSES) | cannot_reconnect, origin=DataOrigin.LIVE
+    )
     for session in sessions:
         if supervisor.get(session.id) is None:
             append_events(

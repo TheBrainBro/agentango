@@ -62,6 +62,9 @@ session that was working or waiting for an approval becomes `disconnected`, its 
 cancelled, and it waits for the user: continuing alone could repeat a command. If the provider had
 not given the conversation an id yet, the session fails.
 
+Stopping an agent interrupts its turn and the session goes back to `waiting_for_input`. Cancelling
+ends the session, so the next message starts a conversation without the previous context.
+
 When a provider asks for permission, the request becomes an `approval.requested` event and the
 provider waits until the user answers. `ask` is the default mode. `auto_review` uses the
 provider's own review mode and keeps its sandbox.
@@ -74,8 +77,8 @@ The simulator (`services/runtime_simulator.py`) exists only for tests. Its event
 
 ### Add a provider
 
-1. Extend `SessionProvider` and implement `_open`, `_run_turn`, `_interrupt`, `_close` and
-   `resolve_approval`.
+1. Extend `SessionProvider` and implement `_open`, `_run_turn`, `_change_model`, `_interrupt`,
+   `_release_approvals`, `_close` and `resolve_approval`.
 2. Add it to `LIVE_PROVIDERS` in `service.py`, with its availability check, and to the catalog in
    `availability.py`.
 3. Test it against a fake of the provider's protocol, as `mock_codex_app_server.py` does.
@@ -89,7 +92,7 @@ when the browser gives up on the old one, for example while the backend restarts
 
 An agent needs attention when its session waits for an approval, failed or lost its connection.
 Inbox lists all three. The item of a stopped session is derived from the session status, not
-stored, so it goes away when the agent starts another session.
+stored, so it goes away when the agent reconnects or starts another session.
 
 Focus and the inspector share `conversation/AgentConversation.tsx`: only the timeline scrolls, and
 the pending approvals and the composer stay below it. In a window too short for both, the whole
@@ -127,8 +130,8 @@ process inside one.
 ## Known limits
 
 - Agents share the folder of their codebase. Worktrees are #19.
-- Provider processes end with the backend. Their sessions stay open until they are cancelled.
-  Recovery is #20.
+- Provider processes end with the backend. A turn that was interrupted does not continue on its own:
+  it waits for a message.
 - Relationships on the canvas do not deliver anything. The coordination protocol is #21, and
   handoffs are #23.
 - The browser opens one event stream per project.

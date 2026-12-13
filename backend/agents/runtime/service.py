@@ -1,3 +1,5 @@
+import uuid
+
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -10,6 +12,7 @@ from agents.services.runtime_simulator import (
     resolve_simulated_approval,
     send_simulated_instruction,
     start_simulated_session,
+    stop_simulated_session,
 )
 
 from .availability import claude_code_availability, codex_availability
@@ -17,6 +20,12 @@ from .base import resolve_codebase
 from .claude_code import ClaudeCodeProvider
 from .codex_app_server import CodexAppServerProvider
 from .supervisor import supervisor
+
+# An idle provider closes in a moment, but it can use all of its own timeouts.
+CLOSE_TIMEOUT_SECONDS = 20
+
+# Open sessions where the agent is not doing anything.
+IDLE_STATUSES = {RuntimeStatus.WAITING_FOR_INPUT, RuntimeStatus.DISCONNECTED}
 
 LIVE_PROVIDERS = {"claude code": ClaudeCodeProvider, "codex": CodexAppServerProvider}
 
@@ -42,12 +51,14 @@ def start_session(*, project_id, agent_id, instruction, command_id):
         status=RuntimeStatus.STARTING,
         started_at=timezone.now(),
     )
-    provider, _created = _connect(session)
-    supervisor.submit(provider, provider.start(instruction, command_id))
+    _connect(session, instruction, command_id)
     return session
 
 
 def send_instruction(*, project_id, agent_id, session_id, instruction, command_id):
+    # Before the session: a provider records the final status and then finishes, so without one the
+    # status read next is up to date, and a conversation that was just closed does not reopen.
+    provider = supervisor.get(session_id)
     session = Session.objects.select_related("agent__repository").get(
         id=session_id, project_id=project_id, agent_id=agent_id
     )
@@ -59,13 +70,10 @@ def send_instruction(*, project_id, agent_id, session_id, instruction, command_i
             instruction=instruction,
             command_id=command_id,
         )
-    provider = supervisor.get(session_id)
     if provider is None and session.status not in TERMINAL_RUNTIME_STATUSES:
         # Its process ended with a previous run of the backend, but the conversation did not.
-        provider, created = _connect(session, resume=True)
+        provider, created = _connect(session, instruction, command_id, resume=True)
         if created:
-            coroutine = provider.start(instruction, command_id, session.provider_session_id)
-            supervisor.submit(provider, coroutine)
             return
     elif not _accepts_instructions(session):
         raise ValidationError({"session": "This session cannot accept instructions."})
@@ -77,29 +85,75 @@ def resume_session(*, project_id, agent_id, session_id, instruction, command_id)
         id=session_id, project_id=project_id, agent_id=agent_id
     )
     # The stored status can be older than a resume that is already under way.
-    provider, created = _connect(session, resume=True)
+    _provider, created = _connect(session, instruction, command_id, resume=True)
     if not created:
         raise ValidationError({"session": "This session is already connected."})
-    coroutine = provider.start(instruction, command_id, session.provider_session_id)
-    supervisor.submit(provider, coroutine)
     return session
 
 
-def cancel_session(*, project_id, agent_id, session_id, command_id):
+def stop_session(*, project_id, agent_id, session_id):
+    """Stop what the agent is doing. The conversation stays open."""
     session = Session.objects.get(id=session_id, project_id=project_id, agent_id=agent_id)
     if session.provider.lower() == "simulator":
-        return cancel_simulated_session(
+        stop_simulated_session(project_id=project_id, agent_id=agent_id, session_id=session_id)
+        return
+    provider = supervisor.get(session_id)
+    if provider is None or session.status not in {
+        RuntimeStatus.STARTING,
+        RuntimeStatus.RUNNING,
+        RuntimeStatus.WAITING_FOR_APPROVAL,
+    }:
+        raise ValidationError({"session": "This agent is not working."})
+    supervisor.submit(provider, provider.stop())
+
+
+def close_idle_sessions(*, project_id, agent_id):
+    """End the conversations of an agent that is not working, and wait for them to close.
+
+    If any of its sessions is working it closes none, because the agent cannot be removed."""
+    open_sessions = dict(
+        Session.objects.for_project(project_id)
+        .filter(agent_id=agent_id)
+        .exclude(status__in=TERMINAL_RUNTIME_STATUSES)
+        .values_list("id", "status")
+    )
+    if not set(open_sessions.values()) <= IDLE_STATUSES:
+        return
+    for session_id in open_sessions:
+        closing = cancel_session(
+            project_id=project_id,
+            agent_id=agent_id,
+            session_id=session_id,
+            command_id=uuid.uuid4(),
+        )
+        if closing is None:
+            continue
+        try:
+            closing.result(timeout=CLOSE_TIMEOUT_SECONDS)
+        except TimeoutError as error:
+            reason = "The conversation is taking too long to close. Try again."
+            raise ValidationError({"session": reason}) from error
+        except Exception:
+            # The supervisor logged it. If the session is still open, removing the agent says so.
+            continue
+
+
+def cancel_session(*, project_id, agent_id, session_id, command_id):
+    """End the conversation. Returns a future when a provider process has to close first."""
+    session = Session.objects.get(id=session_id, project_id=project_id, agent_id=agent_id)
+    if session.provider.lower() == "simulator":
+        cancel_simulated_session(
             project_id=project_id,
             agent_id=agent_id,
             session_id=session_id,
             command_id=command_id,
         )
+        return None
     if session.status in TERMINAL_RUNTIME_STATUSES:
         raise ValidationError({"session": "This session has already finished."})
     provider = supervisor.get(session_id)
     if provider is not None:
-        supervisor.submit(provider, provider.cancel())
-        return
+        return supervisor.submit(provider, provider.cancel())
     # Its process ended with a previous run of the backend, so only the record is left to close.
     now = timezone.now()
     append_events(
@@ -115,6 +169,7 @@ def cancel_session(*, project_id, agent_id, session_id, command_id):
             ),
         ],
     )
+    return None
 
 
 @transaction.atomic
@@ -183,14 +238,17 @@ def _require_codebase(agent):
 
 
 def _accepts_instructions(session):
-    if session.status == RuntimeStatus.STARTING:
-        # A conversation that is reopening takes more messages. They run in order.
+    if session.status in {RuntimeStatus.STARTING, RuntimeStatus.DISCONNECTED}:
+        # A conversation that is reopening takes more messages. They run in order. It is still
+        # disconnected until its provider begins.
         return bool(session.provider_session_id)
     return session.status in {RuntimeStatus.WAITING_FOR_INPUT, RuntimeStatus.RUNNING}
 
 
-def _connect(session, resume=False):
-    """Return the provider of the session and whether it is new and still has to start."""
+def _connect(session, instruction, command_id, resume=False):
+    """Return the provider of the session and whether it is new.
+
+    Only a new one takes the instruction."""
     agent = session.agent
     if resume:
         if session.provider.lower() not in LIVE_PROVIDERS or not session.provider_session_id:
@@ -208,4 +266,8 @@ def _connect(session, resume=False):
             approval_mode=agent.approval_mode,
         )
 
-    return supervisor.connect(session.id, create)
+    def start(provider):
+        resume_id = session.provider_session_id if resume else None
+        return provider.start(instruction, command_id, resume_id)
+
+    return supervisor.connect(session.id, create, start)
