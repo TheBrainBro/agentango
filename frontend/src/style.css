@@ -323,14 +323,14 @@ html[data-theme='dark'] .inspector-task { border-color: #303541; }
   list-style: none;
 }
 
-.activity-timeline li {
+.activity-timeline > li {
   display: grid;
   grid-template-columns: 28px 1fr;
   gap: 10px;
   padding: 8px 0;
 }
 
-.activity-timeline li > div {
+.activity-timeline > li > div {
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -580,7 +580,6 @@ html[data-theme='dark'] .environment-flow i {
 }
 
 .agent-state.tone-working { background: #269b72; }
-.agent-state.tone-waiting { background: #cf9235; }
 .agent-state.tone-attention { background: #e5484d; }
 
 /* When the window is too short for the dock, everything scrolls so the composer can be reached. */
@@ -619,7 +618,9 @@ html[data-theme='dark'] .environment-flow i {
   gap: 8px;
   max-height: 44vh;
   overflow: auto;
-  margin-bottom: 14px;
+  /* Room for the entrance of the last card, so it does not show a scrollbar. */
+  margin-bottom: 4px;
+  padding-bottom: 10px;
 }
 
 .pending-approval {
@@ -659,6 +660,50 @@ html[data-theme='dark'] .environment-flow i {
 .timeline-entry { animation: timeline-enter 220ms ease-out both; }
 @keyframes timeline-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .timeline-entry { animation: none; } }
+
+@keyframes approval-enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes progress-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+.progress-indicator {
+  margin: 0;
+  padding: 8px 0 8px 38px;
+  color: #767b86;
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pending-approval { animation: approval-enter 260ms ease-out; }
+
+  .progress-indicator span {
+    background: linear-gradient(90deg, #767b86 35%, var(--shine, #25282e) 50%, #767b86 65%) 0 0 / 200% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: progress-shimmer 2s linear infinite;
+  }
+}
+
+.markdown { line-height: 1.6; white-space: normal; }
+.markdown > * { margin: 0 0 10px; }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown :is(h1, h2, h3, h4, h5, h6) { margin-top: 16px; font-size: 14px; font-weight: 650; line-height: 1.4; }
+.markdown h1 { font-size: 18px; }
+.markdown h2 { font-size: 16px; }
+.markdown > :first-child { margin-top: 0; }
+.markdown :is(ul, ol) { padding-left: 22px; }
+.markdown ul { list-style: disc; }
+.markdown ol { list-style: decimal; }
+.markdown li { padding: 2px 0; }
+.markdown li.task-list-item { list-style: none; }
+.markdown a { color: #4939aa; text-decoration: underline; text-underline-offset: 2px; }
+.markdown blockquote { border-left: 2px solid #d8dce5; padding-left: 12px; color: #656b77; }
+.markdown hr { border: 0; border-top: 1px solid #e2e5ea; }
+.markdown code { border-radius: 5px; background: #eef0f4; padding: 1px 5px; font: .88em/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.markdown pre { overflow: auto; border-radius: 8px; background: #0d0f14; padding: 10px 12px; color: #d5dae3; }
+.markdown pre code { background: none; padding: 0; color: inherit; font-size: 12px; line-height: 1.6; }
+.markdown-table { overflow: auto; }
+.markdown table { border-collapse: collapse; font-size: 13px; }
+.markdown :is(th, td) { border: 1px solid #e2e5ea; padding: 6px 10px; text-align: left; overflow-wrap: normal; }
+.markdown th { background: #f3f4f7; font-weight: 650; }
 
 .runtime-preferences { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 
@@ -705,16 +750,10 @@ html[data-theme='dark'] .environment-flow i {
   gap: 16px;
   width: 100%;
   border: 1px solid #e2e5ea;
-  border-left: 3px solid #8877df;
   background: white;
   padding: 15px 17px;
   text-align: left;
 }
-
-.inbox-item.action-error,
-.inbox-item.action-blocker { border-left-color: #d05656; }
-.inbox-item.action-approval { border-left-color: #cf9235; }
-.inbox-item.action-review { border-left-color: #39856d; }
 
 .action-kind {
   color: #7465ca;
@@ -743,7 +782,6 @@ html[data-theme='dark'] .environment-flow i {
   overflow-wrap: anywhere;
 }
 .inbox-copy i { color: #8a909b; font-size: 11px; font-style: normal; }
-.inbox-view > .simulation-note { margin-top: 18px; }
 
 .mode-empty {
   display: grid;
@@ -902,18 +940,29 @@ html:not([data-theme]) .settings-section,
 html:not([data-theme]) .inbox-item,
 html[data-theme='dark'] .settings-section,
 html[data-theme='dark'] .inbox-item {
-  border-top-color: #303541;
-  border-right-color: #303541;
-  border-bottom-color: #303541;
+  border-color: #303541;
   background: #1a1d25;
 }
 
-/* The left border of an Inbox item keeps the color of its kind. */
-html:not([data-theme]) .settings-section,
-html[data-theme='dark'] .settings-section { border-left-color: #303541; }
-
 html:not([data-theme]) .environment-empty,
 html[data-theme='dark'] .environment-empty { border-color: #343946; }
+
+html:not([data-theme]) .progress-indicator,
+html[data-theme='dark'] .progress-indicator { --shine: #e8eaf0; }
+
+html:not([data-theme]) .markdown a,
+html[data-theme='dark'] .markdown a { color: #b7abf8; }
+
+html:not([data-theme]) .markdown blockquote,
+html[data-theme='dark'] .markdown blockquote { border-color: #3d4350; color: #b5bac5; }
+
+html:not([data-theme]) .markdown :is(hr, th, td),
+html[data-theme='dark'] .markdown :is(hr, th, td) { border-color: #343946; }
+
+html:not([data-theme]) .markdown :not(pre) > code,
+html:not([data-theme]) .markdown th,
+html[data-theme='dark'] .markdown :not(pre) > code,
+html[data-theme='dark'] .markdown th { background: #262a34; }
 
 html:not([data-theme]) .environment-empty-icon,
 html:not([data-theme]) .settings-icon,

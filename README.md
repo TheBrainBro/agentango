@@ -17,8 +17,8 @@ development.
   the canvas inspector. Nothing is approved on its own unless you choose `Auto review safe
   actions`, which uses the provider's own review mode.
 - **Focus and Inbox.** One agent at a time, or everything that needs your attention: approvals
-  and sessions that stopped with an error. On the canvas, those agents and their projects have a
-  pulsing red border.
+  and sessions that stopped with an error. On the canvas, those agents have a pulsing red
+  border.
 - **Sounds.** Optional, when an agent needs your approval or stops with an error, while Agentango
   is open in the browser.
 

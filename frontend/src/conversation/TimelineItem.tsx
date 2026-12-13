@@ -2,6 +2,7 @@ import { Activity, Bot, Brain, CircleAlert, FilePen, FileText, Globe, MessageSqu
 
 import { entryLabel } from '../runtime/presentation';
 import type { TimelineEntry, ToolKind } from '../types/canvas';
+import { Markdown } from './Markdown';
 
 const toolIcons: Record<ToolKind, LucideIcon> = {
   command: SquareTerminal,
@@ -34,7 +35,7 @@ export function TimelineItem({ entry }: { entry: TimelineEntry }) {
         {entry.tool?.detail
           // One line until the user opens it: the approval is the place to read all of a command.
           ? <details className="tool-detail"><summary><code>{entry.tool.detail}</code></summary></details>
-          : <span>{entry.content}</span>}
+          : entry.type === 'assistant' ? <Markdown text={entry.content} /> : <span>{entry.content}</span>}
       </div>
     </li>
   );

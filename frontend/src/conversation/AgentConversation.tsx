@@ -1,7 +1,7 @@
 import { Send } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, type FormEvent } from 'react';
 
-import { isVisibleEntry } from '../runtime/presentation';
+import { isVisibleEntry, progressLabel } from '../runtime/presentation';
 import { needsNewSession } from '../runtime/session';
 import type { AgentNode } from '../types/canvas';
 import { PendingApproval } from './PendingApproval';
@@ -34,6 +34,7 @@ export function AgentConversation({
   const startsNewSession = needsNewSession(agent.data);
   const approvals = agent.data.actions?.filter((action) => action.kind === 'approval' && action.resolvable) ?? [];
   const visibleEntries = agent.data.events.filter(isVisibleEntry);
+  const progress = progressLabel(agent.data, visibleEntries.at(-1));
 
   useLayoutEffect(() => {
     followsLatest.current = true;
@@ -43,7 +44,7 @@ export function AgentConversation({
   useLayoutEffect(() => {
     const scroller = scrollRef.current;
     if (scroller && followsLatest.current) scroller.scrollTop = scroller.scrollHeight;
-  }, [agent.id, visibleEntries.length]);
+  }, [agent.id, visibleEntries.length, progress]);
 
   // An approval, a taller composer or a smaller window make the timeline shorter without scrolling it.
   useLayoutEffect(() => {
@@ -83,8 +84,9 @@ export function AgentConversation({
         <div className="conversation-column">
           <ol className="activity-timeline">
             {visibleEntries.map((entry) => <TimelineItem key={entry.id} entry={entry} />)}
-            {visibleEntries.length === 0 && <li className="empty-state">No activity yet.</li>}
+            {visibleEntries.length === 0 && !progress && <li className="empty-state">No activity yet.</li>}
           </ol>
+          {progress && <p className="progress-indicator"><span>{progress}</span></p>}
         </div>
       </div>
       <div className="conversation-dock">

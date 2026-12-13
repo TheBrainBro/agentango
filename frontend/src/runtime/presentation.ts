@@ -1,8 +1,16 @@
 import type { AgentData, TimelineEntry, ToolKind } from '../types/canvas';
 
-/** Internal provider steps that older versions stored as activity. */
+const internalSteps = /^(hook started|hook response|init|task (started|progress|updated|notification)|thinking tokens|reasoning about the next step)$/i;
+
+/** Hides the internal provider steps that older versions stored as activity. */
 export function isVisibleEntry(entry: TimelineEntry): boolean {
-  return entry.type !== 'activity' || !/^(hook started|hook response|init)$/i.test(entry.content.trim());
+  return entry.type !== 'activity' || !internalSteps.test(entry.content.trim());
+}
+
+/** What the agent does right now, or null when it is not working. */
+export function progressLabel({ status, sessionStatus }: Pick<AgentData, 'status' | 'sessionStatus'>, lastEntry?: TimelineEntry): string | null {
+  if (status !== 'Working' || sessionStatus === 'cancelling') return null;
+  return lastEntry?.tool && lastEntry.tool.kind !== 'reasoning' ? 'Working…' : 'Thinking…';
 }
 
 const toolLabels: Record<ToolKind, string> = {
@@ -21,6 +29,8 @@ export function entryLabel(entry: TimelineEntry): string {
   if (entry.type === 'assistant') return 'Agent response';
   if (entry.type === 'error') return 'Error';
   if (!entry.tool) return 'Activity';
+  // Other tools, like the ones of an MCP server, can use "description" for a long text of their own.
+  if (entry.tool.kind === 'tool' && entry.tool.name) return entry.tool.name;
   return entry.tool.description || toolLabels[entry.tool.kind] || 'Activity';
 }
 
