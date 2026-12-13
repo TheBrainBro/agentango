@@ -22,6 +22,7 @@ export class RemoteRuntimeAdapter implements AgentRuntimeAdapter {
   async start(input: StartSessionInput): Promise<RuntimeSession> { return this.api.startSession(input.projectId, input.agentId, input.instruction, crypto.randomUUID()); }
   async resume(input: SessionCommandInput): Promise<RuntimeSession> { return this.api.resumeSession(input.projectId, input.sessionId, 'Continue the previous task.', input.commandId); }
   async send(input: SendInstructionInput): Promise<void> { await this.api.sendInstruction(input.projectId, input.sessionId, input.instruction, input.commandId); }
+  async stop(input: Pick<SessionCommandInput, 'projectId' | 'sessionId'>): Promise<void> { await this.api.stop(input.projectId, input.sessionId); }
   async cancel(input: SessionCommandInput): Promise<void> { await this.api.cancel(input.projectId, input.sessionId, input.commandId); }
   async respondToApproval(input: ApprovalResponseInput): Promise<void> { await this.api.resolveApproval(input.projectId, input.approvalId, input.resolution, input.commandId); }
 }

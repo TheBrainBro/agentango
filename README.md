@@ -11,7 +11,7 @@ development.
 
 - **Agents on a canvas.** Claude Code and Codex agents, each with its own codebase, model,
   reasoning effort and approval mode.
-- **Live sessions.** Start a task, send follow-up instructions, change the model and cancel. Messages, activity and
+- **Live sessions.** Start a task, send follow-up instructions, change the model, stop the agent or start a new conversation. Messages, activity and
   usage arrive as they happen and are stored locally.
 - **Restarts.** Conversations survive a restart of the backend: send a message and the agent
   continues where it was. One that was interrupted while working waits for you.
