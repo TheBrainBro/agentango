@@ -1,4 +1,4 @@
-import type { AgentData, TimelineEntry, ToolKind } from '../types/canvas';
+import type { AgentData, TimelineEntry, ToolCall, ToolKind } from '../types/canvas';
 import { needsNewSession } from './session';
 
 const internalSteps = /^(hook started|hook response|init|task (started|progress|updated|notification)|thinking tokens|reasoning about the next step)$/i;
@@ -60,4 +60,41 @@ export function presentAgentState({ status, sessionStatus, lastFailure, sessionI
     return { label: asksOnly ? 'Waiting for your answer' : 'Waiting for your approval', tone };
   }
   return { label: status, tone };
+}
+
+const VISIBLE_STEPS = 6;
+
+/** The last tools of the latest task, oldest first. */
+export function recentSteps(events: TimelineEntry[]): TimelineEntry[] {
+  const lastInstruction = events.map((entry) => entry.type).lastIndexOf('user');
+  return events.slice(lastInstruction + 1).filter((entry) => entry.tool && entry.tool.kind !== 'reasoning').slice(-VISIBLE_STEPS);
+}
+
+/** One line for the card of an agent: what it does now, or what it waits for. */
+export function presentActivity(data: AgentData): string {
+  if (data.status === 'Blocked') {
+    const { label } = presentAgentState(data);
+    return label === data.status ? 'Needs your attention' : label;
+  }
+  if (data.status === 'Idle') return needsNewSession(data) ? 'Sleeping' : 'Waiting for your next message';
+  if (data.sessionStatus === 'cancelling') return 'Stopping…';
+  const tool = data.events.filter(isVisibleEntry).at(-1)?.tool;
+  return tool && tool.kind !== 'reasoning' ? describeTool(tool) : 'Thinking…';
+}
+
+function describeTool({ kind, name, detail, description }: ToolCall): string {
+  const firstLine = detail.trim().split('\n')[0];
+  const fileName = firstLine.split(/[\\/]/).at(-1);
+  if (kind === 'read') return `Reading ${fileName || 'a file'}`;
+  if (kind === 'edit') return `Editing ${fileName || 'a file'}`;
+  if (kind === 'search') return firstLine ? `Searching for ${firstLine}` : 'Searching';
+  if (kind === 'web') {
+    if (!firstLine) return 'Browsing the web';
+    // A web search has a query instead of an address.
+    return /^https?:\/\//.test(firstLine) ? `Browsing ${firstLine.replace(/^https?:\/\//, '')}` : `Searching the web for ${firstLine}`;
+  }
+  if (kind === 'agent') return description ? `Subagent: ${description}` : 'Working with a subagent';
+  // A command is easier to recognize by what the agent says that it is for.
+  if (kind === 'command') return description || (firstLine ? `Running ${firstLine}` : 'Running a command');
+  return name ? `Using ${name}` : 'Working…';
 }

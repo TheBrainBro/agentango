@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 
+import { useEscape } from '../menu/useEscape';
 import { projectSlug } from './slug';
 
 export type ProjectDraft = { name: string; slug: string; localPath: string };
@@ -24,16 +25,9 @@ export function ProjectCreationDialog({ existingProjects, onCreate, onCancel }: 
 
   useEffect(() => () => opener?.focus(), [opener]);
 
-  useEffect(() => {
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      // Only the dialog closes, not the inspector behind it.
-      event.stopPropagation();
-      if (!submitting) onCancel();
-    };
-    window.addEventListener('keydown', handleEscape, true);
-    return () => window.removeEventListener('keydown', handleEscape, true);
-  }, [onCancel, submitting]);
+  useEscape(() => {
+    if (!submitting) onCancel();
+  });
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();

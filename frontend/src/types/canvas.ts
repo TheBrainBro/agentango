@@ -75,12 +75,10 @@ export type AgentData = {
 
 export type AgentNode = Node<AgentData, 'agent'>;
 export type RelationshipKind = 'message' | 'dependency' | 'handoff' | 'review';
-export type RelationshipStatus = 'sent' | 'pending' | 'acknowledged' | 'active';
 
 export type RelationshipData = {
   kind: RelationshipKind;
   summary: string;
-  status: RelationshipStatus;
   artifacts: string[];
   createdAt: string;
 };

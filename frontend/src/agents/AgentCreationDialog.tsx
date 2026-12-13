@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import type { ProviderConfiguration } from '../api/contracts';
+import { useEscape } from '../menu/useEscape';
 
 import {
   validateAgentDraft,
@@ -34,16 +35,7 @@ export function AgentCreationDialog({
   const repositoryRef = useRef<HTMLSelectElement>(null);
   const instructionRef = useRef<HTMLTextAreaElement>(null);
 
-  useEffect(() => {
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      // Only the dialog closes, not the inspector behind it.
-      event.stopPropagation();
-      onCancel();
-    };
-    window.addEventListener('keydown', handleEscape, true);
-    return () => window.removeEventListener('keydown', handleEscape, true);
-  }, [onCancel]);
+  useEscape(onCancel);
 
   const selectedProject = projects.find((project) => project.name === draft.project);
   const selectedProvider = providers.find((provider) => provider.name === draft.provider);

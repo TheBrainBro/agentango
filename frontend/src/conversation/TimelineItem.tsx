@@ -1,19 +1,9 @@
-import { Activity, Bot, Brain, CircleAlert, CircleHelp, FilePen, FileText, Globe, MessageSquare, Search, SquareTerminal, Wrench, type LucideIcon } from 'lucide-react';
+import { Activity, CircleAlert, CircleHelp, MessageSquare, type LucideIcon } from 'lucide-react';
 
 import { entryLabel } from '../runtime/presentation';
-import type { QuestionRecord, TimelineEntry, ToolKind } from '../types/canvas';
+import type { QuestionRecord, TimelineEntry } from '../types/canvas';
 import { Markdown } from './Markdown';
-
-const toolIcons: Record<ToolKind, LucideIcon> = {
-  command: SquareTerminal,
-  read: FileText,
-  edit: FilePen,
-  search: Search,
-  web: Globe,
-  agent: Bot,
-  reasoning: Brain,
-  tool: Wrench,
-};
+import { toolIcons } from './toolIcons';
 
 function entryIcon({ type, tool }: TimelineEntry): LucideIcon {
   if (type === 'assistant') return MessageSquare;

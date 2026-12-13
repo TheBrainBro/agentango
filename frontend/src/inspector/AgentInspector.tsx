@@ -1,6 +1,7 @@
 import { Archive, ArrowRight, Ellipsis, Maximize2, PanelRight, Square, SquarePen, Trash2, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
+import { AgentFace } from '../agents/AgentFace';
 import type { AgentNode } from '../types/canvas';
 import { AgentState } from '../conversation/AgentState';
 import type { ModelOption } from '../conversation/Composer';
@@ -93,9 +94,7 @@ export function AgentInspector({
       aria-labelledby="agent-inspector-title"
     >
       <header className="inspector-header">
-        <div className="mark small agent-initials">
-          {agent.data.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}
-        </div>
+        <AgentFace seed={agent.id} status={agent.data.status} />
         <div className="grow">
           <div className="inspector-title"><strong id="agent-inspector-title">{agent.data.name}</strong><AgentState data={agent.data} /></div>
           <small>{agent.data.projectName ?? agent.data.project}</small>

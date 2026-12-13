@@ -295,6 +295,11 @@ function App() {
 
   const closeContextMenu = useCallback(() => setMenu(null), []);
   const closeInspector = useCallback(() => setInspectorOpen(false), []);
+  const closeRelationship = useCallback(() => setEdgeInfo(null), []);
+  const cancelRelationship = useCallback(() => {
+    setPendingConnection(null);
+    setRelationshipError(null);
+  }, []);
 
   const handleConnect = useCallback(
     (connection: Connection) => {
@@ -322,6 +327,11 @@ function App() {
     setPendingConnection(null);
     setRelationshipDraft(emptyRelationshipDraft);
     setRelationshipError(null);
+  };
+
+  const deleteRelationship = (edgeId: string) => {
+    setEdges((current) => current.filter((edge) => edge.id !== edgeId));
+    setEdgeInfo(null);
   };
 
   const handleEdgesChange = (changes: EdgeChangeset<AgentEdge>) => {
@@ -628,13 +638,13 @@ function App() {
             draft={relationshipDraft}
             error={relationshipError}
             onChange={(draft) => { setRelationshipDraft(draft); setRelationshipError(null); }}
-            onCancel={() => { setPendingConnection(null); setRelationshipError(null); }}
+            onCancel={cancelRelationship}
             onCreate={createPendingRelationship}
           />
         ) : null;
       })()}
       {settings && <SettingsDialog theme={theme} sound={sound} onThemeChange={setTheme} onSoundChange={changeSound} onClose={() => setSettings(false)} />}
-      {edgeInfo && <RelationshipDetails edge={edgeInfo} agents={nodes} onClose={() => setEdgeInfo(null)} />}
+      {edgeInfo && <RelationshipDetails edge={edgeInfo} agents={nodes} onDelete={() => deleteRelationship(edgeInfo.id)} onClose={closeRelationship} />}
     </div>
   );
 }
