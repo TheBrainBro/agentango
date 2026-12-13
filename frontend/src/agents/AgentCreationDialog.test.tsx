@@ -1,10 +1,11 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
 import { AgentCreationDialog } from './AgentCreationDialog';
 import { emptyAgentDraft } from './creation';
 
-it('says why a project without a codebase cannot have agents', () => {
+it('offers to add the folder that a project does not have', () => {
+  const onAddFolder = vi.fn();
   render(
     <AgentCreationDialog
       draft={{ ...emptyAgentDraft, project: 'Shop' }}
@@ -14,7 +15,10 @@ it('says why a project without a codebase cannot have agents', () => {
       onChange={vi.fn()}
       onCancel={vi.fn()}
       onCreate={vi.fn()}
+      onAddFolder={onAddFolder}
     />,
   );
-  expect(screen.getByRole('alert')).toHaveTextContent('This project has no codebase');
+  expect(screen.getByRole('alert')).toHaveTextContent('This project has no folder');
+  fireEvent.click(screen.getByRole('button', { name: 'Add folder' }));
+  expect(onAddFolder).toHaveBeenCalledOnce();
 });

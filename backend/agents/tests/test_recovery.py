@@ -15,6 +15,7 @@ from agents.runtime.service import (
     close_idle_sessions,
     resume_session,
     send_instruction,
+    start_session,
     stop_session,
 )
 from agents.runtime.supervisor import RuntimeSupervisor
@@ -200,6 +201,49 @@ class ReconnectTests(RecoveryTestCase):
         with patch("agents.runtime.service.cancel_session", return_value=closing) as cancel:
             close_idle_sessions(project_id=self.project.id, agent_id=self.agent.id)
         cancel.assert_called_once()
+
+    def test_closes_the_conversations_of_a_project_at_once(self):
+        other = Agent.objects.create(project=self.project, name="Other", provider="Codex")
+        Session.objects.create(
+            project=self.project,
+            agent=other,
+            provider="Codex",
+            status=RuntimeStatus.WAITING_FOR_INPUT,
+            started_at=timezone.now(),
+        )
+        futures = []
+
+        def cancel(**_scope):
+            # None of them ends until all of them were asked to.
+            futures.append(Future())
+            if len(futures) == 2:
+                for future in futures:
+                    future.set_result(None)
+            return futures[-1]
+
+        with (
+            patch("agents.runtime.service.cancel_session", side_effect=cancel),
+            patch("agents.runtime.service.CLOSE_TIMEOUT_SECONDS", 0.1),
+        ):
+            close_idle_sessions(project_id=self.project.id)
+        self.assertEqual(len(futures), 2)
+
+    def test_starts_in_the_folder_that_the_project_got_during_the_checks(self):
+        self.set_session(RuntimeStatus.CANCELLED, ended_at=timezone.now())
+        folder = str(Path(__file__).parent.parent)
+
+        def change_folder(_agent):
+            Repository.objects.filter(id=self.repository.id).update(local_path=folder)
+
+        with patch("agents.runtime.service._require_available_provider", change_folder):
+            session = start_session(
+                project_id=self.project.id,
+                agent_id=self.agent.id,
+                instruction="Go",
+                command_id=uuid.uuid4(),
+            )
+        self.assertEqual(self.supervisor.get(session.id).cwd, Path(folder).resolve())
+        self.supervisor.run()
 
     def test_finished_session_does_not_reopen_on_its_own(self):
         self.set_session(RuntimeStatus.CANCELLED, ended_at=timezone.now())
