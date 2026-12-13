@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { fixtureAgents } from '../test/fixtures';
-import { currentTask, entryLabel, isVisibleEntry, presentAgentState, progressLabel } from './presentation';
+import type { AgentData, TimelineEntry, ToolCall } from '../types/canvas';
+import { currentTask, entryLabel, isVisibleEntry, presentActivity, presentAgentState, progressLabel, recentSteps } from './presentation';
 
 describe('timeline entries', () => {
   it('hides provider hook plumbing, but not a message with the same text', () => {
@@ -78,5 +79,38 @@ describe('agent state', () => {
     const lastFailure = { sessionId: 'session-1', message: 'Overloaded', occurredAt: '2026-01-01T00:00:00.000Z' };
     expect(presentAgentState({ status: 'Blocked', sessionStatus: 'disconnected', sessionId: 'session-1', lastFailure }).label).toBe('Stopped with an error');
     expect(presentAgentState({ status: 'Blocked', sessionStatus: 'disconnected', sessionId: 'session-2', lastFailure }).label).toBe('Connection lost');
+  });
+});
+
+const step = (id: string, tool: Partial<ToolCall>): TimelineEntry => ({ id, type: 'activity', content: 'Using a tool', tool: { kind: 'tool', name: '', detail: '', description: '', ...tool } });
+
+describe('activity of an agent card', () => {
+  const working: AgentData = { ...fixtureAgents[0].data, status: 'Working', sessionId: 'session-1', sessionStatus: 'running' };
+
+  it.each([
+    [{ kind: 'command', detail: 'npm test\nnpm run lint' }, 'Running npm test'],
+    [{ kind: 'command', detail: 'cd /code; npm test', description: 'Run the tests' }, 'Run the tests'],
+    [{ kind: 'edit', detail: '/code/src/layout.ts' }, 'Editing layout.ts'],
+    [{ kind: 'read', detail: '' }, 'Reading a file'],
+    [{ kind: 'web', detail: 'https://example.com/docs' }, 'Browsing example.com/docs'],
+    [{ kind: 'web', name: 'WebSearch', detail: 'react flow handles' }, 'Searching the web for react flow handles'],
+    [{ kind: 'tool', name: 'list_issues' }, 'Using list_issues'],
+    [{ kind: 'reasoning' }, 'Thinking…'],
+  ] as Array<[Partial<ToolCall>, string]>)('says what it does with %o', (tool, expected) => {
+    expect(presentActivity({ ...working, events: [step('1', tool)] })).toBe(expected);
+  });
+
+  it('says what it waits for when it does not work', () => {
+    expect(presentActivity({ ...working, sessionStatus: 'cancelling' })).toBe('Stopping…');
+    expect(presentActivity({ ...working, status: 'Blocked', sessionStatus: 'waiting_for_approval' })).toBe('Waiting for your approval');
+    expect(presentActivity({ ...working, status: 'Idle', sessionStatus: 'waiting_for_input' })).toBe('Waiting for your next message');
+    expect(presentActivity({ ...working, status: 'Idle', sessionStatus: 'completed' })).toBe('Sleeping');
+  });
+
+  it('shows the last steps of the latest task only', () => {
+    const steps = Array.from({ length: 8 }, (_, index) => step(`new-${index}`, { kind: 'read' }));
+    const events: TimelineEntry[] = [step('old', { kind: 'edit' }), { id: 'user', type: 'user', content: 'Next' }, step('thinking', { kind: 'reasoning' }), ...steps];
+    expect(recentSteps(events).map((entry) => entry.id)).toEqual(['new-2', 'new-3', 'new-4', 'new-5', 'new-6', 'new-7']);
+    expect(recentSteps(events.slice(0, 2))).toEqual([]);
   });
 });

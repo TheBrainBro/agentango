@@ -1,11 +1,11 @@
 import type { Connection } from '@xyflow/react';
+import { GitBranch, MessageCircle, PackageOpen, Search, type LucideIcon } from 'lucide-react';
 
 import type {
   AgentEdge,
   AgentNode,
   RelationshipData,
   RelationshipKind,
-  RelationshipStatus,
 } from '../types/canvas';
 
 export const relationshipLabels: Record<RelationshipKind, string> = {
@@ -15,12 +15,30 @@ export const relationshipLabels: Record<RelationshipKind, string> = {
   review: 'Review',
 };
 
-export const relationshipStatuses: Record<RelationshipKind, RelationshipStatus> = {
-  message: 'sent',
-  dependency: 'active',
-  handoff: 'pending',
-  review: 'pending',
+export const relationshipIcons: Record<RelationshipKind, LucideIcon> = {
+  message: MessageCircle,
+  dependency: GitBranch,
+  handoff: PackageOpen,
+  review: Search,
 };
+
+export const relationshipPrompts: Record<RelationshipKind, string> = {
+  message: 'What should it know?',
+  dependency: 'What has to be finished first?',
+  handoff: 'What is done, and what is left to do?',
+  review: 'What should be reviewed?',
+};
+
+/** What the relationship is for. The arrow always follows the order of the work, so the target of
+ * a dependency is the one that waits. */
+export function describeRelationship(kind: RelationshipKind, source: string, target: string): string {
+  return {
+    message: `${source} tells ${target} something it should know. Both keep working.`,
+    dependency: `${target} waits until ${source} finishes.`,
+    handoff: `${source} finishes its part, and ${target} continues from there.`,
+    review: `${target} reviews the work of ${source} and sends back comments.`,
+  }[kind];
+}
 
 export type RelationshipDraft = {
   kind: RelationshipKind;
@@ -40,8 +58,8 @@ export type RelationshipValidationError =
   | 'cross-project'
   | 'duplicate';
 
-export function relationshipIsAnimated(data: RelationshipData): boolean {
-  return data.kind !== 'dependency' && (data.status === 'pending' || data.status === 'sent');
+export function relationshipIsAnimated(kind: RelationshipKind): boolean {
+  return kind !== 'dependency';
 }
 
 export function validateRelationship(
@@ -69,7 +87,6 @@ export function createRelationshipEdge(
   const data: RelationshipData = {
     kind: draft.kind,
     summary: draft.summary.trim(),
-    status: relationshipStatuses[draft.kind],
     artifacts: draft.artifacts.split(',').map((item) => item.trim()).filter(Boolean),
     createdAt: new Date().toISOString(),
   };
@@ -79,7 +96,7 @@ export function createRelationshipEdge(
     source: connection.source ?? '',
     target: connection.target ?? '',
     label: relationshipLabels[draft.kind],
-    animated: relationshipIsAnimated(data),
+    animated: relationshipIsAnimated(draft.kind),
     data,
   };
 }

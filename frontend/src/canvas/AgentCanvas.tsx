@@ -2,6 +2,7 @@ import {
   Background,
   BackgroundVariant,
   Controls,
+  MarkerType,
   MiniMap,
   ReactFlow,
   useNodesState,
@@ -51,6 +52,8 @@ const nodeTypes = {
 };
 
 const edgeTypes = { relationship: RelationshipEdge };
+// The same colors as the lines, in canvas.css.
+const arrowColors = { message: '#6f63c9', dependency: '#748092', handoff: '#c57b38', review: '#318169' };
 type CanvasNode = AgentNodeType | ProjectGroupNodeType;
 
 export function AgentCanvas({
@@ -75,6 +78,11 @@ export function AgentCanvas({
     () => [...projectGroups, ...agents],
     [agents, projectGroups],
   );
+  // Here and not in each edge, so the ones that are already stored get it too.
+  const directedEdges = useMemo(() => edges.map((edge) => ({
+    ...edge,
+    markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: arrowColors[edge.data?.kind ?? 'message'] },
+  })), [edges]);
   const [canvasNodes, setCanvasNodes, onCanvasNodesChange] = useNodesState(externalNodes);
 
   useEffect(() => {
@@ -90,7 +98,7 @@ export function AgentCanvas({
   return (
     <ReactFlow
       nodes={canvasNodes}
-      edges={edges}
+      edges={directedEdges}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       defaultViewport={defaultViewport}
@@ -107,7 +115,10 @@ export function AgentCanvas({
       }}
       onEdgesChange={onEdgesChange}
       onConnect={onConnect}
-      onNodeClick={(_, node) => {
+      connectOnClick={false}
+      onNodeClick={(event, node) => {
+        // A click on a connection point is an attempt to connect, not to open the agent.
+        if ((event.target as Element).closest('.react-flow__handle')) return;
         if (node.type === 'agent') onAgentClick(node.id);
       }}
       onEdgeClick={(_, edge) => onEdgeClick(edge)}
@@ -141,7 +152,7 @@ export function AgentCanvas({
         zoomable
         nodeStrokeWidth={2}
         nodeColor={(node) => {
-          if (node.type === 'projectGroup') return '#eef0f6';
+          if (node.type === 'projectGroup') return theme === 'dark' ? '#2a2e3a' : '#e6e9f1';
           return node.data.provider === 'Claude Code' ? '#d97757' : '#5b6ee1';
         }}
         maskColor={

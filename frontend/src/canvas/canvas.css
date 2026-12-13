@@ -27,42 +27,36 @@
   display: flex;
   height: 100%;
   flex-direction: column;
-  padding: 16px;
+  padding: 13px 15px 11px;
 }
 
 .canvas-agent-content header {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) auto;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 10px;
-  row-gap: 5px;
 }
 
-.provider-mark,
-.canvas-agent-far span {
-  display: grid;
-  width: 38px;
-  height: 38px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: 11px;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+.agent-face { display: block; width: 42px; height: 42px; flex: none; overflow: visible; }
+.agent-face .face-signal { fill: #9298a2; }
+.agent-face.is-working .face-signal { fill: #2fb886; }
+.agent-face.is-blocked .face-signal { fill: #e5484d; }
+.agent-face .face-eyes { fill: #f4f6fb; }
+.agent-face .face-pupil { fill: #12151c; }
+.agent-face .face-mouth { fill: none; stroke: #12151c; stroke-width: 1.6; stroke-linecap: round; opacity: .55; }
+.agent-face .face-closed-eyes { fill: none; stroke: #8b93a5; stroke-width: 1.8; stroke-linecap: round; }
+.agent-face.is-idle { opacity: .72; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .agent-face.is-working .face-eyes { animation: face-look 3.6s ease-in-out infinite; }
 }
 
-.provider-mark { grid-row: 1 / span 2; background: #edf0ff; color: #4454bd; }
-
-.provider-claude .provider-mark,
-.provider-claude .canvas-agent-far span {
-  background: #fff0e9;
-  color: #a95031;
-}
-
-.provider-codex .provider-mark,
-.provider-codex .canvas-agent-far span {
-  background: #edf0ff;
-  color: #4454bd;
+/* Reads from side to side, like following the lines of a file. */
+@keyframes face-look {
+  0%, 12% { transform: translateX(-2.5px); }
+  40%, 52% { transform: translateX(2.5px); }
+  58%, 66% { transform: translate(-2.5px, 1.5px); }
+  92%, 100% { transform: translateX(-2.5px); }
 }
 
 .agent-heading {
@@ -100,9 +94,6 @@
   font-size: 9px;
   font-weight: 700;
   white-space: nowrap;
-  grid-column: 3;
-  grid-row: 1 / span 2;
-  justify-self: end;
 }
 
 .status-working .agent-status {
@@ -115,61 +106,120 @@
   color: #b4232a;
 }
 
-.agent-task {
-  margin-top: 12px;
-  min-width: 0;
-}
-
-.agent-task span,
-.agent-task small {
-  display: block;
+.canvas-agent p {
   overflow: hidden;
+  margin: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.agent-task span {
-  font-size: 12px;
-  font-weight: 650;
+.canvas-agent .agent-task { margin-top: 11px; font-size: 12px; font-weight: 650; }
+.canvas-agent .agent-activity { margin-top: 5px; color: #6b7280; font-size: 11px; }
+.canvas-agent.status-working .agent-activity { color: #147451; }
+.canvas-agent.status-blocked .agent-activity { color: #b4232a; }
+
+.canvas-agent-content footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
 }
 
-.agent-task small {
-  margin-top: 4px;
-  color: #838896;
-  font-size: 10px;
-}
-
-.canvas-agent-far {
-  display: none;
-  height: 100%;
+.agent-steps { display: flex; gap: 4px; }
+.agent-steps > span {
+  display: grid;
+  width: 20px;
+  height: 20px;
   place-items: center;
+  border-radius: 6px;
+  background: #f0f1f5;
+  color: #6b7280;
+}
+.canvas-agent.status-working .agent-steps > span:last-child { background: #dcf3ea; color: #147451; }
+
+.agent-provider { display: flex; min-width: 0; align-items: center; gap: 5px; color: #838896; }
+.agent-provider small { overflow: hidden; max-width: 72px; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.provider-logo { width: 14px; height: 14px; flex: none; }
+.provider-logo.provider-claude-code { color: #d97757; }
+
+/* The arrow follows the work: it leaves by the button on the right and arrives on the left. */
+.canvas-agent .react-flow__handle {
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
 }
 
-.canvas-agent[data-zoom-level='middle'] .agent-task small {
-  display: none;
+.canvas-agent .react-flow__handle.target {
+  z-index: 1;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #c1c6d2;
+  background: #fff;
 }
 
-.canvas-agent[data-zoom-level='middle'] .agent-task {
-  margin-top: 20px;
+.canvas-agent .react-flow__handle.source {
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  border: 1px solid #d5d9e3;
+  background: #fff;
+  color: #5848b5;
+  cursor: grab;
+  transition: background 160ms ease, color 160ms ease;
 }
+
+.canvas-agent .react-flow__handle.source svg { pointer-events: none; }
+.canvas-agent .react-flow__handle.source:hover,
+.canvas-agent .react-flow__handle.source.connectingfrom { border-color: #5d4cc6; background: #5d4cc6; color: #fff; }
+
+.port-hint {
+  position: absolute;
+  border-radius: 7px;
+  background: #5d4cc6;
+  padding: 5px 8px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.canvas-agent .react-flow__handle.source .port-hint { bottom: calc(100% + 6px); opacity: 0; transition: opacity 120ms ease; }
+.canvas-agent .react-flow__handle.source:hover .port-hint { opacity: 1; }
+.canvas-agent .react-flow__handle.source.connectingfrom .port-hint { opacity: 0; }
+
+/* The whole card receives the connection, so there is no need to hit the small point. */
+.canvas-agent.accepts-connection .react-flow__handle.target {
+  left: 0;
+  width: 100%;
+  height: 100%;
+  border: 2px dashed #7d6cdf;
+  border-radius: 20px;
+  background: rgba(125, 108, 223, 0.1);
+  transform: translate(0, -50%);
+}
+.canvas-agent.accepts-connection .react-flow__handle.target.connectingto { border-style: solid; background: rgba(125, 108, 223, 0.22); }
+.canvas-agent[data-zoom-level='far'] .react-flow__handle { opacity: 0; pointer-events: none; }
+
+.canvas-agent-far { display: none; }
 
 .canvas-agent[data-zoom-level='far'] {
-  width: 52px;
-  height: 52px;
-  border-radius: 17px;
+  width: 64px;
+  height: 64px;
+  /* In the middle of the place of the whole card. */
+  margin: 50px 92px;
+  border-radius: 19px;
 }
 
-.canvas-agent[data-zoom-level='far'] .canvas-agent-content {
-  display: none;
-}
+.canvas-agent[data-zoom-level='far'] .canvas-agent-content { display: none; }
 
 .canvas-agent[data-zoom-level='far'] .canvas-agent-far {
   display: grid;
-}
-
-.canvas-agent[data-zoom-level='far'] .canvas-agent-far span {
-  width: 38px;
-  height: 38px;
+  height: 100%;
+  place-items: center;
 }
 
 .project-group {
@@ -266,7 +316,11 @@
   will-change: transform;
 }
 
-.react-flow__edges {
+/* So the hint of its connection point is above the next agent. */
+.react-flow__node-agent:hover { z-index: 4 !important; }
+
+.react-flow__edges,
+.react-flow__edgelabel-renderer {
   z-index: 2;
 }
 
@@ -323,12 +377,20 @@ html[data-theme='dark'] .relationship-label {
   box-shadow: 0 8px 24px rgba(40, 44, 58, 0.08);
 }
 
+/* The reset of Tailwind removes these margins. */
+.react-flow .react-flow__panel:not(.react-flow__attribution) { margin: 15px; }
+.react-flow .react-flow__controls.react-flow__panel { margin-bottom: 28px; }
+
+/* The padding of every other button hides its icon. */
+.react-flow__controls .react-flow__controls-button { padding: 5px; }
+
 .react-flow__controls-button {
   border-bottom-color: rgba(100, 108, 128, 0.12);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .canvas-agent,
+  .canvas-agent .react-flow__handle.source,
   .react-flow__edge.animated path {
     animation: none;
     transition: none;
@@ -377,9 +439,11 @@ html[data-theme='dark'] .project-icon {
 }
 
 html:not([data-theme]) .agent-heading small,
-html:not([data-theme]) .agent-task small,
+html:not([data-theme]) .agent-activity,
+html:not([data-theme]) .agent-provider,
 html[data-theme='dark'] .agent-heading small,
-html[data-theme='dark'] .agent-task small {
+html[data-theme='dark'] .agent-activity,
+html[data-theme='dark'] .agent-provider {
   color: #959dab;
 }
 
@@ -416,3 +480,20 @@ html[data-theme='dark'] .react-flow__controls-button {
   fill: #d6d9e0;
 }
 
+html:not([data-theme]) .canvas-agent.status-working .agent-activity,
+html[data-theme='dark'] .canvas-agent.status-working .agent-activity { color: #6fdcb0; }
+
+html:not([data-theme]) .canvas-agent.status-blocked .agent-activity,
+html[data-theme='dark'] .canvas-agent.status-blocked .agent-activity { color: #f7999d; }
+
+html:not([data-theme]) .agent-steps > span,
+html[data-theme='dark'] .agent-steps > span { background: #262a34; color: #a4abb9; }
+
+html:not([data-theme]) .canvas-agent.status-working .agent-steps > span:last-child,
+html[data-theme='dark'] .canvas-agent.status-working .agent-steps > span:last-child { background: rgba(38, 155, 114, .22); color: #6fdcb0; }
+
+html:not([data-theme]) .canvas-agent:not(.accepts-connection) .react-flow__handle.target,
+html[data-theme='dark'] .canvas-agent:not(.accepts-connection) .react-flow__handle.target { border-color: #545b6b; background: #1b1e26; }
+
+html:not([data-theme]) .canvas-agent .react-flow__handle.source:not(:hover, .connectingfrom),
+html[data-theme='dark'] .canvas-agent .react-flow__handle.source:not(:hover, .connectingfrom) { border-color: #454b5b; background: #262a36; color: #b7abf8; }

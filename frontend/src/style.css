@@ -293,8 +293,6 @@ html[data-theme='dark'] .simulation-note {
   flex: none;
 }
 
-.agent-initials { background: #efedfc; color: #5848b5; font-size: 14px; font-weight: 750; }
-.inspector-header .mark,
 .inspector-header button { flex: none; }
 .inspector-header .grow { min-width: 0; }
 .inspector-title { display: flex; align-items: center; gap: 8px; }
@@ -990,27 +988,108 @@ html[data-theme='light'] .onboarding-form label {
   font-size: 12px;
 }
 
+.relationship-dialog { width: min(520px, 94vw); }
+
+.relationship-kinds {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.relationship-kinds label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid #dfe2e8;
+  border-radius: 11px;
+  padding: 12px 4px 10px;
+  cursor: pointer;
+}
+
+.relationship-kinds label:hover { background: #f3f4f7; }
+.relationship-kinds label:has(:checked) { border-color: #7d6cdf; background: #f0edff; color: #5848b5; }
+.relationship-kinds label:has(:focus-visible) { outline: 2px solid #7d6cdf; outline-offset: 2px; }
+
+.relationship-explanation {
+  border-radius: 13px;
+  background: #f5f6f9;
+  padding: 20px 18px 14px;
+  text-align: center;
+}
+
+.relationship-explanation p { margin: 14px 0 0; font-size: 13px; line-height: 1.45; text-wrap: balance; }
+
+.relationship-scene {
+  --scene-color: #6f63c9;
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) 110px;
+  align-items: start;
+  gap: 4px;
+}
+
+.relationship-scene.kind-dependency { --scene-color: #748092; }
+.relationship-scene.kind-handoff { --scene-color: #c57b38; }
+.relationship-scene.kind-review { --scene-color: #318169; }
+
+.scene-actor { display: grid; justify-items: center; gap: 7px; min-width: 0; }
+.scene-actor > span { display: grid; }
+.scene-actor .agent-face { grid-area: 1 / 1; width: 60px; height: 60px; }
+.scene-actor .agent-face.is-after { opacity: 0; }
+.scene-actor strong { overflow: hidden; max-width: 100%; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+
+.scene-path { position: relative; height: 60px; }
+.scene-path::before { position: absolute; top: 50%; right: 4px; left: 0; border-top: 2px dashed var(--scene-color); content: ''; opacity: .45; }
+.scene-path::after { position: absolute; top: calc(50% - 4px); right: 2px; width: 8px; height: 8px; border: solid var(--scene-color); border-width: 2px 2px 0 0; content: ''; opacity: .7; transform: rotate(45deg); }
+
+/* As wide as the way of the item, so moving it 100% leaves the item at the end. */
+.scene-track { position: absolute; inset: 14px 32px 14px 0; transform: translateX(50%); }
+.scene-item { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 10px; background: var(--scene-color); color: #fff; }
+.scene-item svg { grid-area: 1 / 1; }
+.scene-item svg + svg { opacity: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .scene-track { animation: scene-go 4.5s ease-in-out infinite; }
+  .kind-review .scene-track { animation-name: scene-go-and-return; }
+  .kind-review .scene-item svg { animation: scene-before 4.5s linear infinite; }
+  .kind-review .scene-item svg + svg { animation-name: scene-after; }
+  /* Only where the agent changes. Idle is also dimmer by itself. */
+  :is(.kind-dependency, .kind-handoff, .kind-review) .scene-actor .is-before { animation: scene-before 4.5s linear infinite; }
+  :is(.kind-dependency, .kind-handoff, .kind-review) .scene-actor .is-after { animation: scene-after 4.5s linear infinite; }
+}
+
+@keyframes scene-go {
+  0%, 14% { opacity: 0; transform: translateX(0); }
+  22% { opacity: 1; transform: translateX(0); }
+  56%, 84% { opacity: 1; transform: translateX(100%); }
+  94%, 100% { opacity: 0; transform: translateX(100%); }
+}
+
+@keyframes scene-go-and-return {
+  0%, 4% { opacity: 0; transform: translateX(0); }
+  10% { opacity: 1; transform: translateX(0); }
+  42%, 58% { opacity: 1; transform: translateX(100%); }
+  88% { opacity: 1; transform: translateX(0); }
+  98%, 100% { opacity: 0; transform: translateX(0); }
+}
+
+@keyframes scene-before { 0%, 54% { opacity: 1; } 56%, 99% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes scene-after { 0%, 54% { opacity: 0; } 56%, 99% { opacity: 1; } 100% { opacity: 0; } }
+
 .relationship-meta {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: baseline;
+  gap: 16px;
   color: #727987;
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 1.45;
 }
 
-.relationship-meta time { margin-left: auto; }
-
-.relationship-kind {
-  border-radius: 999px;
-  background: #ece9fb;
-  padding: 5px 8px;
-  color: #5848b5;
-  font-weight: 700;
-}
-
-.relationship-kind.kind-handoff { background: #fff0df; color: #945c24; }
-.relationship-kind.kind-review { background: #e5f3ee; color: #236d57; }
-.relationship-kind.kind-dependency { background: #edf0f4; color: #596475; }
+.relationship-meta time { margin-left: auto; flex: none; font-size: 11px; }
 
 .artifact-list {
   display: flex;
@@ -1042,8 +1121,17 @@ html[data-theme='dark'] .canvas-notice {
   color: #e7bd70;
 }
 
-html:not([data-theme]) .relationship-kind,
-html[data-theme='dark'] .relationship-kind { background: #2b2840; color: #b7abf8; }
+html:not([data-theme]) .relationship-kinds label,
+html[data-theme='dark'] .relationship-kinds label { border-color: #343946; }
+
+html:not([data-theme]) .relationship-kinds label:hover,
+html[data-theme='dark'] .relationship-kinds label:hover { background: #232732; }
+
+html:not([data-theme]) .relationship-kinds label:has(:checked),
+html[data-theme='dark'] .relationship-kinds label:has(:checked) { border-color: #7d6cdf; background: #2b2840; color: #b7abf8; }
+
+html:not([data-theme]) .relationship-explanation,
+html[data-theme='dark'] .relationship-explanation { background: #13161d; }
 
 html:not([data-theme]) .artifact-list li,
 html[data-theme='dark'] .artifact-list li { border-color: #343946; background: #171a21; }

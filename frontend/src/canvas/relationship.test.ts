@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fixtureAgents, fixtureEdges } from '../test/fixtures';
 import {
   createRelationshipEdge,
+  describeRelationship,
   relationshipIsAnimated,
   validateRelationship,
 } from './relationship';
@@ -13,7 +14,7 @@ describe('agent relationships', () => {
   it('creates a typed relationship with trimmed artifacts', () => {
     vi.setSystemTime(new Date('2026-12-12T12:00:00Z'));
     const edge = createRelationshipEdge(connection, { kind: 'message', summary: '  Check the plan  ', artifacts: 'plan.md, diff.txt, ' }, 'edge-new');
-    expect(edge).toMatchObject({ id: 'edge-new', type: 'relationship', label: 'Message', animated: true, data: { kind: 'message', summary: 'Check the plan', status: 'sent', artifacts: ['plan.md', 'diff.txt'] } });
+    expect(edge).toMatchObject({ id: 'edge-new', type: 'relationship', label: 'Message', animated: true, data: { kind: 'message', summary: 'Check the plan', artifacts: ['plan.md', 'diff.txt'] } });
     vi.useRealTimers();
   });
 
@@ -23,8 +24,12 @@ describe('agent relationships', () => {
     expect(validateRelationship(connection, 'review', fixtureAgents, fixtureEdges)).toBe('duplicate');
   });
 
-  it('keeps dependencies static and animates pending handoffs', () => {
-    expect(relationshipIsAnimated({ kind: 'dependency', summary: '', status: 'active', artifacts: [], createdAt: '' })).toBe(false);
-    expect(relationshipIsAnimated({ kind: 'handoff', summary: '', status: 'pending', artifacts: [], createdAt: '' })).toBe(true);
+  it('keeps dependencies static and animates handoffs', () => {
+    expect(relationshipIsAnimated('dependency')).toBe(false);
+    expect(relationshipIsAnimated('handoff')).toBe(true);
+  });
+
+  it('makes the target of a dependency the one that waits', () => {
+    expect(describeRelationship('dependency', 'Developer', 'Documenter')).toBe('Documenter waits until Developer finishes.');
   });
 });

@@ -116,7 +116,6 @@ export const fixtureEdges: AgentEdge[] = [
     data: {
       kind: 'review',
       summary: 'Review the campaign engine implementation and test coverage.',
-      status: 'pending',
       artifacts: ['campaign-engine.diff', 'test-results.txt'],
       createdAt: '2026-12-11T10:15:00.000Z',
     },
@@ -131,7 +130,6 @@ export const fixtureEdges: AgentEdge[] = [
     data: {
       kind: 'handoff',
       summary: 'Prepare the API contract for frontend integration.',
-      status: 'pending',
       artifacts: ['api-contract.md'],
       createdAt: '2026-12-11T10:20:00.000Z',
     },

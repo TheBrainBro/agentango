@@ -149,6 +149,6 @@ process inside one.
 - Agents share the folder of their codebase. Worktrees are #19.
 - Provider processes end with the backend. A turn that was interrupted does not continue on its own:
   it waits for a message.
-- Relationships on the canvas do not deliver anything. The coordination protocol is #21, and
+- Relationships on the canvas do not deliver anything, and the interface says so. The coordination protocol is #21, and
   handoffs are #23.
 - The browser opens one event stream per project.
