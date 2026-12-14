@@ -77,6 +77,8 @@ class SessionProvider:
         # Whether the provider keeps something to go back to: it saves nothing before a turn.
         self.has_history = False
         self.finished = False
+        # What the user can write after `/`, if the provider says it when it opens.
+        self.commands = None
 
     async def start(self, instruction, command_id, resume_id=None):
         async with self._turn_slot():

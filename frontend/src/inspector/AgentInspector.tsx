@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { AgentFace } from '../agents/AgentFace';
 import type { AgentNode } from '../types/canvas';
+import type { CommandsApi } from '../conversation/AgentConversation';
 import { AgentState } from '../conversation/AgentState';
 import type { ModelOption } from '../api/contracts';
 import type { AgentPreferences } from '../preferences/preferences';
@@ -19,7 +20,7 @@ import {
 } from './state';
 
 type AgentInspectorProps = {
-  api: HistoryApi;
+  api: HistoryApi & CommandsApi;
   agent: AgentNode;
   docked: boolean;
   models: ModelOption[];
@@ -153,6 +154,7 @@ export function AgentInspector({
         )}
         {session.activeTab === 'Activity' && historyOf !== agent.id && (
           <ActivityTab
+            api={api}
             agent={agent}
             draft={session.instructionDraft}
             answerDrafts={session.answerDrafts}

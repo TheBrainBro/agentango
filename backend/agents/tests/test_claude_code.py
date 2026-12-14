@@ -52,6 +52,9 @@ class FakeClaudeClient:
     async def connect(self):
         pass
 
+    async def get_server_info(self):
+        return {"commands": [{"name": "context", "description": "Show the context"}]}
+
     async def query(self, messages):
         async for message in messages:
             prompt = message["message"]["content"]

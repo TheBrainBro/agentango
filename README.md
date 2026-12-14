@@ -16,6 +16,8 @@ development.
   each one.
 - **Live sessions.** Start a task, send follow-up instructions, change the model, stop the agent or start a new conversation. Messages, activity and
   usage arrive as they happen and are stored locally.
+- **Commands and skills.** Write `/` to a Claude Code agent to see the ones that it has, also yours and the
+  ones of the project.
 - **History.** The chat shows the current conversation. A new one starts without the context of the others,
   which stay in History: read them, or continue one with its context.
 - **Restarts.** Conversations survive a restart of the backend: send a message and the agent

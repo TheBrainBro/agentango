@@ -232,6 +232,12 @@ an open process, so another one resumes the conversation.
 any message, and remembers them for an hour or until its version changes. The interface only offers
 what each model supports. If the list cannot be read, there is a short fallback.
 
+The commands after `/` also come from Claude Code (`runtime/commands.py`). An open process gives its list
+and its changes. Without one, Claude Code starts in the folder of the agent without any message, hooks or
+MCP servers, and closes. `HIDDEN_COMMANDS` has the few that are not offered: the ones that change what the
+composer controls, and internal ones. A command is sent as any other message, except `/clear`: Claude
+Code would change the conversation by itself, so the interface closes it as New conversation does.
+
 While New agent or the onboarding is open and a provider is not ready, `agents/useProviders.ts` checks
 them again when the window gets the focus back, because signing in happens in the terminal. New agent
 also checks when it opens.

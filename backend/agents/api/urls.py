@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import (
+    AgentCommandsView,
     AgentDetailView,
     AgentListView,
     AgentWorkspaceRemovalView,
@@ -48,6 +49,10 @@ urlpatterns = [
     ),
     path("projects/<uuid:project_id>/agents/", AgentListView.as_view()),
     path("projects/<uuid:project_id>/agents/<uuid:agent_id>/", AgentDetailView.as_view()),
+    path(
+        "projects/<uuid:project_id>/agents/<uuid:agent_id>/commands/",
+        AgentCommandsView.as_view(),
+    ),
     path(
         "projects/<uuid:project_id>/agents/<uuid:agent_id>/workspace/",
         AgentWorkspaceView.as_view(),

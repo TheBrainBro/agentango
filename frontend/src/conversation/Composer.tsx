@@ -1,9 +1,12 @@
 import { ArrowUp } from 'lucide-react';
-import { useId, type FormEvent, type KeyboardEvent } from 'react';
+import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 
-import type { ModelOption } from '../api/contracts';
+import type { ApiCommand, ModelOption } from '../api/contracts';
 import { PreferencePicker } from '../preferences/PreferencePicker';
 import type { AgentPreferences } from '../preferences/preferences';
+import { CommandList, commandOptionId } from './CommandList';
+import { commandQuery, matchCommands } from './commands';
+import { useCommands } from './useCommands';
 
 type ComposerProps = {
   draft: string;
@@ -12,14 +15,28 @@ type ComposerProps = {
   provider: string;
   startsNewSession: boolean;
   answersQuestion: boolean;
+  /** Only for a provider that has commands. */
+  loadCommands?: () => Promise<ApiCommand[]>;
   onDraftChange: (value: string) => void;
   onPreferencesChange: (preferences: AgentPreferences) => void;
   onSubmit: (instruction: string) => void;
 };
 
-/** Enter sends and Shift+Enter adds a line. */
-export function Composer({ draft, preferences, models, provider, startsNewSession, answersQuestion, onDraftChange, onPreferencesChange, onSubmit }: ComposerProps) {
+/** Enter sends and Shift+Enter adds a line. With `/`, it offers the commands of the provider. */
+export function Composer({ draft, preferences, models, provider, startsNewSession, answersQuestion, loadCommands, onDraftChange, onPreferencesChange, onSubmit }: ComposerProps) {
   const inputId = useId();
+  const listId = useId();
+  const [active, setActive] = useState(0);
+  // The text for which the user closed the list.
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const query = loadCommands ? commandQuery(draft) : null;
+  const open = query !== null && dismissed !== draft;
+  const { commands, failed } = useCommands(loadCommands, open);
+  const matches = open && commands ? matchCommands(commands, query) : [];
+  // The list can get shorter when it is read again.
+  const selected = Math.min(active, matches.length - 1);
+  const notice = commands ? null : failed ? 'The commands could not be loaded.' : 'Loading the commands…';
+  const listed = open && (matches.length > 0 || notice !== null);
   const submitLabel = startsNewSession ? 'Start task' : 'Send';
   const placeholder = answersQuestion ? 'Or answer in your own words...' : startsNewSession ? 'Describe the next task...' : 'Add context or ask for the next step...';
 
@@ -32,8 +49,40 @@ export function Composer({ draft, preferences, models, provider, startsNewSessio
     if (instruction) onSubmit(instruction);
   };
 
+  const changeDraft = (value: string) => {
+    setActive(0);
+    setDismissed(null);
+    onDraftChange(value);
+  };
+
+  const pick = (command: ApiCommand) => changeDraft(`/${command.name} `);
+
+  /** Returns whether the list used the key. */
+  const handleListKey = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => {
+    if (!listed || event.nativeEvent.isComposing) return false;
+    if (event.key === 'Escape') {
+      // It would also close the inspector.
+      event.stopPropagation();
+      setDismissed(draft);
+      return true;
+    }
+    if (matches.length === 0) return false;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      setActive((selected + (event.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length);
+      return true;
+    }
+    const command = matches[selected];
+    const picks = (event.key === 'Tab' || event.key === 'Enter') && !event.shiftKey;
+    // Enter sends a command that is already complete.
+    if (!picks || (event.key === 'Enter' && draft === `/${command.name}`)) return false;
+    event.preventDefault();
+    pick(command);
+    return true;
+  };
+
   const submitOnEnter = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== 'Enter' || event.shiftKey) return;
+    if (handleListKey(event) || event.key !== 'Enter' || event.shiftKey) return;
     event.preventDefault();
     // Enter also confirms a word in input methods such as Japanese. Safari only says so with the key code.
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -42,13 +91,18 @@ export function Composer({ draft, preferences, models, provider, startsNewSessio
 
   return (
     <form className="conversation-composer" onSubmit={submit}>
+      {listed && <CommandList id={listId} commands={matches} active={selected} notice={notice} onActiveChange={setActive} onPick={pick} />}
       <label className="sr-only" htmlFor={inputId}>What should this agent do next?</label>
       <textarea
         id={inputId}
         className="composer-input"
         rows={2}
         value={draft}
-        onChange={(event) => onDraftChange(event.target.value)}
+        onChange={(event) => changeDraft(event.target.value)}
+        onBlur={() => setDismissed(draft)}
+        aria-autocomplete={loadCommands ? 'list' : undefined}
+        aria-controls={listed ? listId : undefined}
+        aria-activedescendant={matches.length > 0 ? commandOptionId(listId, selected) : undefined}
         onKeyDown={submitOnEnter}
         placeholder={placeholder}
       />

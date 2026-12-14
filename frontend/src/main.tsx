@@ -44,6 +44,7 @@ import { selectFocusAgent } from './focus/selection';
 import { getInboxItems } from './inbox/actions';
 import { InboxView } from './inbox/InboxView';
 import { Onboarding } from './onboarding/Onboarding';
+import { isClearCommand } from './conversation/commands';
 import { AgentInspector } from './inspector/AgentInspector';
 import {
   getInspectorSession,
@@ -499,6 +500,13 @@ function App() {
       setRuntimeError(runtimeErrorMessage(error));
       dispatchInspector({ type: 'restore-instruction', agentId, value: instruction });
     };
+    if (target.data.provider === 'Claude Code' && isClearCommand(instruction)) {
+      if (isBusy(target.data)) {
+        // Later, because the composer clears the draft right after this.
+        queueMicrotask(() => handleRejection(new Error('Stop the agent before you start a new conversation.')));
+      } else if (!needsNewSession(target.data)) closeConversation(agentId);
+      return;
+    }
     const preferencesSaved = preferenceChanges.settled(agentId);
     if (needsNewSession(target.data)) {
       if (startingAgents.current.has(agentId)) {
