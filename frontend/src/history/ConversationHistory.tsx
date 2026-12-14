@@ -78,7 +78,7 @@ export function ConversationHistory({ agent, api, onContinue, onClose }: Convers
 
   return (
     <section className="conversation" aria-label="Conversation history">
-      <header className="history-header">
+      <div className="history-header">
         <div className="conversation-column">
           <button type="button" onClick={goBack}><ArrowLeft size={14} aria-hidden="true" /> {opened ? 'History' : 'Current conversation'}</button>
           {canContinue && (
@@ -87,7 +87,7 @@ export function ConversationHistory({ agent, api, onContinue, onClose }: Convers
             </button>
           )}
         </div>
-      </header>
+      </div>
       <div className="conversation-scroll" role="region" aria-label={opened ? 'Previous conversation' : 'Previous conversations'} tabIndex={0}>
         <div className="conversation-column">
           {error && <p className="field-error" role="alert">{error}</p>}
