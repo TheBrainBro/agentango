@@ -9,7 +9,6 @@ import {
   Bot,
   ChevronDown,
   FolderPlus,
-  Network,
   Plus,
   Settings,
   X,
@@ -17,6 +16,7 @@ import {
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import '@fontsource-variable/inter';
 import '@xyflow/react/dist/style.css';
 import './style.css';
 
@@ -30,6 +30,8 @@ import {
   validateRelationship,
   type RelationshipDraft,
 } from './canvas/relationship';
+import { Dancer } from './brand/Dancer';
+import { Logo } from './brand/Logo';
 import { AgentCreationDialog } from './agents/AgentCreationDialog';
 import { CanvasContextMenu } from './agents/CanvasContextMenu';
 import {
@@ -561,7 +563,7 @@ function App() {
   return (
     <div className={`app ${agent && inspectorState.docked ? 'has-docked-inspector' : ''}`}>
       <header className="top">
-        <div className="brand"><Network size={22} /> Agentango</div>
+        <div className="brand"><Logo /></div>
         <nav>
           {views.map((nextView) => (
             <button
@@ -636,6 +638,7 @@ function App() {
           >
             {localLoaded && filteredNodes.length === 0 && (
               <div className="canvas-empty">
+                <Dancer />
                 <h1>{projectLabels.has(project) ? `${projectLabels.get(project)} has no agents yet` : 'No agents yet'}</h1>
                 <p>Create one and give it a first task.</p>
                 <button className="primary" onClick={createAgentInView}><Plus size={16} aria-hidden="true" /> New agent</button>

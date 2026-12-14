@@ -3,7 +3,7 @@ import type { Node } from '@xyflow/react';
 import type { AgentNode } from '../types/canvas';
 
 export const AGENT_WIDTH = 248;
-export const AGENT_HEIGHT = 164;
+export const AGENT_HEIGHT = 144;
 const GROUP_PADDING_X = 72;
 const GROUP_PADDING_TOP = 88;
 const GROUP_PADDING_BOTTOM = 64;

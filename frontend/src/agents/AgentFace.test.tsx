@@ -10,13 +10,14 @@ describe('agent face', () => {
     expect(faces.size).toBeGreaterThan(35);
   });
 
-  it('sleeps when idle and has its eyes open otherwise', () => {
+  it('has the same open eyes while idle and working, and stares when blocked', () => {
     const eyes = (status: 'Idle' | 'Working' | 'Blocked') => {
       const { container } = render(<AgentFace seed="agent-1" status={status} />);
-      return { open: container.querySelector('.face-eyes') !== null, closed: container.querySelector('.face-closed-eyes') !== null };
+      return { eyes: container.querySelector('.face-eyes')?.innerHTML, stares: container.querySelector('.face-pupil') !== null };
     };
-    expect(eyes('Idle')).toEqual({ open: false, closed: true });
-    expect(eyes('Working')).toEqual({ open: true, closed: false });
-    expect(eyes('Blocked')).toEqual({ open: true, closed: false });
+    expect(eyes('Idle').eyes).toBeTruthy();
+    expect(eyes('Idle')).toEqual(eyes('Working'));
+    expect(eyes('Idle').stares).toBe(false);
+    expect(eyes('Blocked').stares).toBe(true);
   });
 });

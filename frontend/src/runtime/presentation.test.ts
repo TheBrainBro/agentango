@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { fixtureAgents } from '../test/fixtures';
 import type { AgentData, TimelineEntry, ToolCall } from '../types/canvas';
-import { currentTask, entryLabel, isVisibleEntry, presentActivity, presentAgentState, progressLabel, recentSteps } from './presentation';
+import { currentTask, entryLabel, isVisibleEntry, presentActivity, presentAgentState, progressLabel } from './presentation';
 
 describe('timeline entries', () => {
   it('hides provider hook plumbing, but not a message with the same text', () => {
@@ -104,13 +104,6 @@ describe('activity of an agent card', () => {
     expect(presentActivity({ ...working, sessionStatus: 'cancelling' })).toBe('Stopping…');
     expect(presentActivity({ ...working, status: 'Blocked', sessionStatus: 'waiting_for_approval' })).toBe('Waiting for your approval');
     expect(presentActivity({ ...working, status: 'Idle', sessionStatus: 'waiting_for_input' })).toBe('Waiting for your next message');
-    expect(presentActivity({ ...working, status: 'Idle', sessionStatus: 'completed' })).toBe('Sleeping');
-  });
-
-  it('shows the last steps of the latest task only', () => {
-    const steps = Array.from({ length: 8 }, (_, index) => step(`new-${index}`, { kind: 'read' }));
-    const events: TimelineEntry[] = [step('old', { kind: 'edit' }), { id: 'user', type: 'user', content: 'Next' }, step('thinking', { kind: 'reasoning' }), ...steps];
-    expect(recentSteps(events).map((entry) => entry.id)).toEqual(['new-2', 'new-3', 'new-4', 'new-5', 'new-6', 'new-7']);
-    expect(recentSteps(events.slice(0, 2))).toEqual([]);
+    expect(presentActivity({ ...working, status: 'Idle', sessionStatus: 'completed' })).toBe('Ready when you are');
   });
 });

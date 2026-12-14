@@ -62,21 +62,13 @@ export function presentAgentState({ status, sessionStatus, lastFailure, sessionI
   return { label: status, tone };
 }
 
-const VISIBLE_STEPS = 6;
-
-/** The last tools of the latest task, oldest first. */
-export function recentSteps(events: TimelineEntry[]): TimelineEntry[] {
-  const lastInstruction = events.map((entry) => entry.type).lastIndexOf('user');
-  return events.slice(lastInstruction + 1).filter((entry) => entry.tool && entry.tool.kind !== 'reasoning').slice(-VISIBLE_STEPS);
-}
-
 /** One line for the card of an agent: what it does now, or what it waits for. */
 export function presentActivity(data: AgentData): string {
   if (data.status === 'Blocked') {
     const { label } = presentAgentState(data);
     return label === data.status ? 'Needs your attention' : label;
   }
-  if (data.status === 'Idle') return needsNewSession(data) ? 'Sleeping' : 'Waiting for your next message';
+  if (data.status === 'Idle') return needsNewSession(data) ? 'Ready when you are' : 'Waiting for your next message';
   if (data.sessionStatus === 'cancelling') return 'Stopping…';
   const tool = data.events.filter(isVisibleEntry).at(-1)?.tool;
   return tool && tool.kind !== 'reasoning' ? describeTool(tool) : 'Thinking…';

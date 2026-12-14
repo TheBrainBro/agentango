@@ -1,10 +1,10 @@
-import { FolderPlus } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import type { AgentangoApi } from '../api/client';
 import { ProviderPicker } from '../agents/ProviderPicker';
 import { isReady } from '../agents/providers';
 import type { ApiProvider } from '../api/contracts';
+import { Dancer } from '../brand/Dancer';
 import { PreferencePicker } from '../preferences/PreferencePicker';
 import { preferencesOf } from '../preferences/preferences';
 import { projectSlug } from '../projects/slug';
@@ -88,7 +88,7 @@ export function Onboarding({ api, onComplete }: Props) {
 
   return (
     <div className="mode-empty onboarding">
-      <FolderPlus size={32} />
+      <Dancer />
       <h1>Create your first project</h1>
       <p>Add a local codebase and start your first agent.</p>
       {error && <div className="canvas-notice" role="alert">{error}</div>}
