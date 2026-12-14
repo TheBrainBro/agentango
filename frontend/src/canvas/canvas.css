@@ -220,6 +220,8 @@
 
 .project-group > header {
   display: flex;
+  width: fit-content;
+  pointer-events: auto;
   align-items: center;
   gap: 11px;
   padding: 22px 24px;
