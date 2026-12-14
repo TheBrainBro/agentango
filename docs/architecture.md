@@ -22,7 +22,14 @@ questions and environment graphs. Ids are UUIDs, and references between projects
 
 An **agent** is a reusable identity: a name, a provider, a codebase and its preferences. A
 **session** is one run of that agent. When a session ends (`completed`, `cancelled` or `failed`),
-the next task starts a new one.
+the next task starts a new one. Until then the session is active, also while it is idle or
+`disconnected`, and an agent has only one: two would change the same folder at once. Different agents
+run at the same time.
+
+`require_no_other_active_session` (`services/active_session.py`) rejects a second one with a clear
+error, in the same short transaction that creates or reopens the session. A unique constraint in the
+database guarantees it for any other path. The slow checks of the provider stay out of that
+transaction.
 
 ## Events
 

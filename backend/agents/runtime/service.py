@@ -16,6 +16,7 @@ from agents.models import (
     Session,
 )
 from agents.models.session import TERMINAL_RUNTIME_STATUSES
+from agents.services.active_session import require_no_other_active_session
 from agents.services.event_writer import EventInput, append_events
 from agents.services.runtime_simulator import (
     cancel_simulated_session,
@@ -56,18 +57,22 @@ def start_session(*, project_id, agent_id, instruction, command_id):
             instruction=instruction,
             command_id=command_id,
         )
+    # Before the slow checks, to answer at once. It counts again when the session is created.
+    require_no_other_active_session(agent.id)
     # These checks run provider CLIs and can take seconds: never inside a transaction, which
     # would hold the database write lock and stop every other agent.
     _require_available_provider(agent)
     _require_codebase(agent)
-    session = Session.objects.create(
-        project_id=project_id,
-        agent=agent,
-        provider=agent.provider,
-        origin="live",
-        status=RuntimeStatus.STARTING,
-        started_at=timezone.now(),
-    )
+    with transaction.atomic():
+        require_no_other_active_session(agent.id)
+        session = Session.objects.create(
+            project_id=project_id,
+            agent=agent,
+            provider=agent.provider,
+            origin="live",
+            status=RuntimeStatus.STARTING,
+            started_at=timezone.now(),
+        )
     # The folder can change during the checks, but not once the project has an open session.
     agent.repository.refresh_from_db()
     _connect(session, instruction, command_id)
@@ -91,6 +96,7 @@ def send_instruction(*, project_id, agent_id, session_id, instruction, command_i
         )
     if provider is None and session.status not in TERMINAL_RUNTIME_STATUSES:
         # Its process ended, with a failure or with the backend, but the conversation did not.
+        _require_resumable(session)
         provider, created = _connect(session, instruction, command_id, resume=True)
         if created:
             return
@@ -128,11 +134,39 @@ def resume_session(*, project_id, agent_id, session_id, instruction, command_id)
     session = Session.objects.select_related("agent__repository").get(
         id=session_id, project_id=project_id, agent_id=agent_id
     )
-    # The stored status can be older than a resume that is already under way.
+    _require_resumable(session)
+    already_connected = ValidationError({"session": "This session is already connected."})
+    # A provider that is closing records the final status first, and it must not reopen yet.
+    if supervisor.get(session_id) is not None:
+        raise already_connected
+    _reopen(session)
+    # Another request can have connected it in the meantime.
     _provider, created = _connect(session, instruction, command_id, resume=True)
     if not created:
-        raise ValidationError({"session": "This session is already connected."})
+        raise already_connected
     return session
+
+
+@transaction.atomic
+def _reopen(session):
+    """Make a session that ended the active one of its agent, before its provider opens."""
+    require_no_other_active_session(session.agent_id, session.id)
+    session.refresh_from_db(fields=["status"])
+    if session.status not in TERMINAL_RUNTIME_STATUSES:
+        return
+    append_events(
+        project_id=session.project_id,
+        agent_id=session.agent_id,
+        session_id=session.id,
+        events=[
+            EventInput(
+                type="session.status_changed",
+                occurred_at=timezone.now(),
+                payload={"status": RuntimeStatus.STARTING},
+            )
+        ],
+    )
+    session.refresh_from_db(fields=["status", "ended_at"])
 
 
 def stop_session(*, project_id, agent_id, session_id):
@@ -357,6 +391,12 @@ def _require_codebase(agent):
         raise ValidationError({"repository": str(error)}) from error
 
 
+def _require_resumable(session):
+    if session.provider.lower() not in LIVE_PROVIDERS or not session.provider_session_id:
+        raise ValidationError({"session": "This session cannot be resumed."})
+    _require_codebase(session.agent)
+
+
 def _accepts_instructions(session):
     if session.status in {RuntimeStatus.STARTING, RuntimeStatus.DISCONNECTED}:
         # A conversation that is reopening takes more messages. They run in order. It is still
@@ -370,10 +410,6 @@ def _connect(session, instruction, command_id, resume=False):
 
     Only a new one takes the instruction."""
     agent = session.agent
-    if resume:
-        if session.provider.lower() not in LIVE_PROVIDERS or not session.provider_session_id:
-            raise ValidationError({"session": "This session cannot be resumed."})
-        _require_codebase(agent)
 
     def create():
         # They can change during the checks of the provider. From here on, `apply_preferences`
