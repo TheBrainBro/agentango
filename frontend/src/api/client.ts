@@ -1,8 +1,10 @@
-import type { ApiAgent, ApiProject, ApiProvider, ApiRepository, ApiSession, ProjectBootstrap, RepositoryWorktrees, WorktreeRemoval } from './contracts';
+import type { ApiAgent, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ProjectBootstrap, RepositoryWorktrees, WorktreeRemoval } from './contracts';
 import type { AgentPreferences } from '../preferences/preferences';
+import type { RuntimeEvent } from '../runtime/contract';
 import type { AgentWorkspace, WorkspaceMode } from '../types/canvas';
 
 const API_BASE = '/api/v1';
+const PAGE_SIZE = 500;
 
 export class ApiError extends Error {
   constructor(public code: string, message: string, public status: number) { super(message); this.name = 'ApiError'; }
@@ -28,6 +30,18 @@ export class AgentangoApi {
   startSession(projectId: string, agentId: string, instruction: string, commandId: string): Promise<ApiSession> { return this.mutate(`/projects/${projectId}/sessions/`, { agentId, instruction, commandId }); }
   sendInstruction(projectId: string, sessionId: string, instruction: string, commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/instructions/`, { instruction, commandId }); }
   resumeSession(projectId: string, sessionId: string, instruction: string, commandId: string): Promise<ApiSession> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/resume/`, { instruction, commandId }); }
+  async conversations(projectId: string, agentId: string): Promise<ApiConversation[]> { return (await this.request<{ results: ApiConversation[] }>(`/projects/${projectId}/sessions/?agentId=${agentId}&limit=${PAGE_SIZE}`)).results; }
+  reopenSession(projectId: string, sessionId: string): Promise<ApiSession> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/reopen/`, {}); }
+  /** Every event of a conversation, from the first one. */
+  async sessionEvents(projectId: string, sessionId: string): Promise<RuntimeEvent[]> {
+    const events: RuntimeEvent[] = [];
+    for (let cursor = 0; ;) {
+      const page = await this.request<{ results: RuntimeEvent[]; nextCursor: number }>(`/projects/${projectId}/events/?sessionId=${sessionId}&afterProjectSequence=${cursor}&limit=${PAGE_SIZE}`);
+      events.push(...page.results);
+      if (page.results.length < PAGE_SIZE) return events;
+      cursor = page.nextCursor;
+    }
+  }
   stop(projectId: string, sessionId: string): Promise<void> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/stop/`, {}); }
   cancel(projectId: string, sessionId: string, commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/cancel/`, { commandId }); }
   resolveApproval(projectId: string, approvalId: string, resolution: 'approved' | 'rejected', commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/approvals/${approvalId}/resolve/`, { resolution, commandId }); }

@@ -16,6 +16,8 @@ development.
   each one.
 - **Live sessions.** Start a task, send follow-up instructions, change the model, stop the agent or start a new conversation. Messages, activity and
   usage arrive as they happen and are stored locally.
+- **History.** The chat shows the current conversation. A new one starts without the context of the others,
+  which stay in History: read them, or continue one with its context.
 - **Restarts.** Conversations survive a restart of the backend: send a message and the agent
   continues where it was. One that was interrupted while working waits for you.
 - **Low memory.** The process of an agent that is idle for 10 minutes closes, unless it left something

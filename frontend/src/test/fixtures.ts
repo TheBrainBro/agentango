@@ -1,5 +1,8 @@
 import type { ApiProvider, ModelOption } from '../api/contracts';
+import type { HistoryApi } from '../history/ConversationHistory';
 import type { AgentEdge, AgentNode } from '../types/canvas';
+
+export const fixtureHistoryApi: HistoryApi = { conversations: async () => [], sessionEvents: async () => [] };
 
 export function fixtureModel(model: Partial<ModelOption> = {}): ModelOption {
   return { id: '', name: 'Default', description: '', reasoningEfforts: [{ id: 'high', description: '' }], approvalModes: ['ask', 'auto_review'], older: false, ...model };

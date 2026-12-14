@@ -23,7 +23,7 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET events/stream/` | Live events of the projects in `after` |
 | `GET, POST projects/` | List or create projects. With `localPath`, the folder of its code, it also adds the codebase, or creates nothing if the folder does not exist |
 | `GET, PATCH, DELETE projects/{id}/` | Read, change or delete a project. `PATCH` with `localPath` changes its folder, or adds the first one, and fails while one of its conversations is open or an agent that is not archived has a worktree of the current folder. `DELETE` also removes its agents and their history, fails while one of them works, and never touches the folder or the worktrees |
-| `GET projects/{id}/bootstrap/` | Everything needed to draw the project, its last 500 events with the results of their tools, and the `cursor` |
+| `GET projects/{id}/bootstrap/` | Everything needed to draw the project, the current session of each agent, which is the open one or the last that ended, the last 500 events of each of those sessions with the results of their tools, and the `cursor` |
 | `GET, POST projects/{id}/repositories/` | List or add codebases. Filter: `status` |
 | `GET projects/{id}/repositories/{id}/` | One codebase |
 | `GET projects/{id}/repositories/{id}/worktrees/` | Whether agents can have their own worktree of it: `available`, or the `reason` why not, `currentBranch` (`null` without one), `branches` and the number of `uncommittedChanges` |
@@ -32,10 +32,11 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET projects/{id}/agents/{id}/workspace/` | Where the agent works now, read from Git: `mode`, `path`, `branch`, `uncommittedChanges`, `problem`, the reason why its folder cannot be used, and `canRestore`, if it can be created again |
 | `GET projects/{id}/agents/{id}/workspace/removal/` | Whether its worktree can be deleted: `available`, or the `reason` why not, the `ignoredFiles` that are only there and the `keptBranches` |
 | `POST projects/{id}/agents/{id}/workspace/restore/` | Create again the worktree of an agent whose folder was deleted. Returns the same as `workspace/` |
-| `GET, POST projects/{id}/sessions/` | List sessions, or start one with `agentId`, `instruction` and `commandId`. Filters: `agentId`, `status` |
+| `GET, POST projects/{id}/sessions/` | List sessions, or start one with `agentId`, `instruction` and `commandId`. The ones of the list have `firstMessage`, the beginning of what the user asked first. Filters: `agentId`, `status` |
 | `GET projects/{id}/sessions/{id}/` | One session |
 | `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction` and `commandId`. Reconnects the session if its process ended, with the backend or after a failure |
 | `POST projects/{id}/sessions/{id}/resume/` | Reconnect a session, also one that ended, with `instruction` and `commandId` |
+| `POST projects/{id}/sessions/{id}/reopen/` | Make a session that ended the current one of its agent, and close the one it had. Fails while the agent works. The session waits for the next instruction, which reconnects it |
 | `POST projects/{id}/sessions/{id}/stop/` | Stop what the agent is doing and keep the conversation |
 | `POST projects/{id}/sessions/{id}/cancel/` | End the conversation, with `commandId` |
 | `GET projects/{id}/events/` | Events after `afterProjectSequence`, with `nextCursor`. Filters: `agentId`, `sessionId`, `type` |

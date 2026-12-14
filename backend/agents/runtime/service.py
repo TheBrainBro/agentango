@@ -142,7 +142,7 @@ def resume_session(*, project_id, agent_id, session_id, instruction, command_id)
     # A provider that is closing records the final status first, and it must not reopen yet.
     if supervisor.get(session_id) is not None:
         raise already_connected
-    _reopen(session)
+    _reopen(session, RuntimeStatus.STARTING)
     # Another request can have connected it in the meantime.
     _provider, created = _connect(session, instruction, command_id, resume=True)
     if not created:
@@ -150,8 +150,23 @@ def resume_session(*, project_id, agent_id, session_id, instruction, command_id)
     return session
 
 
+def reopen_session(*, project_id, agent_id, session_id):
+    """Make a conversation that ended the current one of its agent, and close the one it had.
+
+    Its provider opens with the next message."""
+    session = Session.objects.select_related("agent__repository").get(
+        id=session_id, project_id=project_id, agent_id=agent_id
+    )
+    if session.status not in TERMINAL_RUNTIME_STATUSES:
+        raise ValidationError({"session": "This conversation is already open."})
+    _require_resumable(session)
+    close_idle_sessions(project_id=project_id, agent_id=agent_id)
+    _reopen(session, RuntimeStatus.WAITING_FOR_INPUT)
+    return session
+
+
 @transaction.atomic
-def _reopen(session):
+def _reopen(session, status):
     """Make a session that ended the active one of its agent, before its provider opens."""
     require_no_other_active_session(session.agent_id, session.id)
     session.refresh_from_db(fields=["status"])
@@ -165,7 +180,7 @@ def _reopen(session):
             EventInput(
                 type="session.status_changed",
                 occurred_at=timezone.now(),
-                payload={"status": RuntimeStatus.STARTING},
+                payload={"status": status},
             )
         ],
     )

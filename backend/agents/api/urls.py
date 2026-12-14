@@ -24,6 +24,7 @@ from .views import (
     SessionDetailView,
     SessionInstructionView,
     SessionListView,
+    SessionReopenView,
     SessionResumeView,
     SessionStopView,
     event_stream_view,
@@ -71,6 +72,10 @@ urlpatterns = [
     path(
         "projects/<uuid:project_id>/sessions/<uuid:session_id>/resume/",
         SessionResumeView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/sessions/<uuid:session_id>/reopen/",
+        SessionReopenView.as_view(),
     ),
     path(
         "projects/<uuid:project_id>/sessions/<uuid:session_id>/stop/",

@@ -1,12 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { fixtureAgents } from '../test/fixtures';
+import { fixtureAgents, fixtureHistoryApi as historyApi } from '../test/fixtures';
 import type { AgentData } from '../types/canvas';
 import { AgentInspector } from './AgentInspector';
 
 function renderInspector(data: Partial<AgentData>) {
-  const handlers = { onClose: vi.fn(), onStop: vi.fn(), onNewConversation: vi.fn(), onArchive: vi.fn(), onDelete: vi.fn() };
+  const handlers = { onClose: vi.fn(), onStop: vi.fn(), onNewConversation: vi.fn(), api: historyApi, onContinueConversation: vi.fn(), onArchive: vi.fn(), onDelete: vi.fn() };
   render(
     <AgentInspector
       agent={{ ...fixtureAgents[1], data: { ...fixtureAgents[1].data, sessionId: 'session-1', ...data } }}

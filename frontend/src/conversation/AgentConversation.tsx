@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
-import { isVisibleEntry, progressLabel } from '../runtime/presentation';
+import { currentEntries, progressLabel } from '../runtime/presentation';
 import { needsNewSession } from '../runtime/session';
 import type { AgentNode } from '../types/canvas';
 import type { ModelOption } from '../api/contracts';
@@ -46,7 +46,7 @@ export function AgentConversation({
   const followsLatest = useRef(true);
   const approvals = agent.data.actions?.filter((action) => action.kind === 'approval' && action.resolvable) ?? [];
   const questions = agent.data.actions?.filter((action) => action.kind === 'question') ?? [];
-  const visibleEntries = agent.data.events.filter(isVisibleEntry);
+  const visibleEntries = currentEntries(agent.data);
   const progress = progressLabel(agent.data, visibleEntries.at(-1));
 
   useLayoutEffect(() => {
@@ -94,7 +94,7 @@ export function AgentConversation({
         <div className="conversation-column">
           <ol className="activity-timeline">
             {visibleEntries.map((entry) => <TimelineItem key={entry.id} entry={entry} />)}
-            {visibleEntries.length === 0 && !progress && <li className="empty-state">No activity yet.</li>}
+            {visibleEntries.length === 0 && !progress && <li className="empty-state">{agent.data.historyMissing ? 'Loading the conversation…' : 'No activity yet.'}</li>}
           </ol>
           {progress && <p className="progress-indicator"><span>{progress}</span></p>}
         </div>

@@ -139,6 +139,11 @@ Stopping an agent interrupts its turn and the session goes back to `waiting_for_
 command of that turn running, so its process closes too and the next message opens it again. Cancelling
 ends the session, so the next message starts a conversation without the previous context.
 
+`reopen_session` makes a conversation that ended the current one again. It first closes the one that
+the agent has, if it is idle, and opens no process: the next message does it, as after a restart. The
+provider can have deleted the conversation in the meantime. Then that message fails and says so, and
+Agentango still has the text.
+
 When a provider asks for permission, the request becomes an `approval.requested` event and the
 provider waits until the user answers. `ask` is the default mode. `auto_review` uses the
 provider's own review mode and keeps its sandbox.
@@ -191,8 +196,14 @@ The simulator (`services/runtime_simulator.py`) exists only for tests. Its event
 
 ## Frontend
 
-`GET bootstrap` returns the state of a project and its last 500 events, plus the results of the tools in
-between, and the stream continues from there. `runtime/projection.ts` applies each event to the agents.
+`GET bootstrap` returns the state of a project with the current conversation of each agent, its last 500
+events and the results of the tools in between, and the stream continues from there.
+`runtime/projection.ts` applies each event to the agents.
+
+An agent only has the events of its current conversation. An event of another session changes to that
+one and empties the chat. If it is not the first event of its session, the conversation was opened again,
+here or in another tab, and `runtime/useMissingHistory.ts` loads the rest. The chat of a conversation that
+the user closed is empty. `history/ConversationHistory.tsx` lists the others, and loads one when it opens.
 
 One event stream follows all the projects, because the browser allows about 6 connections to the
 same server. `RemoteRuntimeAdapter` keeps the last `project_sequence` received from each project, and
