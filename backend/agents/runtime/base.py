@@ -32,6 +32,13 @@ def closed_while_working(name):
     )
 
 
+def conversation_gone(name):
+    return (
+        f"{name} no longer keeps this conversation, so it cannot continue. "
+        "Start a new one. You can still read this one in History."
+    )
+
+
 class SessionProvider:
     """Runs one provider process for one Agentango session.
 

@@ -22,7 +22,7 @@ from django.utils import timezone
 from agents.models import Session
 from agents.services.event_writer import EventInput
 
-from .base import SessionProvider, closed_while_working
+from .base import SessionProvider, closed_while_working, conversation_gone
 from .questions import SKIPPED_MESSAGE, question
 from .tools import content_text, tool_call
 
@@ -30,10 +30,6 @@ logger = logging.getLogger(__name__)
 
 QUESTION_TOOL = "AskUserQuestion"
 STOPPED_MESSAGE = "The user stopped the agent."
-CONVERSATION_GONE = (
-    "Claude Code no longer keeps this conversation, so it cannot continue. "
-    "Start a new one. You can still read this one in History."
-)
 
 TOOL_KINDS = {
     "Bash": "command",
@@ -124,7 +120,7 @@ class ClaudeCodeProvider(SessionProvider):
         except ResultError as error:
             # Claude Code deletes the old ones.
             if resume_id and "No conversation found" in str(error):
-                raise RuntimeError(CONVERSATION_GONE) from error
+                raise RuntimeError(conversation_gone(self.name)) from error
             raise
         if self.cancelled:
             await self._close()
