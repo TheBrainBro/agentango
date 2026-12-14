@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
 import { currentEntries, progressLabel } from '../runtime/presentation';
 import { needsNewSession } from '../runtime/session';
 import type { AgentNode } from '../types/canvas';
+import type { AgentangoApi } from '../api/client';
 import type { ModelOption } from '../api/contracts';
 import { preferencesOf, type AgentPreferences } from '../preferences/preferences';
 import { Composer } from './Composer';
@@ -11,7 +12,10 @@ import { PendingApproval } from './PendingApproval';
 import { PendingQuestion, type QuestionReply } from './PendingQuestion';
 import { TimelineItem } from './TimelineItem';
 
+export type CommandsApi = Pick<AgentangoApi, 'agentCommands'>;
+
 type AgentConversationProps = {
+  api: CommandsApi;
   agent: AgentNode;
   draft: string;
   answerDrafts: Record<string, AnswerDraft[]>;
@@ -29,6 +33,7 @@ const BOTTOM_TOLERANCE_PX = 40;
 
 /** The timeline scrolls. The pending approvals, the questions and the composer always stay below it. */
 export function AgentConversation({
+  api,
   agent,
   draft,
   answerDrafts,
@@ -73,6 +78,9 @@ export function AgentConversation({
   useEffect(() => {
     if (highlightedActionId) highlightedRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [highlightedActionId]);
+
+  const { project, provider } = agent.data;
+  const loadCommands = useCallback(() => api.agentCommands(project, agent.id), [agent.id, api, project]);
 
   const submit = (instruction: string) => {
     followsLatest.current = true;
@@ -126,10 +134,13 @@ export function AgentConversation({
             </div>
           )}
           <Composer
+            // The commands depend on the folder of the agent.
+            key={agent.id}
+            loadCommands={provider === 'Claude Code' ? loadCommands : undefined}
             draft={draft}
             preferences={preferencesOf(agent.data)}
             models={models}
-            provider={agent.data.provider}
+            provider={provider}
             startsNewSession={needsNewSession(agent.data)}
             answersQuestion={questions.length > 0}
             onDraftChange={onDraftChange}

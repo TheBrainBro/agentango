@@ -1,4 +1,4 @@
-import type { ApiAgent, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ProjectBootstrap, RepositoryWorktrees, WorktreeRemoval } from './contracts';
+import type { ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ProjectBootstrap, RepositoryWorktrees, WorktreeRemoval } from './contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { RuntimeEvent } from '../runtime/contract';
 import type { AgentWorkspace, WorkspaceMode } from '../types/canvas';
@@ -30,6 +30,7 @@ export class AgentangoApi {
   startSession(projectId: string, agentId: string, instruction: string, commandId: string): Promise<ApiSession> { return this.mutate(`/projects/${projectId}/sessions/`, { agentId, instruction, commandId }); }
   sendInstruction(projectId: string, sessionId: string, instruction: string, commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/instructions/`, { instruction, commandId }); }
   resumeSession(projectId: string, sessionId: string, instruction: string, commandId: string): Promise<ApiSession> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/resume/`, { instruction, commandId }); }
+  async agentCommands(projectId: string, agentId: string): Promise<ApiCommand[]> { return (await this.request<{ results: ApiCommand[] }>(`/projects/${projectId}/agents/${agentId}/commands/`)).results; }
   async conversations(projectId: string, agentId: string): Promise<ApiConversation[]> { return (await this.request<{ results: ApiConversation[] }>(`/projects/${projectId}/sessions/?agentId=${agentId}&limit=${PAGE_SIZE}`)).results; }
   reopenSession(projectId: string, sessionId: string): Promise<ApiSession> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/reopen/`, {}); }
   /** Every event of a conversation, from the first one. */

@@ -29,6 +29,7 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET projects/{id}/repositories/{id}/worktrees/` | Whether agents can have their own worktree of it: `available`, or the `reason` why not, `currentBranch` (`null` without one), `branches` and the number of `uncommittedChanges` |
 | `GET, POST projects/{id}/agents/` | List or create agents. Filters: `status`, `repositoryId` |
 | `GET, PATCH, DELETE projects/{id}/agents/{id}/` | Read, change, archive (`{"status": "archived"}`) or delete an agent. `DELETE` with `?deleteWorktree=true` also deletes its worktree |
+| `GET projects/{id}/agents/{id}/commands/` | What can be written after `/` in an instruction: `name`, `description`, `argumentHint` and `aliases`. Empty for a provider that is not Claude Code |
 | `GET projects/{id}/agents/{id}/workspace/` | Where the agent works now, read from Git: `mode`, `path`, `branch`, `uncommittedChanges`, `problem`, the reason why its folder cannot be used, and `canRestore`, if it can be created again |
 | `GET projects/{id}/agents/{id}/workspace/removal/` | Whether its worktree can be deleted: `available`, or the `reason` why not, the `ignoredFiles` that are only there and the `keptBranches` |
 | `POST projects/{id}/agents/{id}/workspace/restore/` | Create again the worktree of an agent whose folder was deleted. Returns the same as `workspace/` |

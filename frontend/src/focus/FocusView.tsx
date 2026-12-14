@@ -1,7 +1,7 @@
 import { Archive, Bot, FolderGit2, History, MessageSquare, Plus, Square, SquarePen, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
-import { AgentConversation } from '../conversation/AgentConversation';
+import { AgentConversation, type CommandsApi } from '../conversation/AgentConversation';
 import { AgentState } from '../conversation/AgentState';
 import type { ModelOption } from '../api/contracts';
 import type { AgentPreferences } from '../preferences/preferences';
@@ -14,7 +14,7 @@ import { isBusy, needsNewSession } from '../runtime/session';
 import { WorkspaceInfo } from '../workspace/WorkspaceInfo';
 
 type FocusViewProps = {
-  api: HistoryApi;
+  api: HistoryApi & CommandsApi;
   agent?: AgentNode;
   highlightedActionId: string | null;
   models: ModelOption[];
@@ -92,6 +92,7 @@ export function FocusView({
         </div>
       </header>
       {showsHistory ? <ConversationHistory key={agent.id} agent={agent} api={api} onContinue={(sessionId) => onContinueConversation(agent.id, sessionId)} onClose={() => setHistoryOf(null)} /> : <AgentConversation
+        api={api}
         agent={agent}
         draft={session.instructionDraft}
         answerDrafts={session.answerDrafts}

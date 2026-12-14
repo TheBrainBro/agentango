@@ -129,6 +129,7 @@ class ClaudeCodeProvider(SessionProvider):
         if self.cancelled:
             await self._close()
             return
+        self.commands = (await self.client.get_server_info() or {}).get("commands")
         self.reader_task = asyncio.create_task(self._read_messages(self.client))
 
     async def _run_turn(self, instruction, command_id):
@@ -272,6 +273,9 @@ class ClaudeCodeProvider(SessionProvider):
                 self._turn_begins()
             elif message.subtype == "background_tasks_changed":
                 self.background_tasks = message.data.get("tasks") or []
+            elif message.subtype == "commands_changed":
+                # It brings the whole list.
+                self.commands = message.data.get("commands", self.commands)
             if message.subtype in SYSTEM_ACTIVITIES:
                 await self._events(self._activity(SYSTEM_ACTIVITIES[message.subtype]))
         elif isinstance(message, ResultMessage):

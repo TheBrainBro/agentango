@@ -39,6 +39,7 @@ from agents.models import (
     WorkspaceMode,
 )
 from agents.runtime import (
+    agent_commands,
     apply_preferences,
     cancel_session,
     close_idle_sessions,
@@ -346,6 +347,12 @@ class AgentWorkspaceView(APIView):
     def get(self, request, project_id, agent_id):
         agents = Agent.objects.for_project(project_id).select_related("repository")
         return Response(workspace_status(get_object_or_404(agents, id=agent_id)))
+
+
+class AgentCommandsView(APIView):
+    def get(self, request, project_id, agent_id):
+        agent = get_object_or_404(Agent.objects.for_project(project_id), id=agent_id)
+        return Response({"results": agent_commands(project_id=project_id, agent_id=agent.id)})
 
 
 class AgentWorkspaceRemovalView(APIView):
