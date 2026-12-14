@@ -121,6 +121,11 @@ Each item of `questions` has `question`, `header`, `options` (with `label` and `
 list for each question, empty for a secret one. `response` is the message that answered all of them.
 A session with a pending question is `waiting_for_approval`.
 
+The process of an idle session closes after a while, or can end on its own. The session stays
+`waiting_for_input`, and the next instruction opens the conversation again. Claude Code can begin a turn
+by itself, when something that it left in the background ends: the session goes to `running` without a
+new message.
+
 Session statuses: `starting`, `running`, `waiting_for_input`, `waiting_for_approval`,
 `cancelling`, `cancelled`, `completed`, `failed` and `disconnected`. A `disconnected` session lost its
 process, or its last turn failed, but it keeps its conversation and accepts instructions. A `failed`

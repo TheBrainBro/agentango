@@ -16,7 +16,7 @@ dev-frontend:
 
 dev-backend:
 	backend/.venv/bin/python backend/manage.py migrate --check
-	cd backend && .venv/bin/python -m uvicorn config.asgi:application --host 127.0.0.1 --port 8000
+	cd backend && .venv/bin/python -m uvicorn config.asgi:application --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
 
 lint:
 	cd frontend && npm run lint

@@ -8,7 +8,7 @@ from django.utils import timezone
 from agents.models import Session
 from agents.services.event_writer import EventInput
 
-from .base import SessionProvider
+from .base import SessionProvider, closed_while_working
 from .codex_cli import NOT_INSTALLED, find_codex
 from .questions import question
 from .tools import tool_call
@@ -38,6 +38,8 @@ class CodexAppServerProvider(SessionProvider):
         self.executable = executable or find_codex()
         self.process = None
         self.reader_task = None
+        # Whether someone reads the answers. Without it, a request would wait for ever.
+        self.connected = False
         self.thread_id = None
         # What the next turn asks for. None keeps what the thread has.
         self.turn_model = self.preferences.model
@@ -50,6 +52,8 @@ class CodexAppServerProvider(SessionProvider):
         self.turn_id = None
         self.turn_completed = None
         self.active_command_id = None
+        # A command that did not end with its turn continues in the background.
+        self.running_commands = set()
 
     @property
     def _approvals_reviewer(self):
@@ -91,6 +95,7 @@ class CodexAppServerProvider(SessionProvider):
         if self.cancelled:
             await self._close()
             return
+        self.connected = True
         self.reader_task = asyncio.create_task(self._read_messages())
         await self._request(
             "initialize",
@@ -120,6 +125,7 @@ class CodexAppServerProvider(SessionProvider):
 
     async def _run_turn(self, instruction, command_id):
         self.active_command_id = command_id
+        earlier_commands = set(self.running_commands)
         self.turn_completed = asyncio.get_running_loop().create_future()
         result = await self._request(
             "turn/start",
@@ -143,8 +149,12 @@ class CodexAppServerProvider(SessionProvider):
         if turn.get("status") == "failed":
             error = turn.get("error") or {}
             raise RuntimeError(error.get("message") or "Codex could not complete the turn.")
+        interrupted = turn.get("status") == "interrupted"
+        if interrupted and self.running_commands - earlier_commands:
+            # Codex interrupts the turn and leaves its command running. Closing it ends both.
+            await self._close_until_next_message()
         await self._events(self._status("waiting_for_input"))
-        if turn.get("status") == "interrupted":
+        if interrupted:
             return
         await self._report_rate_limits()
 
@@ -208,17 +218,21 @@ class CodexAppServerProvider(SessionProvider):
                     await self._handle_server_request(message)
                 elif "method" in message:
                     await self._handle_notification(message["method"], message.get("params") or {})
-            self._reject_pending(JsonRpcError("Codex App Server disconnected unexpectedly."))
+            self._reject_pending(JsonRpcError(closed_while_working(self.name)))
         except Exception as error:
             self._reject_pending(error)
+        await self._process_ended()
 
     def _reject_pending(self, error):
+        self.connected = False
         for future in self.pending_requests.values():
             if not future.done():
                 future.set_exception(error)
         self.pending_requests.clear()
         if self.turn_completed and not self.turn_completed.done():
             self.turn_completed.set_exception(error)
+            # A turn that could not start does not wait for it, and asyncio would log the error.
+            self.turn_completed.exception()
 
     async def _handle_server_request(self, message):
         method = message["method"]
@@ -292,11 +306,14 @@ class CodexAppServerProvider(SessionProvider):
             )
         elif method == "item/started":
             item = params.get("item") or {}
+            if item.get("type") == "commandExecution":
+                self.running_commands.add(item.get("id"))
             summary = _item_activity(item)
             if summary:
                 await self._events(self._activity(summary, _item_tool(item)))
         elif method == "item/completed":
             item = params.get("item") or {}
+            self.running_commands.discard(item.get("id"))
             if item.get("type") == "agentMessage":
                 item_id = str(item.get("id", ""))
                 content = self.message_buffers.pop(item_id, "") or str(item.get("text", ""))
@@ -327,7 +344,7 @@ class CodexAppServerProvider(SessionProvider):
     async def _report_rate_limits(self):
         try:
             result = await self._request("account/rateLimits/read", {})
-        except JsonRpcError:
+        except (JsonRpcError, ConnectionError):
             return
         await self._emit_rate_limits(result or {})
 
@@ -355,6 +372,8 @@ class CodexAppServerProvider(SessionProvider):
             await self._events(*events)
 
     async def _request(self, method, params):
+        if not self.connected:
+            raise JsonRpcError("The Codex App Server process is not connected.")
         request_id = self.next_request_id
         self.next_request_id += 1
         future = asyncio.get_running_loop().create_future()
@@ -375,7 +394,17 @@ class CodexAppServerProvider(SessionProvider):
             self.process.stdin.write((json.dumps(message, separators=(",", ":")) + "\n").encode())
             await self.process.stdin.drain()
 
+    def _has_background_work(self):
+        return bool(self.running_commands)
+
+    def _process_id(self):
+        return self.process.pid if self.process else None
+
     async def _close(self):
+        # First, because the end of this process is expected.
+        if self.reader_task and self.reader_task is not asyncio.current_task():
+            self.reader_task.cancel()
+        self.running_commands.clear()
         if self.process and self.process.returncode is None:
             self.process.terminate()
             try:
@@ -383,8 +412,6 @@ class CodexAppServerProvider(SessionProvider):
             except TimeoutError:
                 self.process.kill()
                 await self.process.wait()
-        if self.reader_task and self.reader_task is not asyncio.current_task():
-            self.reader_task.cancel()
         self._reject_pending(JsonRpcError("The Codex App Server process was closed."))
 
 
