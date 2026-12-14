@@ -55,6 +55,8 @@ export type AgentData = {
   name: string;
   provider: AgentProvider;
   model?: string;
+  /** The model as the provider names it, for the canvas. */
+  modelName?: string;
   reasoningEffort?: string;
   approvalMode?: 'ask' | 'auto_review';
   project: string;

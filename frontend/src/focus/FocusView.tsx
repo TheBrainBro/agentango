@@ -2,7 +2,8 @@ import { Archive, Bot, GitBranch, MessageSquare, Plus, Square, SquarePen, Trash2
 
 import { AgentConversation } from '../conversation/AgentConversation';
 import { AgentState } from '../conversation/AgentState';
-import type { ModelOption } from '../conversation/Composer';
+import type { ModelOption } from '../api/contracts';
+import type { AgentPreferences } from '../preferences/preferences';
 import type { QuestionReply } from '../conversation/PendingQuestion';
 import type { AgentInspectorSession, InspectorAction } from '../inspector/state';
 import type { AgentNode } from '../types/canvas';
@@ -17,7 +18,7 @@ type FocusViewProps = {
   onCreateAgent: () => void;
   onAction: (action: InspectorAction) => void;
   onInstruction: (agentId: string, instruction: string) => void;
-  onModelChange: (agentId: string, model: string) => void;
+  onPreferencesChange: (agentId: string, preferences: AgentPreferences) => void;
   onStop: (agentId: string) => void;
   onNewConversation: (agentId: string) => void;
   onArchive: (agentId: string) => void;
@@ -34,7 +35,7 @@ export function FocusView({
   onCreateAgent,
   onAction,
   onInstruction,
-  onModelChange,
+  onPreferencesChange,
   onStop,
   onNewConversation,
   onArchive,
@@ -81,7 +82,7 @@ export function FocusView({
         draft={session.instructionDraft}
         answerDrafts={session.answerDrafts}
         models={models}
-        onModelChange={(model) => onModelChange(agent.id, model)}
+        onPreferencesChange={(preferences) => onPreferencesChange(agent.id, preferences)}
         highlightedActionId={highlightedActionId}
         onDraftChange={(value) => onAction({ type: 'set-instruction', agentId: agent.id, value })}
         onSubmit={(instruction) => {

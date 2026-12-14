@@ -10,5 +10,10 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 };
 
+// jsdom hides the popovers, but it cannot show them.
+HTMLElement.prototype.showPopover ??= function (this: HTMLElement) {
+  this.removeAttribute('popover');
+};
+
 // Vitest runs without globals, so Testing Library cannot register its own cleanup.
 afterEach(cleanup);

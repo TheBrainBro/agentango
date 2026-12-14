@@ -93,7 +93,7 @@ The simulator (`services/runtime_simulator.py`) exists only for tests. Its event
 
 ### Add a provider
 
-1. Extend `SessionProvider` and implement `_open`, `_run_turn`, `_change_model`, `_interrupt`,
+1. Extend `SessionProvider` and implement `_open`, `_run_turn`, `_change_preferences`, `_interrupt`,
    `_release_pending_answers`, `_close`, `resolve_approval` and `resolve_question`.
 2. Add it to `LIVE_PROVIDERS` in `service.py`, with its availability check, and to the catalog in
    `availability.py`.
@@ -114,8 +114,13 @@ Focus and the inspector share `conversation/AgentConversation.tsx`: only the tim
 the pending approvals, the questions and the composer stay below it. In a window too short for both, the whole
 conversation scrolls.
 
-The composer sends with Enter and changes the model of the agent. The provider switches before the
-next turn, so the conversation continues.
+The composer sends with Enter and changes the model, the reasoning effort and the approvals of the
+agent, from the next message and in the same conversation. Codex takes them with each turn. Claude
+Code cannot change the effort of an open process, so another one resumes the conversation.
+
+`runtime/model_catalog.py` asks each installed provider for its models, starting it without sending
+any message, and remembers them for an hour or until its version changes. The interface only offers
+what each model supports. If the list cannot be read, there is a short fallback.
 
 While the agent works, the timeline ends with a temporary "Thinking…" or "Working…", derived from
 the session status and the last entry, not stored. The internal steps of Claude Code are not stored

@@ -56,6 +56,7 @@ HIDDEN_SYSTEM_STEPS = {
     "hook_started",
     "hook_response",
     "init",
+    "status",
     "task_started",
     "task_progress",
     "task_updated",
@@ -92,9 +93,9 @@ class ClaudeCodeProvider(SessionProvider):
         self.client = ClaudeSDKClient(
             options=ClaudeAgentOptions(
                 cwd=self.cwd,
-                model=self.model,
-                effort=self.reasoning_effort,
-                permission_mode="auto" if self.approval_mode == "auto_review" else "default",
+                model=self.preferences.model,
+                effort=self.preferences.reasoning_effort,
+                permission_mode=_permission_mode(self.preferences),
                 can_use_tool=self._can_use_tool,
                 resume=resume_id,
             )
@@ -111,8 +112,30 @@ class ClaudeCodeProvider(SessionProvider):
                 return
             await self._receive(message)
 
-    async def _change_model(self, model):
-        await self.client.set_model(model)
+    async def _change_preferences(self, preferences):
+        previous = self.preferences
+        if preferences.reasoning_effort != previous.reasoning_effort:
+            # An open process cannot change its effort, so another one continues the conversation.
+            await self._reopen(preferences)
+            return
+        # Not every model has the automatic review: leave it before the model changes, and enter
+        # it afterwards.
+        asks = preferences.approval_mode == "ask"
+        changes_mode = preferences.approval_mode != previous.approval_mode
+        if changes_mode and asks:
+            await self.client.set_permission_mode(_permission_mode(preferences))
+        if preferences.model != previous.model:
+            await self.client.set_model(preferences.model)
+        if changes_mode and not asks:
+            await self.client.set_permission_mode(_permission_mode(preferences))
+
+    async def _reopen(self, preferences):
+        session = await Session.objects.aget(id=self.session_id)
+        await self._close()
+        if self.cancelled:
+            return
+        self.preferences = preferences
+        await self._open_in_time(session.provider_session_id or None)
 
     async def _interrupt(self):
         if self.client is not None:
@@ -278,6 +301,10 @@ def _tool_call(tool_name, input_data):
         detail=detail,
         description=input_data.get("description"),
     )
+
+
+def _permission_mode(preferences):
+    return "auto" if preferences.approval_mode == "auto_review" else "default"
 
 
 def _approval_summary(tool_name, input_data):

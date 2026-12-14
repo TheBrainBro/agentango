@@ -28,6 +28,7 @@ from .availability import claude_code_availability, codex_availability
 from .base import resolve_codebase
 from .claude_code import ClaudeCodeProvider
 from .codex_app_server import CodexAppServerProvider
+from .preferences import Preferences
 from .questions import QuestionReply, check_answers, recorded_answers
 from .supervisor import supervisor
 
@@ -96,7 +97,8 @@ def send_instruction(*, project_id, agent_id, session_id, instruction, command_i
         return
     elif not _accepts_instructions(session):
         raise ValidationError({"session": "This session cannot accept instructions."})
-    supervisor.submit(provider, provider.send(instruction, command_id, session.agent.model or None))
+    preferences = Preferences.of(session.agent)
+    supervisor.submit(provider, provider.send(instruction, command_id, preferences))
 
 
 def resume_session(*, project_id, agent_id, session_id, instruction, command_id):
@@ -356,9 +358,7 @@ def _connect(session, instruction, command_id, resume=False):
             session.project_id,
             agent.id,
             agent.repository.local_path,
-            model=agent.model or None,
-            reasoning_effort=agent.reasoning_effort or None,
-            approval_mode=agent.approval_mode,
+            Preferences.of(agent),
         )
 
     def start(provider):

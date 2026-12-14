@@ -19,7 +19,7 @@ Paths after `projects/{id}/` only return data of that project.
 | Method and path | Use |
 | --- | --- |
 | `GET csrf/` | CSRF token |
-| `GET providers/` | Providers, whether they can be used, and their options |
+| `GET providers/` | Providers, whether they can be used, and their models. Each one has its `reasoningEfforts`, its `approvalModes` and whether it is an `older` one. The first, without `id`, is the default |
 | `GET, POST projects/` | List or create projects. With `localPath`, the folder of its code, it also adds the codebase, or creates nothing if the folder does not exist |
 | `GET, PATCH, DELETE projects/{id}/` | Read, change or delete a project. `PATCH` with `localPath` changes its folder, or adds the first one, and fails while one of its conversations is open. `DELETE` also removes its agents and their history, fails while one of them works, and never touches the folder |
 | `GET projects/{id}/bootstrap/` | Everything needed to draw the project, its last 500 events and the `cursor` |
@@ -43,7 +43,8 @@ Paths after `projects/{id}/` only return data of that project.
 
 A message sent while a question is pending is its answer: the agent receives it and continues.
 
-A new `model` of an agent applies from the next instruction, also in an open session.
+A new `model`, `reasoningEffort` or `approvalMode` of an agent applies from the next instruction,
+also in an open session. An empty model or effort leaves the choice to the provider.
 
 Sending an instruction, resuming, stopping, cancelling and answering an approval or a question return
 `202`: the result arrives as events. An agent that is working cannot be archived or deleted. One that is

@@ -39,7 +39,9 @@ class CodexAppServerProvider(SessionProvider):
         self.process = None
         self.reader_task = None
         self.thread_id = None
-        self.turn_model = self.model
+        # What the next turn asks for. None keeps what the thread has.
+        self.turn_model = self.preferences.model
+        self.turn_effort = self.preferences.reasoning_effort
         self.pending_requests = {}
         self.message_buffers = {}
         self.reasoning_buffers = {}
@@ -51,7 +53,7 @@ class CodexAppServerProvider(SessionProvider):
 
     @property
     def _approvals_reviewer(self):
-        return "auto_review" if self.approval_mode == "auto_review" else "user"
+        return "auto_review" if self.preferences.approval_mode == "auto_review" else "user"
 
     async def resolve_approval(self, approval_id, resolution):
         request_id = self.pending_answers.pop(str(approval_id), None)
@@ -100,16 +102,16 @@ class CodexAppServerProvider(SessionProvider):
             "cwd": str(self.cwd),
             "approvalPolicy": "on-request",
             "approvalsReviewer": self._approvals_reviewer,
-            "model": self.model,
+            "model": self.preferences.model,
         }
         if resume_id:
             result = await self._request("thread/resume", {"threadId": resume_id, **params})
         else:
             result = await self._request("thread/start", params)
         self.thread_id = result["thread"]["id"]
-        if resume_id and not self.model:
-            # The thread keeps its last model, which may not be the default.
-            self.turn_model = await self._default_model()
+        if resume_id:
+            # The thread keeps its last model and effort, which may not be the default ones.
+            await self._set_turn_options(self.preferences)
         await sync_to_async(Session.objects.filter(id=self.session_id).update)(
             provider_session_id=self.thread_id
         )
@@ -125,7 +127,7 @@ class CodexAppServerProvider(SessionProvider):
                 "approvalPolicy": "on-request",
                 "approvalsReviewer": self._approvals_reviewer,
                 "model": self.turn_model,
-                "effort": self.reasoning_effort,
+                "effort": self.turn_effort,
             },
         )
         self.turn_id = result["turn"]["id"]
@@ -144,17 +146,32 @@ class CodexAppServerProvider(SessionProvider):
             return
         await self._report_rate_limits()
 
-    async def _change_model(self, model):
-        self.turn_model = model or await self._default_model()
+    async def _change_preferences(self, preferences):
+        # The reviewer goes with each turn, from the preferences.
+        await self._set_turn_options(preferences)
 
-    async def _default_model(self):
-        """A turn without a model keeps the previous one, so the default needs its name."""
+    async def _set_turn_options(self, preferences):
+        """A turn without a model or an effort keeps the previous one, so a default needs its
+        value."""
+        self.turn_model = preferences.model
+        self.turn_effort = preferences.reasoning_effort
+        if self.turn_model and self.turn_effort:
+            return
         result = await self._request("config/read", {"cwd": str(self.cwd), "includeLayers": False})
-        configured = result["config"].get("model")
-        if configured:
-            return configured
+        config = result["config"]
         models = (await self._request("model/list", {}))["data"]
-        return next((item["model"] for item in models if item.get("isDefault")), None)
+        if not self.turn_model:
+            recommended = next((item["model"] for item in models if item.get("isDefault")), None)
+            self.turn_model = config.get("model") or recommended
+        if not self.turn_effort:
+            model = next((item for item in models if item["model"] == self.turn_model), {})
+            supported = {
+                option["reasoningEffort"] for option in model.get("supportedReasoningEfforts", [])
+            }
+            # The one in the settings is for the model in the settings, and another may not have it.
+            configured = config.get("model_reasoning_effort")
+            usable = configured and (not supported or configured in supported)
+            self.turn_effort = configured if usable else model.get("defaultReasoningEffort")
 
     async def _interrupt(self):
         if self.turn_id and self.process and self.process.returncode is None:

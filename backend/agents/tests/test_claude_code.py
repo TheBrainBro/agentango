@@ -19,6 +19,9 @@ from agents.models import (
     Session,
 )
 from agents.runtime.claude_code import ClaudeCodeProvider, _turn_error
+from agents.runtime.preferences import Preferences
+
+OPUS = Preferences(model="opus")
 
 
 def result(*, is_error=False, **fields):
@@ -37,10 +40,12 @@ class FakeClaudeClient:
     """Stands in for the SDK client. Like the CLI, an interrupt ends the turn with an error."""
 
     def __init__(self, options=None):
+        self.options = options
         self.prompts = []
         self.interrupted = asyncio.Event()
         self.disconnected = False
         self.models = []
+        self.changes = []
 
     async def connect(self):
         pass
@@ -61,6 +66,10 @@ class FakeClaudeClient:
 
     async def set_model(self, model):
         self.models.append(model)
+        self.changes.append(model)
+
+    async def set_permission_mode(self, mode):
+        self.changes.append(mode)
 
     async def interrupt(self):
         self.interrupted.set()
@@ -134,7 +143,7 @@ class ClaudeCodeProviderTests(TransactionTestCase):
     def test_completes_a_turn_and_accepts_a_follow_up(self):
         async def scenario():
             await self.provider.start("first", "command-1")
-            await self.provider.send("second", "command-2")
+            await self.provider.send("second", "command-2", Preferences())
 
         async_to_sync(scenario)()
 
@@ -149,13 +158,65 @@ class ClaudeCodeProviderTests(TransactionTestCase):
     def test_changes_the_model_only_when_another_one_is_chosen(self):
         async def scenario():
             await self.provider.start("first", "command-1")
-            await self.provider.send("second", "command-2", "opus")
-            await self.provider.send("third", "command-3", "opus")
-            await self.provider.send("fourth", "command-4", None)
+            await self.provider.send("second", "command-2", OPUS)
+            await self.provider.send("third", "command-3", OPUS)
+            await self.provider.send("fourth", "command-4", Preferences())
 
         async_to_sync(scenario)()
 
         self.assertEqual(self.provider.client.models, ["opus", None])
+
+    def test_never_has_the_automatic_review_with_a_model_that_may_not_support_it(self):
+        async def scenario():
+            await self.provider.start("first", "command-1")
+            reviewed = Preferences(model="opus", approval_mode="auto_review")
+            await self.provider.send("second", "command-2", reviewed)
+            await self.provider.send("third", "command-3", Preferences(model="old-haiku"))
+
+        async_to_sync(scenario)()
+
+        self.assertEqual(self.provider.client.changes, ["opus", "auto", "default", "old-haiku"])
+
+    def test_another_effort_continues_the_conversation_in_a_new_process(self):
+        async def scenario():
+            await self.provider.start("first", "command-1")
+            first = self.provider.client
+            preferences = Preferences("opus", "high", "auto_review")
+            await self.provider.send("second", "command-2", preferences)
+            return first
+
+        first = async_to_sync(scenario)()
+
+        self.assertTrue(first.disconnected)
+        client = self.provider.client
+        self.assertEqual(client.prompts, ["second"])
+        self.assertEqual(client.options.resume, "claude-session")
+        self.assertEqual(
+            (client.options.model, client.options.effort, client.options.permission_mode),
+            ("opus", "high", "auto"),
+        )
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.WAITING_FOR_INPUT)
+
+    def test_does_not_reopen_a_conversation_that_is_cancelled_while_its_effort_changes(self):
+        async def scenario():
+            await self.provider.start("first", "command-1")
+            first = self.provider.client
+            disconnect = first.disconnect
+
+            async def cancel_meanwhile():
+                first.disconnect = disconnect
+                await self.provider.cancel()
+
+            first.disconnect = cancel_meanwhile
+            await self.provider.send("second", "command-2", Preferences(reasoning_effort="high"))
+            return first
+
+        first = async_to_sync(scenario)()
+        self.assertIs(self.provider.client, first)
+        self.assertEqual(first.prompts, ["first"])
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.CANCELLED)
 
     def test_does_not_run_the_instruction_when_cancelled_while_changing_the_model(self):
         async def scenario():
@@ -166,7 +227,7 @@ class ClaudeCodeProviderTests(TransactionTestCase):
                 await self.provider.cancel()
 
             client.set_model = cancel_meanwhile
-            await self.provider.send("second", "command-2", "opus")
+            await self.provider.send("second", "command-2", OPUS)
             return client.prompts
 
         self.assertEqual(async_to_sync(scenario)(), ["first"])
@@ -176,7 +237,7 @@ class ClaudeCodeProviderTests(TransactionTestCase):
     def test_failed_follow_up_keeps_the_conversation(self):
         async def scenario():
             await self.provider.start("first", "command-1")
-            await self.provider.send("lose connection", "command-2")
+            await self.provider.send("lose connection", "command-2", Preferences())
 
         async_to_sync(scenario)()
 
@@ -195,7 +256,7 @@ class ClaudeCodeProviderTests(TransactionTestCase):
 
         async def scenario():
             await self.provider.start("first", "command-1")
-            await self.provider.send("lose connection", "command-2")
+            await self.provider.send("lose connection", "command-2", Preferences())
 
         with patch.object(FakeClaudeClient, "disconnect", disconnect):
             async_to_sync(scenario)()
@@ -264,7 +325,7 @@ class ClaudeCodeProviderTests(TransactionTestCase):
             await self.wait_for_status(RuntimeStatus.RUNNING)
             await self.provider.stop()
             await task
-            await self.provider.send("continue", "command-2")
+            await self.provider.send("continue", "command-2", Preferences())
             # Nothing is running, so there is nothing to stop.
             await self.provider.stop()
 

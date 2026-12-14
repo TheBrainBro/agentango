@@ -60,8 +60,22 @@ for raw_line in sys.stdin:
         send({"id": request_id, "result": {"config": {"model": None}, "origins": {}}})
     elif method == "model/list":
         models = [
-            {"id": "other", "model": "other", "isDefault": False},
-            {"id": "recommended", "model": "recommended", "isDefault": True},
+            {
+                "model": "other",
+                "displayName": "Other",
+                "isDefault": False,
+                "supportedReasoningEfforts": [],
+                "defaultReasoningEffort": "low",
+            },
+            {
+                "model": "recommended",
+                "displayName": "Recommended",
+                "isDefault": True,
+                "supportedReasoningEfforts": [
+                    {"reasoningEffort": "medium", "description": "Balanced"}
+                ],
+                "defaultReasoningEffort": "medium",
+            },
         ]
         send({"id": request_id, "result": {"data": models}})
     elif method == "account/rateLimits/read":
@@ -150,6 +164,8 @@ for raw_line in sys.stdin:
             complete_turn(active_turn_id)
         elif instruction == "say the model":
             complete_turn(active_turn_id, f"Model: {params['model']}")
+        elif instruction == "say the preferences":
+            complete_turn(active_turn_id, f"{params['effort']} {params['approvalsReviewer']}")
         elif instruction == "wait for cancellation":
             continue
         elif instruction == "print a large file":

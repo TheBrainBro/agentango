@@ -25,6 +25,7 @@ export function AgentNode({ id, data, selected }: NodeProps<AgentNodeType>) {
     connection.inProgress && connection.fromNode.id !== id && (connection.fromNode.data as AgentData).project === data.project);
   const StatusIcon = statusIcons[data.status];
   const state = presentAgentState(data).label;
+  const model = data.modelName ?? data.model;
   const steps = recentSteps(data.events);
   const task = currentTask(data) ?? 'Ready for a new task';
 
@@ -63,9 +64,9 @@ export function AgentNode({ id, data, selected }: NodeProps<AgentNodeType>) {
               return <span key={step.id} title={entryLabel(step)}><Icon size={12} aria-hidden="true" /></span>;
             })}
           </span>
-          <span className="agent-provider" title={[data.provider, data.model].filter(Boolean).join(' · ')}>
+          <span className="agent-provider" title={[data.provider, model].filter(Boolean).join(' · ')}>
             <span className="sr-only">{data.provider}</span>
-            {data.model && <small>{data.model}</small>}
+            {model && <small>{model}</small>}
             <ProviderLogo provider={data.provider} />
           </span>
         </footer>

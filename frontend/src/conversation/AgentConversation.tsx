@@ -3,7 +3,9 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { isVisibleEntry, progressLabel } from '../runtime/presentation';
 import { needsNewSession } from '../runtime/session';
 import type { AgentNode } from '../types/canvas';
-import { Composer, type ModelOption } from './Composer';
+import type { ModelOption } from '../api/contracts';
+import { preferencesOf, type AgentPreferences } from '../preferences/preferences';
+import { Composer } from './Composer';
 import type { AnswerDraft } from './answers';
 import { PendingApproval } from './PendingApproval';
 import { PendingQuestion, type QuestionReply } from './PendingQuestion';
@@ -16,7 +18,7 @@ type AgentConversationProps = {
   models: ModelOption[];
   highlightedActionId?: string | null;
   onDraftChange: (value: string) => void;
-  onModelChange: (model: string) => void;
+  onPreferencesChange: (preferences: AgentPreferences) => void;
   onSubmit: (instruction: string) => void;
   onResolveApproval: (approvalId: string, resolution: 'approved' | 'rejected') => void;
   onAnswersChange: (questionId: string, drafts: AnswerDraft[]) => void;
@@ -33,7 +35,7 @@ export function AgentConversation({
   models,
   highlightedActionId = null,
   onDraftChange,
-  onModelChange,
+  onPreferencesChange,
   onSubmit,
   onResolveApproval,
   onAnswersChange,
@@ -125,12 +127,12 @@ export function AgentConversation({
           )}
           <Composer
             draft={draft}
-            model={agent.data.model ?? ''}
+            preferences={preferencesOf(agent.data)}
             models={models}
             startsNewSession={needsNewSession(agent.data)}
             answersQuestion={questions.length > 0}
             onDraftChange={onDraftChange}
-            onModelChange={onModelChange}
+            onPreferencesChange={onPreferencesChange}
             onSubmit={submit}
           />
         </div>

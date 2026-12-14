@@ -19,6 +19,7 @@ from agents.runtime.claude_code import (
     _tool_call,
 )
 from agents.runtime.codex_app_server import CodexAppServerProvider, _item_activity
+from agents.runtime.preferences import Preferences
 from agents.runtime.service import cancel_session, send_instruction, start_session
 
 from .factories import create_domain
@@ -249,7 +250,7 @@ class CodexAppServerProviderTests(TransactionTestCase):
                 await asyncio.sleep(0.01)
             await provider.stop()
             await asyncio.wait_for(task, timeout=5)
-            await provider.send("say hello", "command-2")
+            await provider.send("say hello", "command-2", Preferences())
 
         async_to_sync(scenario)()
 
@@ -282,7 +283,9 @@ class CodexAppServerProviderTests(TransactionTestCase):
                 if provider.turn_id:
                     break
                 await asyncio.sleep(0.01)
-            await asyncio.wait_for(provider.send("say hello", "command-2"), timeout=5)
+            await asyncio.wait_for(
+                provider.send("say hello", "command-2", Preferences()), timeout=5
+            )
             await asyncio.wait_for(first, timeout=5)
 
         async_to_sync(scenario)()
@@ -299,8 +302,8 @@ class CodexAppServerProviderTests(TransactionTestCase):
         async def scenario():
             provider = self.provider()
             await provider.start("say the model", "command-1")
-            await provider.send("say the model", "command-2", "other")
-            await provider.send("say the model", "command-3", None)
+            await provider.send("say the model", "command-2", Preferences(model="other"))
+            await provider.send("say the model", "command-3", Preferences())
 
         async_to_sync(scenario)()
 
@@ -309,6 +312,49 @@ class CodexAppServerProviderTests(TransactionTestCase):
             [event.payload["content"] for event in replies.order_by("session_sequence")],
             ["Model: None", "Model: other", "Model: recommended"],
         )
+
+    def test_next_turn_uses_the_chosen_effort_and_approvals(self):
+        async def scenario():
+            provider = self.provider()
+            await provider.start("say the preferences", "command-1")
+            chosen = Preferences(reasoning_effort="high", approval_mode="auto_review")
+            await provider.send("say the preferences", "command-2", chosen)
+            await provider.send("say the preferences", "command-3", Preferences())
+
+        async_to_sync(scenario)()
+
+        replies = Event.objects.filter(session=self.session, payload__role="assistant")
+        self.assertEqual(
+            [event.payload["content"] for event in replies.order_by("session_sequence")],
+            # A turn without an effort would keep the previous one.
+            ["None user", "high auto_review", "medium user"],
+        )
+
+    def test_does_not_use_the_effort_in_the_settings_with_a_model_that_lacks_it(self):
+        provider = self.provider()
+        small = {
+            "model": "small",
+            "supportedReasoningEfforts": [{"reasoningEffort": "low"}],
+            "defaultReasoningEffort": "low",
+        }
+        large = {
+            **small,
+            "model": "large",
+            "supportedReasoningEfforts": [{"reasoningEffort": "xhigh"}],
+        }
+        results = {
+            "config/read": {"config": {"model": "large", "model_reasoning_effort": "xhigh"}},
+            "model/list": {"data": [small, large]},
+        }
+
+        async def request(method, _params):
+            return results[method]
+
+        with patch.object(provider, "_request", request):
+            async_to_sync(provider._set_turn_options)(Preferences(model="small"))
+            self.assertEqual(provider.turn_effort, "low")
+            async_to_sync(provider._set_turn_options)(Preferences())
+            self.assertEqual((provider.turn_model, provider.turn_effort), ("large", "xhigh"))
 
     def test_accepts_messages_larger_than_the_default_stream_limit(self):
         async_to_sync(self.provider().start)("print a large file", "command-1")
@@ -339,16 +385,20 @@ class LiveSessionServiceTests(TransactionTestCase):
         self.assertEqual(Session.objects.count(), sessions)
 
     @patch("agents.runtime.service.supervisor")
-    def test_instruction_takes_the_model_the_agent_has_now(self, supervisor):
+    def test_instruction_takes_the_preferences_the_agent_has_now(self, supervisor):
         Session.objects.filter(id=self.session.id).update(status=RuntimeStatus.WAITING_FOR_INPUT)
-        Agent.objects.filter(id=self.agent.id).update(model="new-model")
+        Agent.objects.filter(id=self.agent.id).update(
+            model="new-model", reasoning_effort="high", approval_mode="auto_review"
+        )
         command_id = uuid.uuid4()
 
         send_instruction(
             **self.scope, session_id=self.session.id, instruction="Go", command_id=command_id
         )
 
-        supervisor.get.return_value.send.assert_called_once_with("Go", command_id, "new-model")
+        supervisor.get.return_value.send.assert_called_once_with(
+            "Go", command_id, Preferences("new-model", "high", "auto_review")
+        )
 
     def test_session_without_a_connected_process_can_be_cancelled(self):
         cancel_session(**self.scope, session_id=self.session.id, command_id=uuid.uuid4())

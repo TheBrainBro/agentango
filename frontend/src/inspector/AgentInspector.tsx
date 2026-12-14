@@ -4,7 +4,8 @@ import { useEffect, useRef } from 'react';
 import { AgentFace } from '../agents/AgentFace';
 import type { AgentNode } from '../types/canvas';
 import { AgentState } from '../conversation/AgentState';
-import type { ModelOption } from '../conversation/Composer';
+import type { ModelOption } from '../api/contracts';
+import type { AgentPreferences } from '../preferences/preferences';
 import type { QuestionReply } from '../conversation/PendingQuestion';
 import { MenuButton, type MenuItem } from '../menu/Menu';
 import { isBusy, needsNewSession } from '../runtime/session';
@@ -24,7 +25,7 @@ type AgentInspectorProps = {
   onAction: (action: InspectorAction) => void;
   onClose: () => void;
   onInstruction: (agentId: string, instruction: string) => void;
-  onModelChange: (agentId: string, model: string) => void;
+  onPreferencesChange: (agentId: string, preferences: AgentPreferences) => void;
   onStop: (agentId: string) => void;
   onNewConversation: (agentId: string) => void;
   onArchive: (agentId: string) => void;
@@ -47,7 +48,7 @@ export function AgentInspector({
   onAction,
   onClose,
   onInstruction,
-  onModelChange,
+  onPreferencesChange,
   onStop,
   onNewConversation,
   onArchive,
@@ -141,7 +142,7 @@ export function AgentInspector({
             draft={session.instructionDraft}
             answerDrafts={session.answerDrafts}
             models={models}
-            onModelChange={(model) => onModelChange(agent.id, model)}
+            onPreferencesChange={(preferences) => onPreferencesChange(agent.id, preferences)}
             onDraftChange={(value) =>
               dispatchForAgent({ type: 'set-instruction', value })
             }

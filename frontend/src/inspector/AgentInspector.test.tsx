@@ -15,7 +15,7 @@ function renderInspector(data: Partial<AgentData>) {
       session={{ activeTab: 'Activity', instructionDraft: '', answerDrafts: {} }}
       onAction={vi.fn()}
       onInstruction={vi.fn()}
-      onModelChange={vi.fn()}
+      onPreferencesChange={vi.fn()}
       onOpenFocus={vi.fn()}
       onResolveApproval={vi.fn()}
       onResolveQuestion={vi.fn()}
