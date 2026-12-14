@@ -47,14 +47,31 @@ class FakeClaudeClient:
         self.disconnected = False
         self.models = []
         self.changes = []
+        self.messages = asyncio.Queue()
 
     async def connect(self):
         pass
 
-    async def query(self, prompt):
-        if prompt == "lose connection":
-            raise ConnectionError("The CLI exited.")
-        self.prompts.append(prompt)
+    async def query(self, messages):
+        async for message in messages:
+            prompt = message["message"]["content"]
+            if prompt == "lose connection":
+                raise ConnectionError("The CLI exited.")
+            self.prompts.append(prompt)
+            self.messages.put_nowait(prompt)
+
+    async def receive_messages(self):
+        """The reply to each prompt, and what `messages` gets: more messages, or an error that ends
+        the process."""
+        while True:
+            message = await self.messages.get()
+            if isinstance(message, Exception):
+                raise message
+            if not isinstance(message, str):
+                yield message
+                continue
+            async for reply in self.receive_response():
+                yield reply
 
     async def receive_response(self):
         prompt = self.prompts[-1]
@@ -178,8 +195,10 @@ class ClaudeCodeProviderTests(TransactionTestCase):
 
         self.assertEqual(self.provider.client.changes, ["opus", "auto", "default", "old-haiku"])
 
-    def change_during_a_turn(self, *choices):
-        """Choose preferences while a turn runs, and return what the client was asked to change."""
+    def change_during_a_turn(self, *choices, then=None):
+        """Choose preferences while a turn runs, and return what the client was asked to change.
+
+        `then` are the preferences of another message, sent after that turn."""
 
         async def scenario():
             task = asyncio.create_task(self.provider.start("wait", "command-1"))
@@ -191,6 +210,8 @@ class ClaudeCodeProviderTests(TransactionTestCase):
             changes = list(self.provider.client.changes)
             await self.provider.stop()
             await task
+            if then:
+                await self.provider.send("second", "command-2", then)
             return changes
 
         return async_to_sync(scenario)()
@@ -256,14 +277,13 @@ class ClaudeCodeProviderTests(TransactionTestCase):
 
     def test_the_automatic_review_waits_for_the_next_message_when_the_model_changes_too(self):
         chosen = Preferences(model="opus", approval_mode="auto_review")
-        changes = self.change_during_a_turn(OPUS, chosen)
+        changes = self.change_during_a_turn(OPUS, chosen, then=chosen)
 
         self.assertEqual(changes, [])
         self.assertIn(
             "Auto review starts with your next message, because the model changes too.",
             self.summaries(),
         )
-        async_to_sync(self.provider.send)("second", "command-2", chosen)
         self.assertEqual(self.provider.client.changes, ["opus", "auto"])
 
     def test_a_queued_message_runs_with_the_approvals_chosen_last(self):
@@ -323,17 +343,25 @@ class ClaudeCodeProviderTests(TransactionTestCase):
         self.assertEqual(changes, ["auto", "default"])
 
     def test_says_when_the_approvals_could_not_change_and_tries_again(self):
+        set_mode = FakeClaudeClient.set_permission_mode
+        attempts = []
+
+        async def fails_once(client, mode):
+            attempts.append(mode)
+            if len(attempts) == 1:
+                raise RuntimeError
+            await set_mode(client, mode)
+
         with (
-            patch.object(FakeClaudeClient, "set_permission_mode", side_effect=RuntimeError),
+            patch.object(FakeClaudeClient, "set_permission_mode", fails_once),
             self.assertLogs("agents.runtime.base", "WARNING"),
         ):
-            self.change_during_a_turn(AUTO_REVIEW)
+            self.change_during_a_turn(AUTO_REVIEW, then=AUTO_REVIEW)
 
         self.assertIn(
             "The approvals could not change now. Your next message tries again.", self.summaries()
         )
         self.assertNotIn("session.failed", self.event_types())
-        async_to_sync(self.provider.send)("second", "command-2", AUTO_REVIEW)
         self.assertEqual(self.provider.client.changes, ["auto"])
 
     def test_another_effort_continues_the_conversation_in_a_new_process(self):

@@ -8,6 +8,7 @@ from django.utils import timezone
 from agents.models import DataOrigin, RuntimeStatus, Session
 from agents.services.event_writer import EventInput, append_events
 
+from .processes import end_orphan_processes
 from .supervisor import supervisor
 
 logger = logging.getLogger(__name__)
@@ -91,6 +92,8 @@ class RecoverBeforeFirstRequest:
 
     async def _recover(self):
         try:
+            # First, because a conversation must not open again while its old process uses it.
+            await sync_to_async(end_orphan_processes)()
             await sync_to_async(recover_interrupted_sessions)()
             self.recovered = True
         except Exception:

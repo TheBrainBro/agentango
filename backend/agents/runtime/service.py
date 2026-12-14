@@ -109,6 +109,9 @@ def send_instruction(*, project_id, agent_id, session_id, instruction, command_i
         return
     elif not _accepts_instructions(session):
         raise ValidationError({"session": "This session cannot accept instructions."})
+    if provider.asleep:
+        # Its folder can be gone since its process closed. Here the user can still create it again.
+        open_workspace(session.agent)
     # They can change while another request opens the provider, which then already has them.
     session.agent.refresh_from_db(fields=PREFERENCE_FIELDS)
     preferences = Preferences.of(session.agent)

@@ -11,22 +11,35 @@ from agents.services.event_writer import EventInput, append_events
 from agents.services.workspace import resolve_codebase
 
 from .preferences import Preferences
+from .processes import record_process
 from .tools import for_activity
 
 logger = logging.getLogger(__name__)
 
 INTERRUPT_TIMEOUT_SECONDS = 10
 OPEN_TIMEOUT_SECONDS = 60
+# An idle process keeps its memory, and opening it again takes seconds.
+IDLE_CLOSE_SECONDS = 10 * 60
 
 APPROVALS_WAIT = "Auto review starts with your next message, because the model changes too."
+
+
+def closed_while_working(name):
+    # Its commands are processes of their own, and nothing ends them when it dies.
+    return (
+        f"{name} closed unexpectedly while it was working. "
+        "A command that it was running may still be running."
+    )
 
 
 class SessionProvider:
     """Runs one provider process for one Agentango session.
 
     Subclasses implement the provider protocol: `_open`, `_run_turn`, `_change_preferences`,
-    `_interrupt`, `_release_pending_answers` and `_close`.
-    This class owns what every provider shares: one turn at a time, failures and cancellation.
+    `_interrupt`, `_release_pending_answers`, `_has_background_work` and `_close`. They call
+    `_process_ended` when the process ends and nobody asked for it.
+    This class owns what every provider shares: one turn at a time, failures, cancellation and the
+    process of an idle conversation, which closes after a while and opens again with a message.
     """
 
     name = ""
@@ -56,6 +69,13 @@ class SessionProvider:
         self.turn_running = False
         self.stopping = False
         self.cancelled = False
+        # The conversation is open without a process, and the next message opens one.
+        self.asleep = False
+        self.ended_alone = False
+        self.idle_timer = None
+        self.sleep_task = None
+        # Whether the provider keeps something to go back to: it saves nothing before a turn.
+        self.has_history = False
         self.finished = False
 
     async def start(self, instruction, command_id, resume_id=None):
@@ -63,6 +83,7 @@ class SessionProvider:
             if self.cancelled:
                 return
             message = self._message("user", instruction, command_id)
+            self.has_history = bool(resume_id)
             try:
                 if resume_id:
                     # Reopening takes seconds, and the user already sees this conversation.
@@ -109,6 +130,8 @@ class SessionProvider:
                 return
             try:
                 await self._events(self._status("running"))
+                if self.asleep:
+                    await self._wake(preferences)
                 await self._use_preferences(preferences)
                 await self._turn(instruction, command_id)
             except Exception as error:
@@ -178,6 +201,7 @@ class SessionProvider:
         try:
             async with asyncio.timeout(OPEN_TIMEOUT_SECONDS) as limit:
                 await self._open(resume_id)
+                await record_process(self.session_id, self._process_id())
         except TimeoutError as error:
             if not limit.expired():
                 raise
@@ -186,12 +210,81 @@ class SessionProvider:
     @asynccontextmanager
     async def _turn_slot(self):
         async with self.turn_lock:
+            self._stop_idle_timer()
             self.stopping = False
             self.turn_active = True
             try:
                 yield
             finally:
                 self.turn_active = False
+                self._start_idle_timer()
+                await self._explain_end()
+
+    def _start_idle_timer(self):
+        self._stop_idle_timer()
+        if not self.finished and not self.cancelled and not self.asleep:
+            loop = asyncio.get_running_loop()
+            self.idle_timer = loop.call_later(IDLE_CLOSE_SECONDS, self._idle_for_too_long)
+
+    def _stop_idle_timer(self):
+        if self.idle_timer is not None:
+            self.idle_timer.cancel()
+            self.idle_timer = None
+
+    def _idle_for_too_long(self):
+        # The loop only keeps a weak reference to its tasks.
+        self.sleep_task = asyncio.create_task(self._sleep(self.idle_timer))
+
+    async def _sleep(self, timer):
+        """Close the process of an idle conversation, unless something happened since `timer`."""
+        async with self.turn_lock:
+            if self.idle_timer is not timer or self.asleep or self.finished or self.cancelled:
+                return
+            if self._has_background_work():
+                # Closing the process would end it too.
+                self._start_idle_timer()
+                return
+            await self._close_until_next_message()
+
+    async def _close_until_next_message(self):
+        self.asleep = True
+        try:
+            await self._close()
+        except Exception:
+            logger.warning("Could not close session %s", self.session_id, exc_info=True)
+
+    async def _wake(self, preferences):
+        """Open the conversation again, with the preferences of the message that needs it."""
+        # One that ended on its own can leave something open.
+        await self._close()
+        if self.cancelled:
+            return
+        self.preferences = self._with_chosen_approvals(preferences)
+        # It can be gone since the conversation began.
+        self.cwd = resolve_codebase(self.cwd)
+        session = await Session.objects.aget(id=self.session_id)
+        await self._open_in_time(session.provider_session_id if self.has_history else None)
+        self.asleep = False
+
+    async def _process_ended(self):
+        """The process ended on its own. A turn that was running fails by itself."""
+        if self.asleep or self.finished or self.cancelled:
+            return
+        self.asleep = True
+        self.ended_alone = True
+        self._stop_idle_timer()
+        if not self.turn_active:
+            await self._explain_end()
+
+    async def _explain_end(self):
+        if not self.ended_alone:
+            return
+        self.ended_alone = False
+        # A turn that failed already gave the reason.
+        if not self.finished:
+            await self._events(
+                self._activity(f"{self.name} closed on its own. Your next message opens it again.")
+            )
 
     async def _turn(self, instruction, command_id):
         """Run the turn, unless the user ended it while the provider was getting ready."""
@@ -201,6 +294,7 @@ class SessionProvider:
             await self._events(self._status("waiting_for_input"))
             return
         self.turn_running = True
+        self.has_history = True
         try:
             await self._run_turn(instruction, command_id)
         finally:
@@ -236,10 +330,12 @@ class SessionProvider:
         await self._events(self._status("cancelling"))
         # From here on, what the interrupted turn still reports is discarded.
         self.cancelled = True
-        try:
-            await asyncio.wait_for(self._interrupt(), timeout=INTERRUPT_TIMEOUT_SECONDS)
-        except Exception:
-            logger.warning("Could not interrupt session %s", self.session_id, exc_info=True)
+        self._stop_idle_timer()
+        if not self.asleep:
+            try:
+                await asyncio.wait_for(self._interrupt(), timeout=INTERRUPT_TIMEOUT_SECONDS)
+            except Exception:
+                logger.warning("Could not interrupt session %s", self.session_id, exc_info=True)
         await self._append(
             EventInput(type="session.cancelled", occurred_at=timezone.now()),
             self._status("cancelled"),
@@ -277,6 +373,13 @@ class SessionProvider:
         raise NotImplementedError
 
     async def _interrupt(self):
+        raise NotImplementedError
+
+    def _has_background_work(self):
+        """Whether something that the agent started still runs after its turn."""
+        raise NotImplementedError
+
+    def _process_id(self):
         raise NotImplementedError
 
     async def _close(self):
@@ -318,6 +421,7 @@ class SessionProvider:
 
     async def _finish(self):
         self.finished = True
+        self._stop_idle_timer()
         await self._close()
 
     def _message(self, role, content, command_id=None):

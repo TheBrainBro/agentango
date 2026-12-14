@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import uuid
 
 from asgiref.sync import sync_to_async
@@ -8,7 +9,9 @@ from claude_agent_sdk import (
     ClaudeSDKClient,
     PermissionResultAllow,
     PermissionResultDeny,
+    ProcessError,
     RateLimitEvent,
+    ResultError,
     ResultMessage,
     SystemMessage,
 )
@@ -18,9 +21,11 @@ from django.utils import timezone
 from agents.models import Session
 from agents.services.event_writer import EventInput
 
-from .base import SessionProvider
+from .base import SessionProvider, closed_while_working
 from .questions import SKIPPED_MESSAGE, question
 from .tools import tool_call
+
+logger = logging.getLogger(__name__)
 
 QUESTION_TOOL = "AskUserQuestion"
 STOPPED_MESSAGE = "The user stopped the agent."
@@ -53,6 +58,7 @@ DETAIL_KEYS = (
 # Internal steps that say nothing to the user. The task ones surround a tool call that is
 # already in the timeline, and the interface shows on its own that the agent is thinking.
 HIDDEN_SYSTEM_STEPS = {
+    "background_tasks_changed",
     "hook_started",
     "hook_response",
     "init",
@@ -72,7 +78,15 @@ class ClaudeCodeProvider(SessionProvider):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.client = None
+        self.reader_task = None
         self.active_command_id = None
+        # The message of the turn that runs, and the future that gets the result of that turn.
+        self.prompt_id = None
+        self.turn_result = None
+        # Claude Code begins a turn by itself when something that it left in the background ends.
+        self.own_turn_result = None
+        self.own_turn_task = None
+        self.background_tasks = []
 
     async def resolve_approval(self, approval_id, resolution):
         self._answer(approval_id, resolution)
@@ -104,14 +118,65 @@ class ClaudeCodeProvider(SessionProvider):
         await self.client.connect()
         if self.cancelled:
             await self._close()
+            return
+        self.reader_task = asyncio.create_task(self._read_messages(self.client))
 
     async def _run_turn(self, instruction, command_id):
         self.active_command_id = command_id
-        await self.client.query(instruction)
-        async for message in self.client.receive_response():
-            if self.cancelled:
+        self.prompt_id = str(uuid.uuid4())
+        self.turn_result = asyncio.get_running_loop().create_future()
+        await self.client.query(_prompt(instruction, self.prompt_id))
+        await self._finish_turn(await self.turn_result)
+
+    async def _run_own_turn(self, result):
+        """Give a turn that Claude Code began the place of any other, so messages wait for it."""
+        async with self._turn_slot():
+            # It can end while a message of the user had the place.
+            if result.done():
                 return
-            await self._receive(message)
+            self.turn_running = True
+            try:
+                await self._events(self._status("running"))
+                await self._finish_turn(await result)
+            except Exception as error:
+                await self._fail(error)
+            finally:
+                self.turn_running = False
+
+    async def _finish_turn(self, result):
+        if result is None or self.cancelled:
+            return
+        if result.is_error and not self.stopping:
+            raise RuntimeError(_turn_error(result))
+        await self._events(self._status("waiting_for_input"))
+
+    async def _read_messages(self, client):
+        """Receive everything, also between turns: what nobody reads would answer the next one."""
+        error = None
+        try:
+            async for message in client.receive_messages():
+                await self._receive(message)
+        except Exception as raised:
+            error = raised
+            logger.warning("Claude Code stopped for session %s", self.session_id, exc_info=True)
+        # The SDK only says how the process ended, unless a result explained it.
+        if error is None or (
+            isinstance(error, ProcessError) and not isinstance(error, ResultError)
+        ):
+            error = RuntimeError(closed_while_working(self.name))
+        self._end_turns(error)
+        await self._process_ended()
+
+    def _end_turns(self, error):
+        for result in (self.turn_result, self.own_turn_result):
+            if result is not None and not result.done():
+                # Nobody needs the result of a conversation that the user ended.
+                if self.cancelled:
+                    result.set_result(None)
+                    continue
+                result.set_exception(error)
+                # A turn that could not start does not wait for it, and asyncio would log it.
+                result.exception()
 
     async def _change_preferences(self, preferences):
         previous = self.preferences
@@ -142,9 +207,24 @@ class ClaudeCodeProvider(SessionProvider):
         if self.client is not None:
             await self.client.interrupt()
 
+    def _has_background_work(self):
+        return bool(self.background_tasks)
+
+    def _process_id(self):
+        # The SDK does not offer it.
+        transport = getattr(self.client, "_transport", None)
+        return getattr(getattr(transport, "_process", None), "pid", None)
+
     async def _close(self):
-        if self.client is not None:
-            await self.client.disconnect()
+        # First, because the end of this process is expected.
+        if self.reader_task is not None:
+            self.reader_task.cancel()
+        self.background_tasks = []
+        try:
+            if self.client is not None:
+                await self.client.disconnect()
+        finally:
+            self._end_turns(RuntimeError("Claude Code was closed."))
 
     async def _receive(self, message):
         provider_session_id = getattr(message, "session_id", None)
@@ -167,15 +247,16 @@ class ClaudeCodeProvider(SessionProvider):
                         )
                     )
         elif isinstance(message, SystemMessage) and message.subtype:
+            if message.subtype == "init":
+                self._turn_begins()
+            elif message.subtype == "background_tasks_changed":
+                self.background_tasks = message.data.get("tasks") or []
             summary = _system_activity(message.subtype)
             if summary:
                 await self._events(self._activity(summary))
         elif isinstance(message, ResultMessage):
-            if message.is_error and not self.stopping:
-                raise RuntimeError(_turn_error(message))
-            events = []
             if message.usage:
-                events.append(
+                await self._events(
                     EventInput(
                         type="usage.reported",
                         occurred_at=timezone.now(),
@@ -185,7 +266,7 @@ class ClaudeCodeProvider(SessionProvider):
                         },
                     )
                 )
-            await self._events(*events, self._status("waiting_for_input"))
+            self._turn_ends(message)
         elif isinstance(message, RateLimitEvent):
             info = message.rate_limit_info
             await self._events(
@@ -200,6 +281,25 @@ class ClaudeCodeProvider(SessionProvider):
                     },
                 )
             )
+
+    def _turn_begins(self):
+        if any(result and not result.done() for result in (self.turn_result, self.own_turn_result)):
+            return
+        # What it does now still comes from the last message, so `active_command_id` stays.
+        self.own_turn_result = asyncio.get_running_loop().create_future()
+        self.own_turn_task = asyncio.create_task(self._run_own_turn(self.own_turn_result))
+
+    def _turn_ends(self, message):
+        # A message sent while Claude Code begins a turn can be answered in that turn or in the
+        # next one, and the result says which.
+        began_alone = (message.origin or {}).get("kind", "human") != "human"
+        answers_prompt = self.prompt_id in (message.user_message_uuids or [])
+        if self.own_turn_result is not None and not self.own_turn_result.done():
+            self.own_turn_result.set_result(message)
+        if self.turn_result is not None and not self.turn_result.done():
+            # An interrupted turn can forget the messages that it had taken.
+            if answers_prompt or not began_alone or self.stopping:
+                self.turn_result.set_result(message)
 
     async def _can_use_tool(self, tool_name, input_data, _context):
         if self.stopping:
@@ -259,6 +359,16 @@ class ClaudeCodeProvider(SessionProvider):
         if answer != "stopped":
             await self._events(self._status_after_answer())
         return answer
+
+
+async def _prompt(instruction, prompt_id):
+    """A message with an id, which its result repeats."""
+    yield {
+        "type": "user",
+        "uuid": prompt_id,
+        "message": {"role": "user", "content": instruction},
+        "parent_tool_use_id": None,
+    }
 
 
 def _question_result(input_data, reply):

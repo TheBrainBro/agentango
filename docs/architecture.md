@@ -10,7 +10,7 @@ Browser (React, XYFlow)
 Django API (ASGI, 127.0.0.1:8000) ---> SQLite (events and their projections)
    |
    v
-Runtime supervisor ---> one provider process per active session
+Runtime supervisor ---> at most one provider process per active session
                           Claude Code (Python Agent SDK)
                           Codex (`codex app-server --stdio`)
 ```
@@ -104,19 +104,39 @@ other that is active, its settings (`DJANGO_SETTINGS_MODULE` and the variables i
 variables of `make`. Otherwise an agent that installs the packages of its project could install them
 in the virtual environment of Agentango.
 
-Provider processes end with the backend or after a failure, but the providers keep the conversations on disk and
+Provider processes end with the backend, after a failure or when the agent is idle, but the providers keep the conversations on disk and
 `Session.provider_session_id` points to them. An instruction for a session without a process
 reopens its conversation, and `supervisor.connect` makes sure that two requests share one process.
 If it cannot be reopened, or a turn fails, the session becomes `disconnected` with the reason, and
 the next instruction reopens it. It becomes `failed`, which is final, only when the provider had not
 given the conversation an id. A provider that takes more than 60 seconds to open counts as a failure.
 
+An idle process keeps its memory: about 55 MB of its own for Claude Code and 155 MB for Codex. After
+10 minutes without a turn (`IDLE_CLOSE_SECONDS`) the provider closes it and stays `asleep`. The status
+does not change, and the next message opens the conversation again in a few seconds. A process with
+something running in the background stays open, because closing it would end that too. Claude Code says
+what it has in the background, and in Codex it is a command that did not end with its turn.
+
+Each provider reads its process all the time, also between turns. If the process ends on its own while
+the agent works, the turn fails and says so. If the agent was idle, nothing was lost: the timeline says
+it, the status stays `waiting_for_input` and the next message opens another process.
+
+Claude Code begins a turn by itself when something that it left in the background ends. That turn takes
+the place of any other: the agent shows as working, and the messages wait for it. The result of a turn
+says which message it answers, so a reply never goes to another message.
+
+`runtime/processes.py` ends what a backend that crashed left running. Each session stores the number of
+its process and when it started, because the system uses the numbers again. Before the first request,
+the processes that are still the same ones end, with the commands that they run. Otherwise two processes
+could continue the same conversation.
+
 `runtime/recovery.py` closes what the previous run left half done, before the first request. A
 session that was working or waiting for the user becomes `disconnected`, its approvals and
 questions are cancelled, and it waits for the user: continuing alone could repeat a command. If the provider had
 not given the conversation an id yet, the session fails.
 
-Stopping an agent interrupts its turn and the session goes back to `waiting_for_input`. Cancelling
+Stopping an agent interrupts its turn and the session goes back to `waiting_for_input`. Codex leaves the
+command of that turn running, so its process closes too and the next message opens it again. Cancelling
 ends the session, so the next message starts a conversation without the previous context.
 
 When a provider asks for permission, the request becomes an `approval.requested` event and the
@@ -153,7 +173,8 @@ The simulator (`services/runtime_simulator.py`) exists only for tests. Its event
 ### Add a provider
 
 1. Extend `SessionProvider` and implement `_open`, `_run_turn`, `_change_preferences`, `_interrupt`,
-   `_release_pending_answers`, `_close`, `resolve_approval` and `resolve_question`. Set
+   `_release_pending_answers`, `_has_background_work`, `_process_id`, `_close`, `resolve_approval` and
+   `resolve_question`. Call `_process_ended` when the process ends and nobody asked for it. Set
    `changes_approvals_in_turn` if the approvals can change while a turn runs.
 2. Add it to `LIVE_PROVIDERS` in `service.py`, with its availability check, and to the catalog in
    `availability.py`.
@@ -236,6 +257,9 @@ process inside one.
   same databases. Submodules are not downloaded.
 - Provider processes end with the backend. A turn that was interrupted does not continue on its own:
   it waits for a message.
+- Nothing limits how many agents work at once.
+- If the process of a provider is killed or crashes during a turn, the command that it was running can
+  continue. The error says so, but Agentango cannot find that command.
 - Relationships on the canvas do not deliver anything, and the interface says so. The coordination protocol is #21, and
   handoffs are #23.
 - Each tab of the browser opens one event stream, so about 6 open tabs use all the connections that

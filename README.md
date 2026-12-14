@@ -18,6 +18,8 @@ development.
   usage arrive as they happen and are stored locally.
 - **Restarts.** Conversations survive a restart of the backend: send a message and the agent
   continues where it was. One that was interrupted while working waits for you.
+- **Low memory.** The process of an agent that is idle for 10 minutes closes, unless it left something
+  running in the background. Your next message continues the same conversation.
 - **Approvals.** Commands and file changes that need permission wait for you in Inbox, Focus and
   the canvas inspector. Nothing is approved on its own unless you choose `Auto review safe
   actions`, which uses the provider's own review mode.

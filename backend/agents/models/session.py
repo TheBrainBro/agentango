@@ -47,6 +47,9 @@ class Session(models.Model):
     provider_session_id = models.CharField(max_length=255, blank=True)
     status = models.CharField(max_length=32, choices=RuntimeStatus, default=RuntimeStatus.STARTING)
     origin = models.CharField(max_length=16, choices=DataOrigin, default=DataOrigin.LIVE)
+    # The process of the provider, to end it if the backend dies without doing it.
+    process_id = models.PositiveIntegerField(null=True, blank=True)
+    process_started_at = models.DateTimeField(null=True, blank=True)
     next_event_sequence = models.PositiveBigIntegerField(default=1)
     started_at = models.DateTimeField()
     ended_at = models.DateTimeField(null=True, blank=True)
