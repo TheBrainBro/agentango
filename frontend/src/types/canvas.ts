@@ -11,6 +11,10 @@ export type ToolKind = 'command' | 'read' | 'edit' | 'search' | 'web' | 'agent' 
 /** What an agent runs or wants to run. `detail` is the command, file, pattern or URL. */
 export type ToolCall = { kind: ToolKind; name: string; detail: string; description: string };
 
+/** What came out of a tool call, or of the reasoning of the agent. With `truncated`, the output only
+ * has its beginning and its end. */
+export type ToolResult = { status: 'completed' | 'failed' | 'rejected'; output: string; truncated: boolean };
+
 /** One question of an agent. `allowOther` accepts a text that is not one of the options. */
 export type AgentQuestion = {
   question: string;
@@ -35,6 +39,9 @@ export type TimelineEntry = {
   type: 'user' | 'assistant' | 'activity' | 'error' | 'question';
   content: string;
   tool?: ToolCall;
+  /** Identifies a tool call, so its result finds it. */
+  callKey?: string;
+  result?: ToolResult;
   question?: QuestionRecord;
 };
 

@@ -11,7 +11,7 @@ from agents.services.event_writer import EventInput
 from .base import SessionProvider, closed_while_working
 from .codex_cli import NOT_INSTALLED, find_codex
 from .questions import question
-from .tools import tool_call
+from .tools import content_text, tool_call
 
 APPROVAL_METHODS = {
     "item/commandExecution/requestApproval": "command",
@@ -310,7 +310,7 @@ class CodexAppServerProvider(SessionProvider):
                 self.running_commands.add(item.get("id"))
             summary = _item_activity(item)
             if summary:
-                await self._events(self._activity(summary, _item_tool(item)))
+                await self._events(self._tool_started(item.get("id"), summary, _item_tool(item)))
         elif method == "item/completed":
             item = params.get("item") or {}
             self.running_commands.discard(item.get("id"))
@@ -320,13 +320,17 @@ class CodexAppServerProvider(SessionProvider):
                 if content.strip():
                     await self._events(self._message("assistant", content, self.active_command_id))
             elif item.get("type") == "reasoning":
-                summary = self.reasoning_buffers.pop(str(item.get("id", "")), "").strip()
-                if summary:
-                    await self._events(
-                        self._activity(
-                            f"Reasoning summary: {summary[:500]}", tool_call("reasoning")
-                        )
+                streamed = self.reasoning_buffers.pop(str(item.get("id", "")), "")
+                # The complete item separates the parts of the summary.
+                summary = "\n\n".join(item.get("summary") or []) or streamed
+                if summary.strip():
+                    await self._events(self._reasoning(summary))
+            elif _item_activity(item):
+                await self._events(
+                    self._tool_completed(
+                        item.get("id"), _item_tool(item)["kind"], *_item_result(item)
                     )
+                )
         elif method == "turn/completed":
             turn = params.get("turn") or {}
             if self.turn_completed and not self.turn_completed.done():
@@ -467,3 +471,22 @@ def _item_activity(item):
     if item_type == "mcpToolCall":
         return f"Calling tool: {item.get('tool', 'MCP tool')}"
     return None
+
+
+def _item_result(item):
+    """How a tool call ended, and what came out of it."""
+    if item.get("status") == "declined":
+        return "rejected", ""
+    failed = item.get("status") == "failed"
+    if item.get("type") == "commandExecution":
+        output = item.get("aggregatedOutput") or ""
+        if exit_code := item.get("exitCode"):
+            # Claude Code says it like this.
+            return "failed", f"Exit code {exit_code}\n{output}"
+        return "failed" if failed else "completed", output
+    if item.get("type") == "mcpToolCall":
+        if error := item.get("error"):
+            return "failed", _rpc_error_message(error)
+        output = content_text((item.get("result") or {}).get("content"))
+        return "failed" if failed else "completed", output
+    return "failed" if failed else "completed", ""

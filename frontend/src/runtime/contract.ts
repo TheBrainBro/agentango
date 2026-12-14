@@ -1,4 +1,4 @@
-import type { AgentQuestion, ToolCall } from '../types/canvas';
+import type { AgentQuestion, ToolCall, ToolResult } from '../types/canvas';
 
 export type DataOrigin = 'live' | 'simulated' | 'unavailable';
 
@@ -54,7 +54,8 @@ export type RuntimeEvent =
   | (EventBase & { type: 'session.resumed' })
   | (EventBase & { type: 'session.status_changed'; status: RuntimeStatus })
   | (EventBase & { type: 'message.created'; role: 'user' | 'assistant' | 'system'; content: string; commandId: string })
-  | (EventBase & { type: 'activity.reported'; summary: string; tool?: ToolCall })
+  | (EventBase & { type: 'activity.reported'; summary: string; tool?: ToolCall; callId?: string; output?: string; truncated?: boolean })
+  | (EventBase & { type: 'tool.completed'; callId: string } & ToolResult)
   | (EventBase & { type: 'approval.requested'; approvalId: string; title: string; summary: string; tool?: ToolCall })
   | (EventBase & { type: 'approval.resolved'; approvalId: string; resolution: 'approved' | 'rejected' })
   | (EventBase & { type: 'question.requested'; questionId: string; questions: AgentQuestion[] })
