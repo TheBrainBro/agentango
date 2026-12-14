@@ -44,6 +44,7 @@ export function AgentCreationDialog({
 
   const selectedProject = projects.find((project) => project.name === draft.project);
   const selectedProvider = providers.find((provider) => provider.name === draft.provider);
+  const providerReady = selectedProvider !== undefined && isReady(selectedProvider);
   const codebases = selectedProject?.repositories ?? [];
 
   const update = <Key extends keyof AgentDraft>(key: Key, value: AgentDraft[Key]) => {
@@ -54,7 +55,7 @@ export function AgentCreationDialog({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const nextErrors = validateAgentDraft(draft);
-    if (!selectedProvider || !isReady(selectedProvider)) nextErrors.provider = 'Choose a provider that is ready.';
+    if (!providerReady) nextErrors.provider = 'Choose a provider that is ready.';
     setErrors(nextErrors);
 
     const firstError = (['instruction', 'name', 'project', 'repository'] as const).find(
@@ -107,7 +108,7 @@ export function AgentCreationDialog({
             onChange({ ...draft, provider, model: '', reasoningEffort: '', approvalMode: 'ask' });
             setErrors((current) => ({ ...current, provider: undefined }));
           }} />
-          {errors.provider && <span className="field-error" role="alert">{errors.provider}</span>}
+          {errors.provider && !providerReady && <span className="field-error" role="alert">{errors.provider}</span>}
           <div className="form-field">
             <label htmlFor="agent-instruction">What should this agent do first?</label>
             <div className="task-box">

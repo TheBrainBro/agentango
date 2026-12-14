@@ -63,7 +63,8 @@ import type { AgentEdge, AgentNode } from './types/canvas';
 import { nodeFromApi, nodesFromBootstrap } from './runtime/bootstrap';
 import { applyRuntimeEvent, applyStartedSession } from './runtime/projection';
 import { PreferenceChanges } from './runtime/PreferenceChanges';
-import { isReady } from './agents/providers';
+import { isReady, selectedAfterCheck } from './agents/providers';
+import { useProviders } from './agents/useProviders';
 import { findModel, preferencesOf, type AgentPreferences } from './preferences/preferences';
 import { RemoteRuntimeAdapter } from './runtime/RemoteRuntimeAdapter';
 import { isBusy, needsNewSession } from './runtime/session';
@@ -106,8 +107,8 @@ function App() {
   const [relationshipError, setRelationshipError] = useState<string | null>(null);
   const [relationshipNotice, setRelationshipNotice] = useState<string | null>(null);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
+  const [providersError, setProvidersError] = useState<string | null>(null);
   const [localBootstraps, setLocalBootstraps] = useState<ProjectBootstrap[]>([]);
-  const [providers, setProviders] = useState<ApiProvider[]>([]);
   const [localLoaded, setLocalLoaded] = useState(false);
   const api = useMemo(() => new AgentangoApi(), []);
   const runtime = useMemo(() => new RemoteRuntimeAdapter(api, setRuntimeError), [api]);
@@ -116,7 +117,22 @@ function App() {
   // Agents whose new session is still being created: the node does not have it yet.
   const startingAgents = useRef(new Set<string>());
   const creatingAgent = useRef(false);
-  const loadingProviders = useRef(false);
+
+  // New agent can be open since before the providers were known.
+  const updateDraftProvider = useCallback((usable: string[], after: ApiProvider[]) => {
+    setProvidersError(null);
+    setCreationDraft((current) => {
+      const provider = selectedAfterCheck(current.provider, usable, after) as AgentDraft['provider'];
+      return provider === current.provider ? current : { ...current, provider, model: '', reasoningEffort: '', approvalMode: 'ask' };
+    });
+  }, []);
+  const showProvidersError = useCallback((error: unknown) => setProvidersError(runtimeErrorMessage(error)), []);
+  // On its own, because asking the providers for their models takes longer than the projects.
+  const { providers, checkProviders } = useProviders(api, { choosing: creating, onChecked: updateDraftProvider, onError: showProvidersError });
+
+  const onboarding = localLoaded && localBootstraps.length === 0;
+  // The onboarding checks the providers itself, and shows its own error.
+  const notice = runtimeError ?? (onboarding ? null : providersError);
 
   const selectedAgent = nodes.find((node) => node.id === selected);
   const agent = inspectorOpen ? selectedAgent : undefined;
@@ -181,31 +197,9 @@ function App() {
     return () => { active = false; };
   }, [loadLocalData]);
 
-  // On its own, because asking the providers for their models takes longer than the projects.
-  const loadProviders = useCallback(async () => {
-    if (loadingProviders.current) return;
-    loadingProviders.current = true;
-    try {
-      const available = await api.providers();
-      setProviders(available);
-      // New agent can be open since before the providers were known.
-      setCreationDraft((current) => {
-        const ready = available.filter(isReady);
-        if (ready.length === 0 || ready.some((provider) => provider.name === current.provider)) return current;
-        return { ...current, provider: ready[0].name as AgentDraft['provider'], model: '', reasoningEffort: '', approvalMode: 'ask' };
-      });
-    } catch (error: unknown) {
-      setRuntimeError(runtimeErrorMessage(error));
-    } finally {
-      loadingProviders.current = false;
-    }
-  }, [api]);
-
-  useEffect(() => { void loadProviders(); }, [loadProviders]);
-
   const completeOnboarding = async () => {
     setRuntimeError(null);
-    void loadProviders();
+    void checkProviders();
     await loadLocalData();
   };
 
@@ -291,8 +285,6 @@ function App() {
 
   const openCreation = (mode: 'toolbar' | 'canvas', position: XYPosition, projectId = project) => {
     const initialProject = localBootstraps.find((item) => item.project.id === projectId) ?? localBootstraps.find((item) => item.project.id === projects[0]?.id);
-    // They can have failed to load, or the user can have signed in to one since then.
-    if (!providers.some(isReady)) void loadProviders();
     setCreationDraft({
       ...emptyAgentDraft,
       project: initialProject?.project.name ?? '',
@@ -609,9 +601,9 @@ function App() {
         onReorder={reorderProjects}
       />
       <main>
-        {runtimeError && <div className="canvas-notice" role="alert">{runtimeError}<button aria-label="Dismiss runtime error" onClick={() => setRuntimeError(null)}><X size={14} /></button></div>}
+        {notice && <div className="canvas-notice" role="alert">{notice}<button aria-label="Dismiss runtime error" onClick={() => { setRuntimeError(null); setProvidersError(null); }}><X size={14} /></button></div>}
         {relationshipNotice && <div className="canvas-notice" role="alert">{relationshipNotice}<button aria-label="Dismiss relationship warning" onClick={() => setRelationshipNotice(null)}><X size={14} /></button></div>}
-        {localLoaded && localBootstraps.length === 0 ? (
+        {onboarding ? (
           <Onboarding api={api} onComplete={completeOnboarding} />
         ) : view === 'Canvas' ? (
           <AgentCanvas
