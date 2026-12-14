@@ -8,7 +8,7 @@ from django.utils import timezone
 from agents.models import Session
 from agents.services.event_writer import EventInput
 
-from .base import SessionProvider, closed_while_working
+from .base import SessionProvider, closed_while_working, conversation_gone
 from .codex_cli import NOT_INSTALLED, find_codex
 from .questions import question
 from .tools import content_text, tool_call
@@ -112,7 +112,12 @@ class CodexAppServerProvider(SessionProvider):
             "model": self.preferences.model,
         }
         if resume_id:
-            result = await self._request("thread/resume", {"threadId": resume_id, **params})
+            try:
+                result = await self._request("thread/resume", {"threadId": resume_id, **params})
+            except JsonRpcError as error:
+                if "no rollout found" in str(error):
+                    raise RuntimeError(conversation_gone(self.name)) from error
+                raise
         else:
             result = await self._request("thread/start", params)
         self.thread_id = result["thread"]["id"]

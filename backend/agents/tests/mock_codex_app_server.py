@@ -53,6 +53,9 @@ for raw_line in sys.stdin:
         send({"id": request_id, "result": {"serverInfo": {"name": "mock", "version": "1"}}})
     elif method == "initialized":
         continue
+    elif method == "thread/resume" and params["threadId"] == "thread-deleted":
+        error = {"code": -32600, "message": "no rollout found for thread id thread-deleted"}
+        send({"id": request_id, "error": error})
     elif method in {"thread/start", "thread/resume"}:
         thread_id = params.get("threadId", "thread-mock")
         send({"id": request_id, "result": {"thread": {"id": thread_id}}})

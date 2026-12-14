@@ -14,6 +14,7 @@ from agents.runtime.recovery import RecoverBeforeFirstRequest, recover_interrupt
 from agents.runtime.service import (
     cancel_session,
     close_idle_sessions,
+    reopen_session,
     resume_session,
     send_instruction,
     start_session,
@@ -306,6 +307,46 @@ class ReconnectTests(RecoveryTestCase):
         self.supervisor.run()
         active.refresh_from_db()
         self.assertEqual(active.status, RuntimeStatus.WAITING_FOR_INPUT)
+
+    def test_a_conversation_of_the_history_continues_with_its_own_thread(self):
+        self.set_session(RuntimeStatus.CANCELLED, ended_at=timezone.now())
+        current = Session.objects.create(
+            project=self.project,
+            agent=self.agent,
+            provider="Codex",
+            origin="live",
+            provider_session_id="thread-2",
+            status=RuntimeStatus.WAITING_FOR_INPUT,
+            started_at=timezone.now(),
+        )
+
+        reopen_session(**self.scope())
+        self.assertIsNone(self.supervisor.get(self.session.id))
+        self.send("Continue")
+        self.supervisor.run()
+
+        current.refresh_from_db()
+        self.assertEqual(current.status, RuntimeStatus.CANCELLED)
+        self.assertEqual(self.status(), RuntimeStatus.WAITING_FOR_INPUT)
+        # A new thread of the mock has another id.
+        self.assertEqual(self.session.provider_session_id, "thread-1")
+        self.assertEqual(
+            self.messages(), [("user", "Continue"), ("assistant", "Mock Codex response")]
+        )
+
+    def test_says_that_codex_no_longer_keeps_the_conversation(self):
+        self.set_session(
+            RuntimeStatus.CANCELLED,
+            ended_at=timezone.now(),
+            provider_session_id="thread-deleted",
+        )
+        reopen_session(**self.scope())
+        self.send("Continue")
+        self.supervisor.run()
+
+        self.assertEqual(self.status(), RuntimeStatus.DISCONNECTED)
+        failure = self.events("session.failed").get()
+        self.assertIn("Codex no longer keeps this conversation", failure.payload["message"])
 
     def test_resumed_session_is_active_before_its_provider_opens(self):
         self.set_session(RuntimeStatus.CANCELLED, ended_at=timezone.now())
