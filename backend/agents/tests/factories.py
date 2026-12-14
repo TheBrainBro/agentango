@@ -24,3 +24,7 @@ def create_domain(name="Alpha"):
         started_at=timezone.now(),
     )
     return project, repository, agent, session
+
+
+def end_session(session):
+    Session.objects.filter(id=session.id).update(status="cancelled", ended_at=timezone.now())

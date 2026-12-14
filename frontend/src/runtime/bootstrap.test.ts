@@ -54,6 +54,17 @@ describe('nodes from the project bootstrap', () => {
     expect(nodesFromBootstrap(data)[0].data).toMatchObject({ sessionId: 'session-1', sessionStatus: 'starting', status: 'Working' });
   });
 
+  it('shows the open conversation even when a newer one ended', () => {
+    const data = bootstrap('waiting_for_input');
+    const [open] = data.sessions;
+    data.sessions = [{ ...open, id: 'session-2', status: 'cancelled' }, open];
+
+    expect(nodesFromBootstrap(data)[0].data).toMatchObject({ sessionId: 'session-1', sessionStatus: 'waiting_for_input' });
+
+    data.sessions = [{ ...open, id: 'session-2', status: 'cancelled' }, { ...open, status: 'failed' }];
+    expect(nodesFromBootstrap(data)[0].data).toMatchObject({ sessionId: 'session-2', sessionStatus: 'cancelled' });
+  });
+
   it('ignores approvals left unanswered by a session that ended', () => {
     expect(nodesFromBootstrap(bootstrap('failed'))[0].data.actions).toEqual([]);
   });
