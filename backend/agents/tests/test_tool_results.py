@@ -1,4 +1,5 @@
 import asyncio
+from pathlib import Path
 from types import SimpleNamespace
 
 from asgiref.sync import async_to_sync, sync_to_async
@@ -53,7 +54,7 @@ class ProviderResultTests(TestCase):
 
     def provider(self, provider_class, **options):
         return provider_class(
-            self.session.id, self.project.id, self.agent.id, "/tmp/alpha", **options
+            self.session.id, self.project.id, self.agent.id, str(Path(__file__).parent), **options
         )
 
     def payloads(self, event_type):
