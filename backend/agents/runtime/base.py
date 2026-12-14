@@ -12,6 +12,7 @@ from agents.services.workspace import resolve_codebase
 
 from .preferences import Preferences
 from .processes import record_process
+from .slots import slots
 from .tools import for_activity
 
 logger = logging.getLogger(__name__)
@@ -38,8 +39,9 @@ class SessionProvider:
     Subclasses implement the provider protocol: `_open`, `_run_turn`, `_change_preferences`,
     `_interrupt`, `_release_pending_answers`, `_has_background_work` and `_close`. They call
     `_process_ended` when the process ends and nobody asked for it.
-    This class owns what every provider shares: one turn at a time, failures, cancellation and the
-    process of an idle conversation, which closes after a while and opens again with a message.
+    This class owns what every provider shares: one turn at a time, the wait for a slot when too
+    many agents work, failures, cancellation and the process of an idle conversation, which closes
+    after a while and opens again with a message.
     """
 
     name = ""
@@ -68,6 +70,10 @@ class SessionProvider:
         self.turn_active = False
         self.turn_running = False
         self.stopping = False
+        # The session says that its next message waits for a slot.
+        self.queued = False
+        # Whether `start` opened the provider.
+        self.opened = False
         self.cancelled = False
         # The conversation is open without a process, and the next message opens one.
         self.asleep = False
@@ -79,63 +85,87 @@ class SessionProvider:
         self.finished = False
 
     async def start(self, instruction, command_id, resume_id=None):
-        async with self._turn_slot():
-            if self.cancelled:
-                return
+        with slots.ticket(self) as ticket:
             message = self._message("user", instruction, command_id)
             self.has_history = bool(resume_id)
+            queued = not ticket.granted
             try:
-                if resume_id:
-                    # Reopening takes seconds, and the user already sees this conversation.
-                    await self._events(message, self._status("starting"))
-                await self._open_in_time(resume_id)
-                if resume_id:
-                    await self._events(
-                        EventInput(type="session.resumed", occurred_at=timezone.now()),
-                        self._status("running"),
-                    )
-                else:
-                    await self._events(
-                        EventInput(
+                if queued:
+                    self.queued = True
+                    await self._events(message, self._status("queued"))
+            except Exception as error:
+                await self._fail(error)
+                return
+            async with self._turn_slot(ticket) as begins:
+                if not begins or self.cancelled:
+                    return
+                try:
+                    if resume_id or queued:
+                        # Opening takes seconds, and the user already sees this conversation.
+                        new = () if queued else (message,)
+                        await self._events(*new, self._status("starting"))
+                    if queued:
+                        # It can be gone since the message was sent.
+                        self.cwd = resolve_codebase(self.cwd)
+                    await self._open_in_time(resume_id)
+                    self.opened = True
+                    if resume_id:
+                        await self._events(
+                            EventInput(type="session.resumed", occurred_at=timezone.now()),
+                            self._status("running"),
+                        )
+                    else:
+                        started = EventInput(
                             type="session.started",
                             occurred_at=timezone.now(),
                             payload={"provider": self.name},
-                        ),
-                        message,
-                        self._status("running"),
-                    )
-                if self._approvals_must_wait():
-                    # Chosen while the provider was opening.
-                    await self._events(self._activity(APPROVALS_WAIT))
-                # Nothing can wait between these two, or a change in the middle would be lost.
-                await self._use_preferences()
-                await self._turn(instruction, command_id)
-            except Exception as error:
-                await self._fail(error)
+                        )
+                        new = () if queued else (message,)
+                        await self._events(started, *new, self._status("running"))
+                    if self._approvals_must_wait():
+                        # Chosen while the provider was opening.
+                        await self._events(self._activity(APPROVALS_WAIT))
+                    # Nothing can wait between these two, or a change in the middle would be lost.
+                    await self._use_preferences()
+                    await self._turn(instruction, command_id)
+                except Exception as error:
+                    await self._fail(error)
 
     async def send(self, instruction, command_id, preferences):
-        """Record the instruction now and run it when the current turn ends.
+        """Record the instruction now and run it when the current turn ends and there is a slot.
 
         `preferences` are the ones the agent has when the instruction is sent. The approvals can
         still change while it waits."""
-        await self._events(self._message("user", instruction, command_id))
-        async with self._turn_slot():
-            if self.finished:
-                # The turn before this one, or the reconnection, failed and ended the process.
-                await self._events(
-                    self._activity("The agent did not receive a queued message. Send it again.")
-                )
-                return
-            if self.cancelled:
-                return
-            try:
-                await self._events(self._status("running"))
-                if self.asleep:
-                    await self._wake(preferences)
-                await self._use_preferences(preferences)
-                await self._turn(instruction, command_id)
-            except Exception as error:
-                await self._fail(error)
+        # Before anything waits, so the messages keep the order in which they arrive.
+        with slots.ticket(self) as ticket:
+            await self._events(self._message("user", instruction, command_id))
+            await self._report_queue()
+            async with self._turn_slot(ticket) as begins:
+                if not begins:
+                    return
+                if self.finished:
+                    # The turn before this one, or the reconnection, failed and ended the process.
+                    await self._events(
+                        self._activity("The agent did not receive a queued message. Send it again.")
+                    )
+                    return
+                if self.cancelled:
+                    return
+                try:
+                    await self._events(self._status("running"))
+                    if self.asleep:
+                        await self._wake(preferences)
+                    await self._use_preferences(preferences)
+                    await self._turn(instruction, command_id)
+                except Exception as error:
+                    await self._fail(error)
+
+    async def _report_queue(self):
+        """Say that the next message waits for a slot, unless the agent is working."""
+        if self.turn_active or self.queued or not slots.is_queued(self):
+            return
+        self.queued = True
+        await self._events(self._status("queued"))
 
     async def choose_preferences(self, preferences):
         """The user changed the preferences of the agent.
@@ -208,17 +238,31 @@ class SessionProvider:
             raise RuntimeError(f"{self.name} took too long to start. Try again.") from error
 
     @asynccontextmanager
-    async def _turn_slot(self):
+    async def _turn_slot(self, ticket=None):
+        """Wait for the turn of a ticket, and say whether it begins: the user can take it back.
+
+        Without a ticket, the provider began the turn by itself and nothing can hold it."""
+        if ticket is not None:
+            await ticket.wait()
         async with self.turn_lock:
+            if ticket is None:
+                ticket = slots.occupy(self)
+            elif ticket.withdrawn:
+                yield False
+                return
+            ticket.begun = True
             self._stop_idle_timer()
+            self.queued = False
             self.stopping = False
             self.turn_active = True
             try:
-                yield
+                yield True
             finally:
                 self.turn_active = False
+                slots.release(ticket)
                 self._start_idle_timer()
                 await self._explain_end()
+                await self._report_queue()
 
     def _start_idle_timer(self):
         self._stop_idle_timer()
@@ -304,12 +348,36 @@ class SessionProvider:
         """End the current turn and keep the conversation. The turn reports that it ended.
 
         Stopping again a turn that did not end interrupts it again."""
-        if self.finished or self.cancelled or not self.turn_active:
+        if self.finished or self.cancelled:
+            return
+        if not self.turn_active:
+            if slots.withdraw(self):
+                await self._leave_queue()
             return
         if not self.stopping:
             self.stopping = True
             await self._events(self._activity("You stopped the agent."))
         await self._stop_running_turn()
+
+    async def _leave_queue(self):
+        """The user stopped the agent before its message began."""
+        self.queued = False
+        if not self.opened and not self.has_history:
+            # There is no conversation to keep.
+            self.cancelled = True
+            await self._append(
+                EventInput(type="session.cancelled", occurred_at=timezone.now()),
+                self._status("cancelled"),
+            )
+            await self._finish()
+            return
+        await self._events(
+            self._activity("You stopped the agent. It did not receive the queued message."),
+            self._status("waiting_for_input"),
+        )
+        if not self.opened:
+            # The next message opens the conversation.
+            await self._finish()
 
     async def _stop_running_turn(self):
         # A queued turn can start while this one is being stopped, and it resets `stopping`.
@@ -330,6 +398,7 @@ class SessionProvider:
         await self._events(self._status("cancelling"))
         # From here on, what the interrupted turn still reports is discarded.
         self.cancelled = True
+        slots.withdraw(self)
         self._stop_idle_timer()
         if not self.asleep:
             try:
@@ -398,6 +467,7 @@ class SessionProvider:
             # Also when the failure could not be saved, or the session would look connected until
             # the backend restarts.
             self.finished = True
+            slots.drop(self)
 
     async def _record_failure(self, error):
         if not self.finished:
@@ -421,6 +491,7 @@ class SessionProvider:
 
     async def _finish(self):
         self.finished = True
+        slots.drop(self)
         self._stop_idle_timer()
         await self._close()
 
@@ -461,6 +532,12 @@ class SessionProvider:
         return self._status("waiting_for_approval" if self.pending_answers else "running")
 
     async def _events(self, *events):
+        for event in events:
+            # Before it is saved, because the user can answer at once.
+            if event.payload.get("status") == "waiting_for_approval":
+                slots.pause(self)
+            elif event.payload.get("status") == "running":
+                slots.resume(self)
         if not self.cancelled:
             await self._append(*events)
 

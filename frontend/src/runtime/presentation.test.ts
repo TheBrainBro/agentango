@@ -107,3 +107,12 @@ describe('activity of an agent card', () => {
     expect(presentActivity({ ...working, status: 'Idle', sessionStatus: 'completed' })).toBe('Ready when you are');
   });
 });
+
+describe('an agent in the queue', () => {
+  it('says that it waits for the others, without asking for attention', () => {
+    const data: AgentData = { ...fixtureAgents[0].data, status: 'Idle', sessionId: 'session', sessionStatus: 'queued' };
+    expect(presentAgentState(data)).toEqual({ label: 'Queued', tone: 'idle' });
+    expect(presentActivity(data)).toBe('Waiting for other agents to finish');
+    expect(progressLabel(data)).toBeNull();
+  });
+});

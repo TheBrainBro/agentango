@@ -218,6 +218,7 @@ html[data-theme='dark'] .field-notice { border-color: #5a3238; color: #f2868a; }
 .settings-section { display: flex; flex-direction: column; gap: 14px; border: 1px solid #e7e2ed; border-radius: 12px; padding: 16px; }
 .settings-section > div:first-child, .settings-row label { display: flex; flex: 1; flex-direction: column; gap: 4px; }
 .settings-row { flex-direction: row; align-items: center; }
+.settings-row select { flex: none; width: 72px; }
 .settings-icon { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--violet-soft); color: var(--violet); }
 .switch { position: relative; flex: 0 0 42px; justify-content: flex-start; width: 42px; min-width: 42px; height: 24px; border-radius: 999px; background: #ddd7e5; padding: 3px; }
 .switch span { display: block; width: 18px; height: 18px; border-radius: 50%; background: white; box-shadow: 0 1px 4px #0003; transition: transform .18s ease; }

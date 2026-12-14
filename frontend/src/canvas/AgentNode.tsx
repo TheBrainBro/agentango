@@ -24,6 +24,8 @@ export function AgentNode({ id, data, selected }: NodeProps<AgentNodeType>) {
     connection.inProgress && connection.fromNode.id !== id && (connection.fromNode.data as AgentData).project === data.project);
   const StatusIcon = statusIcons[data.status];
   const state = presentAgentState(data).label;
+  // The card shows the general state, and the reason is in its tooltip and in the activity.
+  const shownState = data.sessionStatus === 'queued' ? state : data.status;
   const model = data.modelName ?? data.model;
   const task = currentTask(data) ?? 'Ready for a new task';
 
@@ -36,7 +38,7 @@ export function AgentNode({ id, data, selected }: NodeProps<AgentNodeType>) {
     <article
       className={`canvas-agent status-${data.status.toLowerCase()} ${data.status === 'Blocked' ? 'needs-attention' : ''} ${selected ? 'is-selected' : ''} ${acceptsConnection ? 'accepts-connection' : ''}`}
       data-zoom-level={level}
-      aria-label={`${data.name}, ${data.status}, ${task}`}
+      aria-label={`${data.name}, ${shownState}, ${task}`}
     >
       <div className="canvas-agent-far" aria-hidden="true">
         <AgentFace seed={id} status={data.status} />
@@ -50,7 +52,7 @@ export function AgentNode({ id, data, selected }: NodeProps<AgentNodeType>) {
           </span>
           <span className="agent-status" title={state}>
             <StatusIcon size={13} aria-hidden="true" />
-            {data.status}
+            {shownState}
           </span>
         </header>
         <p className="agent-task" title={task}>{task}</p>

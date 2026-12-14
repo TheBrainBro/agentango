@@ -50,6 +50,7 @@ const tones = { Working: 'working', Blocked: 'blocked', Idle: 'idle' } as const;
 /** Says why an agent is blocked instead of only that it is. */
 export function presentAgentState({ status, sessionStatus, lastFailure, sessionId, actions }: Pick<AgentData, 'status' | 'sessionStatus' | 'lastFailure' | 'sessionId' | 'actions'>): AgentStatePresentation {
   const tone = tones[status];
+  if (sessionStatus === 'queued') return { label: 'Queued', tone };
   if (tone !== 'blocked') return { label: status, tone };
   // A conversation that can continue after an error is disconnected, with the failure.
   if (sessionStatus === 'failed' || (sessionStatus === 'disconnected' && lastFailure && lastFailure.sessionId === sessionId)) return { label: 'Stopped with an error', tone };
@@ -68,6 +69,7 @@ export function presentActivity(data: AgentData): string {
     const { label } = presentAgentState(data);
     return label === data.status ? 'Needs your attention' : label;
   }
+  if (data.sessionStatus === 'queued') return 'Waiting for other agents to finish';
   if (data.status === 'Idle') return needsNewSession(data) ? 'Ready when you are' : 'Waiting for your next message';
   if (data.sessionStatus === 'cancelling') return 'Stopping…';
   const tool = data.events.filter(isVisibleEntry).at(-1)?.tool;

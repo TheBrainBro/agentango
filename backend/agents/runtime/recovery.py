@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 # The provider was doing something, or waiting for an answer, when its process ended. A session
 # that waits for input has nothing to recover: the next instruction reconnects it.
 INTERRUPTED_STATUSES = {
+    RuntimeStatus.QUEUED,
     RuntimeStatus.STARTING,
     RuntimeStatus.RUNNING,
     RuntimeStatus.WAITING_FOR_APPROVAL,
@@ -59,13 +60,21 @@ def _closing_events(session):
                 occurred_at=now,
                 payload={
                     "code": "backend_restarted",
-                    "message": "Agentango restarted before the agent could start.",
+                    "message": (
+                        "Agentango restarted before the agent could start. Send your message again."
+                    ),
                     "recoverable": True,
                 },
             ),
             status(RuntimeStatus.FAILED),
         ]
-    summary = "Agentango restarted while the agent was working. Send a message to continue."
+    if session.status == RuntimeStatus.QUEUED:
+        summary = "Agentango restarted before the queued message could start. Send it again."
+    else:
+        summary = (
+            "Agentango restarted while the agent was working. Send a message to continue. "
+            "If another message was waiting for it, send it again too."
+        )
     return [
         EventInput(type="activity.reported", occurred_at=now, payload={"summary": summary}),
         status(RuntimeStatus.DISCONNECTED),
