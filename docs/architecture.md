@@ -147,8 +147,8 @@ also checks when it opens.
 While the agent works, the timeline ends with a temporary "Thinking…" or "Working…", derived from
 the session status and the last entry, not stored. The internal steps of Claude Code are not stored
 either, and `runtime/presentation.ts` hides the ones that older versions stored. Agent messages are
-Markdown (`conversation/Markdown.tsx`): HTML is shown as text, images are only links, and links to
-files of the repository are text.
+Markdown (`conversation/Markdown.tsx`): HTML is shown as text, images are only links, links to
+files of the repository are text, and each code block has a button that copies it.
 
 The number on Inbox counts the items of every project, whichever one is selected. With sounds on,
 `notifications/useAttentionSound.ts` plays one when an approval, a question or an

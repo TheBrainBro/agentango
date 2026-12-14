@@ -896,6 +896,14 @@ label.question-option:hover { background: #f0ecf6; }
 .markdown code { border-radius: 5px; background: #f0ecf6; padding: 1px 5px; font: .88em/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .markdown pre { overflow: auto; border-radius: 8px; background: #100c15; padding: 10px 12px; color: #dbd4e4; }
 .markdown pre code { background: none; padding: 0; color: inherit; font-size: 12px; line-height: 1.6; }
+.code-block { position: relative; }
+.code-block pre { margin: 0; padding-right: 46px; }
+.code-copy { position: absolute; top: 5px; right: 6px; display: flex; align-items: center; gap: 6px; }
+.code-copy > * { border: 1px solid #3b3149; border-radius: 6px; background: #1d1726; color: #dbd4e4; }
+.code-copy span { padding: 3px 8px; font-size: 12px; line-height: 18px; }
+.code-copy span:empty { border: 0; padding: 0; }
+.code-copy button { display: grid; width: 28px; height: 28px; place-items: center; padding: 0; }
+.code-copy button:hover { background: #2b2139; color: white; }
 .markdown-table { overflow: auto; }
 .markdown table { border-collapse: collapse; font-size: 13px; }
 .markdown :is(th, td) { border: 1px solid #e5e0eb; padding: 6px 10px; text-align: left; overflow-wrap: normal; }

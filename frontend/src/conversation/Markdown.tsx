@@ -2,6 +2,8 @@ import { createContext, memo, useContext } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type Components, type UrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
+import { CodeBlock } from './CodeBlock';
+
 const plugins = [remarkGfm];
 const InsideLink = createContext(false);
 
@@ -26,6 +28,7 @@ const components: Components = {
     ? <a href={href} title={title} target="_blank" rel="noreferrer"><InsideLink value={true}>{children}</InsideLink></a>
     : <span title={href}>{children}</span>),
   img: ImageLink,
+  pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
   table: ({ children }) => <div className="markdown-table"><table>{children}</table></div>,
 };
 
