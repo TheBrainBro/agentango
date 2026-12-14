@@ -55,6 +55,12 @@ reads credentials.
 `ChatGPT.app`, in `/Applications` or `~/Applications`. The availability check, the list of models and
 the sessions all ask it, so they use the same one.
 
+Agents inherit the environment of the terminal that runs the backend, except what belongs to
+Agentango. When the backend starts, `runtime/environment.py` removes its virtual environment and any
+other that is active, its settings (`DJANGO_SETTINGS_MODULE` and the variables in the README) and the
+variables of `make`. Otherwise an agent that installs the packages of its project could install them
+in the virtual environment of Agentango.
+
 Provider processes end with the backend or after a failure, but the providers keep the conversations on disk and
 `Session.provider_session_id` points to them. An instruction for a session without a process
 reopens its conversation, and `supervisor.connect` makes sure that two requests share one process.
