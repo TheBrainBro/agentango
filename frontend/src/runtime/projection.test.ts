@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { getInboxItems } from '../inbox/actions';
 import { fixtureAgents } from '../test/fixtures';
 import type { RuntimeEvent } from './contract';
-import { isVisibleEntry } from './presentation';
-import { applyRuntimeEvent, applyStartedSession } from './projection';
+import { currentEntries, isVisibleEntry } from './presentation';
+import { applyHistory, applyReopenedSession, applyRuntimeEvent, applyStartedSession } from './projection';
 
 const base = {
   schemaVersion: 1 as const,
@@ -27,7 +27,6 @@ describe('runtime projections', () => {
       { ...base, eventId: 'call-b', type: 'activity.reported', summary: 'Using Bash', tool, callId: 'b' },
       { ...base, eventId: 'result-a', type: 'tool.completed', callId: 'a', ...result },
       { ...base, eventId: 'result-old', type: 'tool.completed', callId: 'old', ...result },
-      { ...base, eventId: 'result-other', sessionId: 'session-2', type: 'tool.completed', callId: 'b', ...result },
     ];
     const entries = events.reduce(applyRuntimeEvent, fixtureAgents).find((agent) => agent.id === base.agentId)?.data.events ?? [];
 
@@ -121,5 +120,50 @@ describe('runtime projections', () => {
 
     expect(applyStartedSession(data, { id: 'session-1', status: 'starting' }, 'New task')).toMatchObject({ status: 'Blocked', sessionStatus: 'failed', task: 'New task' });
     expect(applyStartedSession(data, { id: 'session-2', status: 'starting' }, 'New task')).toMatchObject({ status: 'Working', sessionStatus: 'starting', sessionId: 'session-2' });
+  });
+
+  describe('the current conversation', () => {
+    const agentAfter = (...events: RuntimeEvent[]) => events.reduce(applyRuntimeEvent, fixtureAgents).find((candidate) => candidate.id === base.agentId)!.data;
+    const message = (sessionId: string, sequence: number, content: string): RuntimeEvent => ({ ...base, eventId: `${sessionId}-${sequence}`, sessionId, sequence, type: 'message.created', role: 'user', content, commandId: '1' });
+    const status = (sessionId: string, sequence: number, value: 'cancelled' | 'waiting_for_input'): RuntimeEvent => ({ ...base, eventId: `${sessionId}-${sequence}`, sessionId, sequence, type: 'session.status_changed', status: value });
+    const shown = (data: ReturnType<typeof agentAfter>) => currentEntries(data).map((entry) => entry.content);
+
+    it('empties the chat when the user closes it', () => {
+      expect(shown(agentAfter(message('session-1', 1, 'First task')))).toEqual(['First task']);
+      expect(shown(agentAfter(message('session-1', 1, 'First task'), status('session-1', 2, 'cancelled')))).toEqual([]);
+    });
+
+    it('does not show the messages of the previous one', () => {
+      const data = agentAfter(message('session-1', 1, 'First task'), status('session-1', 2, 'cancelled'), message('session-2', 1, 'Second task'));
+
+      expect(shown(data)).toEqual(['Second task']);
+      expect(data.historyMissing).toBe(false);
+    });
+
+    it('is also empty when the new session is known before its events', () => {
+      const data = applyStartedSession(agentAfter(message('session-1', 1, 'First task')), { id: 'session-2', status: 'starting' }, 'Second task');
+
+      expect(shown(data)).toEqual([]);
+    });
+
+    it('asks for the messages of one that is opened again, and keeps what arrives in the meantime', () => {
+      const reopened = agentAfter(message('session-2', 1, 'Second task'), status('session-1', 3, 'waiting_for_input'), message('session-1', 4, 'Go on'));
+      expect(reopened).toMatchObject({ sessionId: 'session-1', historyMissing: true });
+
+      const complete = applyHistory(reopened, 'session-1', [message('session-1', 1, 'First task'), status('session-1', 2, 'cancelled'), status('session-1', 3, 'waiting_for_input')]);
+
+      expect(shown(complete)).toEqual(['First task', 'Go on']);
+      expect(complete).toMatchObject({ task: 'First task', sessionStatus: 'waiting_for_input', historyMissing: false });
+      expect(applyHistory(complete, 'session-2', [])).toBe(complete);
+    });
+
+    it('opens one again before its event arrives, and changes nothing after it', () => {
+      const session = { id: 'session-1', status: 'waiting_for_input', origin: 'live' } as const;
+      const before = applyReopenedSession(agentAfter(message('session-2', 1, 'Second task')), session);
+      expect(before).toMatchObject({ sessionId: 'session-1', sessionStatus: 'waiting_for_input', status: 'Idle', historyMissing: true, events: [] });
+
+      const after = agentAfter(message('session-2', 1, 'Second task'), status('session-1', 3, 'waiting_for_input'));
+      expect(applyReopenedSession(after, session)).toBe(after);
+    });
   });
 });
