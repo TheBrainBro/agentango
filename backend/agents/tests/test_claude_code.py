@@ -22,6 +22,7 @@ from agents.runtime.claude_code import ClaudeCodeProvider, _turn_error
 from agents.runtime.preferences import Preferences
 
 OPUS = Preferences(model="opus")
+AUTO_REVIEW = Preferences(approval_mode="auto_review")
 
 
 def result(*, is_error=False, **fields):
@@ -176,6 +177,164 @@ class ClaudeCodeProviderTests(TransactionTestCase):
         async_to_sync(scenario)()
 
         self.assertEqual(self.provider.client.changes, ["opus", "auto", "default", "old-haiku"])
+
+    def change_during_a_turn(self, *choices):
+        """Choose preferences while a turn runs, and return what the client was asked to change."""
+
+        async def scenario():
+            task = asyncio.create_task(self.provider.start("wait", "command-1"))
+            await self.wait_for_status(RuntimeStatus.RUNNING)
+            while not self.provider.turn_running:
+                await asyncio.sleep(0.01)
+            for preferences in choices:
+                await self.provider.choose_preferences(preferences)
+            changes = list(self.provider.client.changes)
+            await self.provider.stop()
+            await task
+            return changes
+
+        return async_to_sync(scenario)()
+
+    def summaries(self):
+        events = Event.objects.filter(session=self.session, type="activity.reported")
+        return [event.payload["summary"] for event in events.order_by("session_sequence")]
+
+    def test_changes_the_approvals_during_a_turn_in_both_directions(self):
+        changes = self.change_during_a_turn(AUTO_REVIEW, AUTO_REVIEW, Preferences())
+
+        self.assertEqual(changes, ["auto", "default"])
+
+    def test_the_approvals_chosen_last_win_when_they_change_at_the_same_time(self):
+        set_mode = FakeClaudeClient.set_permission_mode
+
+        async def slow(client, mode):
+            await asyncio.sleep(0.02)
+            await set_mode(client, mode)
+
+        async def scenario():
+            task = asyncio.create_task(self.provider.start("wait", "command-1"))
+            await self.wait_for_status(RuntimeStatus.RUNNING)
+            while not self.provider.turn_running:
+                await asyncio.sleep(0.01)
+            first = asyncio.create_task(self.provider.choose_preferences(AUTO_REVIEW))
+            await asyncio.sleep(0.01)
+            await self.provider.choose_preferences(Preferences())
+            await first
+            await self.provider.stop()
+            await task
+
+        with patch.object(FakeClaudeClient, "set_permission_mode", slow):
+            async_to_sync(scenario)()
+
+        self.assertEqual(self.provider.client.changes, ["auto", "default"])
+        self.assertEqual(self.provider.preferences.approval_mode, "ask")
+        # The first change was replaced, so it is not waiting for anything.
+        self.assertEqual(self.summaries(), ["You stopped the agent."])
+
+    def test_a_pending_approval_still_waits_when_the_automatic_review_is_chosen(self):
+        answers = []
+
+        async def receive_response(_client):
+            answers.append(await self.provider._can_use_tool("Bash", {"command": "ls"}, None))
+            yield result()
+
+        async def scenario():
+            task = asyncio.create_task(self.provider.start("first", "command-1"))
+            await self.wait_for_status(RuntimeStatus.WAITING_FOR_APPROVAL)
+            await self.provider.choose_preferences(AUTO_REVIEW)
+            self.assertEqual(self.provider.client.changes, ["auto"])
+            self.assertEqual(answers, [])
+            approval = await Approval.objects.aget(session=self.session)
+            self.assertEqual(approval.status, ApprovalStatus.PENDING)
+            await self.provider.resolve_approval(approval.id, "approved")
+            await task
+
+        with patch.object(FakeClaudeClient, "receive_response", receive_response):
+            async_to_sync(scenario)()
+
+        self.assertEqual(len(answers), 1)
+
+    def test_the_automatic_review_waits_for_the_next_message_when_the_model_changes_too(self):
+        chosen = Preferences(model="opus", approval_mode="auto_review")
+        changes = self.change_during_a_turn(OPUS, chosen)
+
+        self.assertEqual(changes, [])
+        self.assertIn(
+            "Auto review starts with your next message, because the model changes too.",
+            self.summaries(),
+        )
+        async_to_sync(self.provider.send)("second", "command-2", chosen)
+        self.assertEqual(self.provider.client.changes, ["opus", "auto"])
+
+    def test_a_queued_message_runs_with_the_approvals_chosen_last(self):
+        async def scenario():
+            task = asyncio.create_task(self.provider.start("wait", "command-1"))
+            await self.wait_for_status(RuntimeStatus.RUNNING)
+            # Sent before the change, with the preferences of that moment.
+            queued = asyncio.create_task(self.provider.send("second", "command-2", Preferences()))
+            await asyncio.sleep(0.02)
+            await self.provider.choose_preferences(AUTO_REVIEW)
+            await self.provider.stop()
+            await task
+            await queued
+
+        async_to_sync(scenario)()
+
+        self.assertEqual(self.provider.client.prompts, ["wait", "second"])
+        self.assertEqual(self.provider.client.changes, ["auto"])
+
+    def test_approvals_chosen_while_the_provider_opens_count_for_the_first_turn(self):
+        async def connect(_client):
+            await self.provider.choose_preferences(AUTO_REVIEW)
+
+        with patch.object(FakeClaudeClient, "connect", connect):
+            async_to_sync(self.provider.start)("first", "command-1")
+
+        self.assertEqual(self.provider.client.changes, ["auto"])
+
+    def test_says_when_the_approvals_chosen_while_the_provider_opens_have_to_wait(self):
+        async def connect(_client):
+            chosen = Preferences(model="opus", approval_mode="auto_review")
+            await self.provider.choose_preferences(chosen)
+
+        with patch.object(FakeClaudeClient, "connect", connect):
+            async_to_sync(self.provider.start)("first", "command-1")
+
+        self.assertEqual(self.provider.client.changes, [])
+        self.assertIn(
+            "Auto review starts with your next message, because the model changes too.",
+            self.summaries(),
+        )
+
+    def test_goes_back_to_asking_after_a_change_that_failed_late(self):
+        set_mode = FakeClaudeClient.set_permission_mode
+
+        async def without_answer(client, mode):
+            await set_mode(client, mode)
+            if mode == "auto":
+                raise RuntimeError("Control request timeout")
+
+        with (
+            patch.object(FakeClaudeClient, "set_permission_mode", without_answer),
+            self.assertLogs("agents.runtime.base", "WARNING"),
+        ):
+            changes = self.change_during_a_turn(AUTO_REVIEW, Preferences())
+
+        self.assertEqual(changes, ["auto", "default"])
+
+    def test_says_when_the_approvals_could_not_change_and_tries_again(self):
+        with (
+            patch.object(FakeClaudeClient, "set_permission_mode", side_effect=RuntimeError),
+            self.assertLogs("agents.runtime.base", "WARNING"),
+        ):
+            self.change_during_a_turn(AUTO_REVIEW)
+
+        self.assertIn(
+            "The approvals could not change now. Your next message tries again.", self.summaries()
+        )
+        self.assertNotIn("session.failed", self.event_types())
+        async_to_sync(self.provider.send)("second", "command-2", AUTO_REVIEW)
+        self.assertEqual(self.provider.client.changes, ["auto"])
 
     def test_another_effort_continues_the_conversation_in_a_new_process(self):
         async def scenario():

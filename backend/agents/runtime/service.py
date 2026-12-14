@@ -1,3 +1,4 @@
+import threading
 import uuid
 from concurrent.futures import wait
 
@@ -37,6 +38,11 @@ CLOSE_TIMEOUT_SECONDS = 20
 
 # Open sessions where the agent is not doing anything.
 IDLE_STATUSES = {RuntimeStatus.WAITING_FOR_INPUT, RuntimeStatus.DISCONNECTED}
+
+PREFERENCE_FIELDS = ["model", "reasoning_effort", "approval_mode"]
+
+# Two changes at once reach the provider in the order in which they were saved.
+_preferences_lock = threading.Lock()
 
 LIVE_PROVIDERS = {"claude code": ClaudeCodeProvider, "codex": CodexAppServerProvider}
 
@@ -97,8 +103,25 @@ def send_instruction(*, project_id, agent_id, session_id, instruction, command_i
         return
     elif not _accepts_instructions(session):
         raise ValidationError({"session": "This session cannot accept instructions."})
+    # They can change while another request opens the provider, which then already has them.
+    session.agent.refresh_from_db(fields=PREFERENCE_FIELDS)
     preferences = Preferences.of(session.agent)
     supervisor.submit(provider, provider.send(instruction, command_id, preferences))
+
+
+def apply_preferences(agent):
+    """Tell the open conversations of an agent that its preferences changed."""
+    sessions = Session.objects.for_project(agent.project_id).filter(agent_id=agent.id)
+    open_sessions = sessions.exclude(status__in=TERMINAL_RUNTIME_STATUSES)
+    with _preferences_lock:
+        # Another request can have saved newer ones after this one.
+        saved = Agent.objects.for_project(agent.project_id).filter(id=agent.id).first()
+        if saved is None:
+            return
+        for session_id in open_sessions.values_list("id", flat=True):
+            provider = supervisor.get(session_id)
+            if provider is not None:
+                supervisor.submit(provider, provider.choose_preferences(Preferences.of(saved)))
 
 
 def resume_session(*, project_id, agent_id, session_id, instruction, command_id):
@@ -353,6 +376,9 @@ def _connect(session, instruction, command_id, resume=False):
         _require_codebase(agent)
 
     def create():
+        # They can change during the checks of the provider. From here on, `apply_preferences`
+        # waits for this provider and finds it.
+        agent.refresh_from_db(fields=PREFERENCE_FIELDS)
         return LIVE_PROVIDERS[session.provider.lower()](
             session.id,
             session.project_id,

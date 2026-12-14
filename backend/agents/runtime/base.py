@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
 
 from asgiref.sync import sync_to_async
@@ -17,6 +18,8 @@ logger = logging.getLogger(__name__)
 INTERRUPT_TIMEOUT_SECONDS = 10
 OPEN_TIMEOUT_SECONDS = 60
 
+APPROVALS_WAIT = "Auto review starts with your next message, because the model changes too."
+
 
 class SessionProvider:
     """Runs one provider process for one Agentango session.
@@ -27,6 +30,8 @@ class SessionProvider:
     """
 
     name = ""
+    # Whether `_change_preferences` can change the approvals of a turn that is running.
+    changes_approvals_in_turn = False
 
     def __init__(
         self,
@@ -40,7 +45,10 @@ class SessionProvider:
         self.project_id = project_id
         self.agent_id = agent_id
         self.cwd = resolve_codebase(cwd)
+        # The ones the provider runs with, and the last ones that the user chose while it is open.
         self.preferences = preferences
+        self.chosen_preferences = None
+        self.preferences_lock = asyncio.Lock()
         # Approvals and questions that wait for the user, with what the provider needs to answer.
         self.pending_answers = {}
         self.turn_lock = asyncio.Lock()
@@ -75,6 +83,11 @@ class SessionProvider:
                         message,
                         self._status("running"),
                     )
+                if self._approvals_must_wait():
+                    # Chosen while the provider was opening.
+                    await self._events(self._activity(APPROVALS_WAIT))
+                # Nothing can wait between these two, or a change in the middle would be lost.
+                await self._use_preferences()
                 await self._turn(instruction, command_id)
             except Exception as error:
                 await self._fail(error)
@@ -82,7 +95,8 @@ class SessionProvider:
     async def send(self, instruction, command_id, preferences):
         """Record the instruction now and run it when the current turn ends.
 
-        `preferences` are the ones the agent has when the instruction is sent."""
+        `preferences` are the ones the agent has when the instruction is sent. The approvals can
+        still change while it waits."""
         await self._events(self._message("user", instruction, command_id))
         async with self._turn_slot():
             if self.finished:
@@ -95,12 +109,69 @@ class SessionProvider:
                 return
             try:
                 await self._events(self._status("running"))
-                if preferences != self.preferences:
-                    await self._change_preferences(preferences)
-                    self.preferences = preferences
+                await self._use_preferences(preferences)
                 await self._turn(instruction, command_id)
             except Exception as error:
                 await self._fail(error)
+
+    async def choose_preferences(self, preferences):
+        """The user changed the preferences of the agent.
+
+        The approvals change at once when the provider can do it during a turn. The rest waits for
+        the next instruction, which brings its own preferences."""
+        previous = self.chosen_preferences or self.preferences
+        self.chosen_preferences = preferences
+        # A turn that is getting ready takes them before it runs.
+        if not self.turn_running or not self.changes_approvals_in_turn:
+            return
+        try:
+            await self._use_preferences()
+        except Exception:
+            logger.warning(
+                "Could not change the approvals of session %s", self.session_id, exc_info=True
+            )
+            if self.finished:
+                return
+            await self._events(
+                self._activity("The approvals could not change now. Your next message tries again.")
+            )
+            return
+        # Another change can arrive in the meantime, and only the last one counts.
+        changed = self.chosen_preferences.approval_mode != previous.approval_mode
+        if changed and self._approvals_must_wait():
+            await self._events(self._activity(APPROVALS_WAIT))
+
+    async def _use_preferences(self, preferences=None):
+        """Run with these preferences, or with the current ones, and the approvals chosen last."""
+        async with self.preferences_lock:
+            wanted = self._with_chosen_approvals(preferences or self.preferences)
+            while wanted != self.preferences and not self.cancelled:
+                try:
+                    await self._change_preferences(wanted)
+                except Exception:
+                    # It can fail after the provider took them, for example without an answer in
+                    # time. With an unknown mode, the next choice is always sent.
+                    self.preferences = replace(self.preferences, approval_mode=None)
+                    raise
+                self.preferences = wanted
+                # The user can change them again in the meantime.
+                wanted = self._with_chosen_approvals(wanted)
+
+    def _approvals_must_wait(self):
+        """Whether the approvals chosen last cannot go with the model that is running."""
+        chosen = self.chosen_preferences
+        if chosen is None:
+            return False
+        return self._with_chosen_approvals(self.preferences).approval_mode != chosen.approval_mode
+
+    def _with_chosen_approvals(self, preferences):
+        chosen = self.chosen_preferences
+        if chosen is None:
+            return preferences
+        # Not every model has the automatic review, and it was chosen for the model next to it.
+        if chosen.approval_mode == "auto_review" and chosen.model != preferences.model:
+            return preferences
+        return replace(preferences, approval_mode=chosen.approval_mode)
 
     async def _open_in_time(self, resume_id):
         """Open the provider, or fail: a turn cannot be stopped until its provider is open."""
@@ -193,7 +264,10 @@ class SessionProvider:
         raise NotImplementedError
 
     async def _change_preferences(self, preferences):
-        """Apply them to the turns that follow. `self.preferences` still has the previous ones."""
+        """Apply them to the turns that follow. `self.preferences` still has the previous ones.
+
+        With `changes_approvals_in_turn`, also to the turn that is running when only the approvals
+        change."""
         raise NotImplementedError
 
     async def _interrupt(self):

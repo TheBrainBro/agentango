@@ -9,6 +9,7 @@ type ComposerProps = {
   draft: string;
   preferences: AgentPreferences;
   models: ModelOption[];
+  provider: string;
   startsNewSession: boolean;
   answersQuestion: boolean;
   onDraftChange: (value: string) => void;
@@ -17,10 +18,13 @@ type ComposerProps = {
 };
 
 /** Enter sends and Shift+Enter adds a line. */
-export function Composer({ draft, preferences, models, startsNewSession, answersQuestion, onDraftChange, onPreferencesChange, onSubmit }: ComposerProps) {
+export function Composer({ draft, preferences, models, provider, startsNewSession, answersQuestion, onDraftChange, onPreferencesChange, onSubmit }: ComposerProps) {
   const inputId = useId();
   const submitLabel = startsNewSession ? 'Start task' : 'Send';
   const placeholder = answersQuestion ? 'Or answer in your own words...' : startsNewSession ? 'Describe the next task...' : 'Add context or ask for the next step...';
+
+  // Claude Code can change them in the middle of a task, and Codex only between messages.
+  const approvalsNote = provider === 'Claude Code' ? 'Right away, also during a task' : undefined;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -49,7 +53,7 @@ export function Composer({ draft, preferences, models, startsNewSession, answers
         placeholder={placeholder}
       />
       <div className="composer-footer">
-        <PreferencePicker preferences={preferences} models={models} note="From your next message" onChange={onPreferencesChange} />
+        <PreferencePicker preferences={preferences} models={models} note="From your next message" approvalsNote={approvalsNote} onChange={onPreferencesChange} />
         <button className="primary composer-send" type="submit" aria-label={submitLabel} title={`${submitLabel} (Enter)`} disabled={!draft.trim()}><ArrowUp size={17} aria-hidden="true" /></button>
       </div>
     </form>

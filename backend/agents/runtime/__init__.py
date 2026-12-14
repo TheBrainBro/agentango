@@ -1,5 +1,6 @@
 from .availability import provider_catalog
 from .service import (
+    apply_preferences,
     cancel_session,
     close_idle_sessions,
     resolve_approval,
@@ -11,6 +12,7 @@ from .service import (
 )
 
 __all__ = [
+    "apply_preferences",
     "cancel_session",
     "close_idle_sessions",
     "provider_catalog",

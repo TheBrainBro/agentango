@@ -33,6 +33,7 @@ from agents.models import (
     Session,
 )
 from agents.runtime import (
+    apply_preferences,
     cancel_session,
     close_idle_sessions,
     provider_catalog,
@@ -254,7 +255,10 @@ class AgentDetailView(APIView):
             agent, data=request.data, partial=True, context={"project": project}
         )
         serializer.is_valid(raise_exception=True)
-        return Response(AgentSerializer(serializer.save()).data)
+        agent = serializer.save()
+        if serializer.validated_data.keys() & {"model", "reasoning_effort", "approval_mode"}:
+            apply_preferences(agent)
+        return Response(AgentSerializer(agent).data)
 
     def delete(self, request, project_id, agent_id):
         self.get_object(project_id, agent_id)

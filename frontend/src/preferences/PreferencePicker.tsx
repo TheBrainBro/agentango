@@ -9,6 +9,8 @@ type PreferencePickerProps = {
   models: ModelOption[];
   /** When the changes start to count. */
   note?: string;
+  /** The same for the approvals, when it is another moment. */
+  approvalsNote?: string;
   onChange: (preferences: AgentPreferences) => void;
 };
 
@@ -18,7 +20,7 @@ const approvalOptions: Array<SelectOption & { value: ApprovalMode }> = [
 ];
 
 /** The model, the effort and the approvals of an agent, next to the text of its task. */
-export function PreferencePicker({ preferences, models, note, onChange }: PreferencePickerProps) {
+export function PreferencePicker({ preferences, models, note, approvalsNote = note, onChange }: PreferencePickerProps) {
   const model = findModel(models, preferences.model);
   const listed = models.some((option) => option.id === model.id) ? models : [model, ...models];
   const efforts = [{ id: '', description: 'What the provider has in its settings' }, ...model.reasoningEfforts];
@@ -50,7 +52,7 @@ export function PreferencePicker({ preferences, models, note, onChange }: Prefer
         value={preferences.approvalMode}
         icon={<ShieldCheck size={14} aria-hidden="true" />}
         options={approvalOptions.map((option) => ({ ...option, disabledReason: model.approvalModes.includes(option.value) ? undefined : `${model.name} does not have it` }))}
-        note={note}
+        note={approvalsNote}
         onChange={(approvalMode) => onChange({ ...preferences, approvalMode: approvalMode as ApprovalMode })}
       />
     </div>
