@@ -96,7 +96,7 @@ class ClaudeCodeAvailabilityTests(SimpleTestCase):
 
 
 class CodexAvailabilityTests(SimpleTestCase):
-    @patch("agents.runtime.availability.shutil.which", return_value=None)
+    @patch("agents.runtime.codex_cli.shutil.which", return_value=None)
     def test_reports_missing_cli_without_reading_credentials(self, _which):
         availability = codex_availability()
 
@@ -104,7 +104,7 @@ class CodexAvailabilityTests(SimpleTestCase):
         self.assertFalse(availability.authenticated)
         self.assertEqual(availability.reason, "Codex is not installed.")
 
-    @patch("agents.runtime.availability.shutil.which", return_value="/usr/bin/codex")
+    @patch("agents.runtime.codex_cli.shutil.which", return_value="/usr/bin/codex")
     @patch("agents.runtime.availability.subprocess.run")
     def test_uses_official_login_status(self, run, _which):
         run.side_effect = [

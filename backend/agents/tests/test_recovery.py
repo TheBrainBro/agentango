@@ -88,7 +88,7 @@ class ReconnectTests(RecoveryTestCase):
         self.supervisor = HeldSupervisor()
         for target, replacement in (
             ("agents.runtime.service.supervisor", self.supervisor),
-            ("agents.runtime.codex_app_server.shutil.which", lambda _name: MOCK_CODEX),
+            ("agents.runtime.codex_cli.shutil.which", lambda _name: MOCK_CODEX),
         ):
             patcher = patch(target, replacement)
             patcher.start()
@@ -158,6 +158,16 @@ class ReconnectTests(RecoveryTestCase):
         self.send("Try again")
         self.supervisor.run()
         self.assertEqual(self.status(), RuntimeStatus.WAITING_FOR_INPUT)
+
+    def test_reconnection_without_codex_says_that_it_is_not_installed(self):
+        with patch("agents.runtime.codex_cli.shutil.which", return_value=None):
+            self.send("Continue")
+            self.supervisor.run()
+
+        self.assertEqual(self.status(), RuntimeStatus.DISCONNECTED)
+        self.assertEqual(
+            self.events("session.failed").get().payload["message"], "Codex is not installed."
+        )
 
     def test_conversation_continues_after_a_failed_turn(self):
         self.send("invalid json")
