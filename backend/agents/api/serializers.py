@@ -1,3 +1,4 @@
+from django.utils.text import Truncator
 from rest_framework import serializers
 
 from agents.models import (
@@ -13,6 +14,9 @@ from agents.models import (
     Repository,
     Session,
 )
+
+# Enough to recognize a conversation in a list.
+FIRST_MESSAGE_LENGTH = 200
 
 
 class CleanModelSerializer(serializers.ModelSerializer):
@@ -151,6 +155,18 @@ class SessionSerializer(serializers.ModelSerializer):
             "createdAt",
             "updatedAt",
         )
+
+
+class SessionSummarySerializer(SessionSerializer):
+    """A session in a list, with what the user asked first to recognize it."""
+
+    firstMessage = serializers.SerializerMethodField()
+
+    class Meta(SessionSerializer.Meta):
+        fields = (*SessionSerializer.Meta.fields, "firstMessage")
+
+    def get_firstMessage(self, session):
+        return Truncator(session.first_message or "").chars(FIRST_MESSAGE_LENGTH)
 
 
 class EventSerializer(serializers.ModelSerializer):

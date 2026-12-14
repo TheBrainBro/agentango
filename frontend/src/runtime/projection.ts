@@ -16,83 +16,111 @@ export const agentStatusByRuntimeStatus: Record<RuntimeStatus, AgentStatus> = {
 };
 
 export function applyRuntimeEvent(agents: AgentNode[], event: RuntimeEvent): AgentNode[] {
-  return agents.map((agent) => {
-    if (agent.id !== event.agentId || agent.data.project !== event.projectId) return agent;
-    const data = { ...agent.data, origin: event.origin, sessionId: event.sessionId };
-    if (event.type === 'session.started') {
-      // The agent still has the status of its previous session, which can be a failure.
-      data.status = agentStatusByRuntimeStatus.starting;
-      data.sessionStatus = 'starting';
-    }
-    if (event.type === 'session.status_changed') {
-      data.status = agentStatusByRuntimeStatus[event.status];
-      data.sessionStatus = event.status;
-      // Nobody is waiting for these answers once the agent is not working. And once it works again,
-      // an earlier failure of the same session no longer explains its state.
-      if (isBusy({ status: data.status, sessionStatus: event.status })) data.lastFailure = undefined;
-      else {
-        data.actions = data.actions?.filter((action) => !action.resolvable);
-        data.events = data.events.map((entry) => entry.question?.status === 'pending'
-          ? { ...entry, question: { ...entry.question, status: 'cancelled' } }
-          : entry);
-      }
-    }
-    if (event.type === 'message.created') appendEntry(data, { id: event.eventId, type: event.role === 'user' ? 'user' : 'assistant', content: event.content });
-    if (event.type === 'activity.reported') {
-      appendEntry(data, {
-        id: event.eventId,
-        type: 'activity',
-        content: event.summary,
-        tool: event.tool,
-        callKey: event.callId && callKey(event.sessionId, event.callId),
-        // The reasoning comes complete, without a result later.
-        result: event.output ? { status: 'completed', output: event.output, truncated: event.truncated ?? false } : undefined,
-      });
-    }
-    if (event.type === 'tool.completed') {
-      // The call can be older than the events that were loaded, and then there is nothing to update.
-      const key = callKey(event.sessionId, event.callId);
-      const { status, output, truncated } = event;
-      data.events = data.events.map((entry) => entry.callKey === key ? { ...entry, result: { status, output, truncated } } : entry);
-    }
-    if (event.type === 'session.cancelled') appendEntry(data, { id: event.eventId, type: 'activity', content: 'Conversation closed. The next message starts a new one.' });
-    if (event.type === 'session.failed') {
-      appendEntry(data, { id: event.eventId, type: 'error', content: event.message });
-      data.lastFailure = { sessionId: event.sessionId, message: event.message, occurredAt: event.occurredAt };
-    }
-    if (event.type === 'approval.requested') {
-      const action = approvalAction({ id: event.approvalId, title: event.title, summary: event.summary, tool: event.tool });
-      data.actions = [...(data.actions ?? []).filter((current) => current.id !== action.id), action];
-    }
-    if (event.type === 'approval.resolved') {
-      data.actions = data.actions?.filter((action) => action.id !== event.approvalId);
-    }
-    if (event.type === 'question.requested') {
-      const action = questionAction({ id: event.questionId, questions: event.questions });
-      data.actions = [...(data.actions ?? []).filter((current) => current.id !== action.id), action];
-      appendEntry(data, questionEntry(event.questionId, { questions: event.questions, status: 'pending' }));
-    }
-    if (event.type === 'question.resolved') {
-      const questions = data.actions?.find((action) => action.id === event.questionId)?.questions;
-      // The request can be older than the events that were loaded.
-      if (questions && !data.events.some((entry) => entry.id === event.questionId)) {
-        appendEntry(data, questionEntry(event.questionId, { questions, status: 'pending' }));
-      }
-      const { resolution: status, answers, response } = event;
-      data.events = data.events.map((entry) => entry.id === event.questionId && entry.question
-        ? { ...entry, question: { ...entry.question, status, answers, response } }
+  return agents.map((agent) => agent.id === event.agentId && agent.data.project === event.projectId
+    ? { ...agent, data: applyEvent(agent.data, event) }
+    : agent);
+}
+
+function applyEvent(current: AgentData, event: RuntimeEvent): AgentData {
+  const data = { ...current, origin: event.origin, sessionId: event.sessionId };
+  if (event.sessionId !== current.sessionId) {
+    data.events = [];
+    // A conversation that is opened again began long before this event.
+    data.historyMissing = event.sequence > 1;
+    // The agent still has the status of its previous session, which can be a failure.
+    data.status = agentStatusByRuntimeStatus.starting;
+    data.sessionStatus = 'starting';
+  }
+  if (event.type === 'session.status_changed') {
+    data.status = agentStatusByRuntimeStatus[event.status];
+    data.sessionStatus = event.status;
+    // Nobody is waiting for these answers once the agent is not working. And once it works again,
+    // an earlier failure of the same session no longer explains its state.
+    if (isBusy({ status: data.status, sessionStatus: event.status })) data.lastFailure = undefined;
+    else {
+      data.actions = data.actions?.filter((action) => !action.resolvable);
+      data.events = data.events.map((entry) => entry.question?.status === 'pending'
+        ? { ...entry, question: { ...entry.question, status: 'cancelled' } }
         : entry);
-      data.actions = data.actions?.filter((action) => action.id !== event.questionId);
     }
-    return { ...agent, data };
-  });
+  }
+  if (event.type === 'message.created') appendEntry(data, { id: event.eventId, type: event.role === 'user' ? 'user' : 'assistant', content: event.content });
+  if (event.type === 'activity.reported') {
+    appendEntry(data, {
+      id: event.eventId,
+      type: 'activity',
+      content: event.summary,
+      tool: event.tool,
+      callKey: event.callId && callKey(event.sessionId, event.callId),
+      // The reasoning comes complete, without a result later.
+      result: event.output ? { status: 'completed', output: event.output, truncated: event.truncated ?? false } : undefined,
+    });
+  }
+  if (event.type === 'tool.completed') {
+    // The call can be older than the events that were loaded, and then there is nothing to update.
+    const key = callKey(event.sessionId, event.callId);
+    const { status, output, truncated } = event;
+    data.events = data.events.map((entry) => entry.callKey === key ? { ...entry, result: { status, output, truncated } } : entry);
+  }
+  if (event.type === 'session.failed') {
+    appendEntry(data, { id: event.eventId, type: 'error', content: event.message });
+    data.lastFailure = { sessionId: event.sessionId, message: event.message, occurredAt: event.occurredAt };
+  }
+  if (event.type === 'approval.requested') {
+    const action = approvalAction({ id: event.approvalId, title: event.title, summary: event.summary, tool: event.tool });
+    data.actions = [...(data.actions ?? []).filter((current) => current.id !== action.id), action];
+  }
+  if (event.type === 'approval.resolved') {
+    data.actions = data.actions?.filter((action) => action.id !== event.approvalId);
+  }
+  if (event.type === 'question.requested') {
+    const action = questionAction({ id: event.questionId, questions: event.questions });
+    data.actions = [...(data.actions ?? []).filter((current) => current.id !== action.id), action];
+    appendEntry(data, questionEntry(event.questionId, { questions: event.questions, status: 'pending' }));
+  }
+  if (event.type === 'question.resolved') {
+    const questions = data.actions?.find((action) => action.id === event.questionId)?.questions;
+    // The request can be older than the events that were loaded.
+    if (questions && !data.events.some((entry) => entry.id === event.questionId)) {
+      appendEntry(data, questionEntry(event.questionId, { questions, status: 'pending' }));
+    }
+    const { resolution: status, answers, response } = event;
+    data.events = data.events.map((entry) => entry.id === event.questionId && entry.question
+      ? { ...entry, question: { ...entry.question, status, answers, response } }
+      : entry);
+    data.actions = data.actions?.filter((action) => action.id !== event.questionId);
+  }
+  return data;
 }
 
 /** Links the agent to the session that was just created. Its first events can arrive before the
  * response that creates it, and they know better: a session can already have failed. */
 export function applyStartedSession(data: AgentData, session: Pick<RuntimeSession, 'id' | 'status'>, task: string): AgentData {
   if (data.sessionId === session.id) return { ...data, task };
-  return { ...data, task, sessionId: session.id, sessionStatus: session.status, status: 'Working' };
+  return { ...data, task, sessionId: session.id, sessionStatus: session.status, status: 'Working', events: [], historyMissing: false };
+}
+
+/** Shows a conversation of the history as the current one. Its event can arrive before the response
+ * that reopens it, and then there is nothing to change. */
+export function applyReopenedSession(data: AgentData, session: Pick<RuntimeSession, 'id' | 'status' | 'origin'>): AgentData {
+  if (data.sessionId === session.id && data.sessionStatus !== 'cancelled') return data;
+  return { ...data, sessionId: session.id, sessionStatus: session.status, origin: session.origin, status: agentStatusByRuntimeStatus[session.status], events: [], historyMissing: true };
+}
+
+/** The timeline of a whole conversation of an agent. */
+export function conversationEntries(data: AgentData, events: RuntimeEvent[]): TimelineEntry[] {
+  return events.reduce(applyEvent, { ...data, sessionId: events[0]?.sessionId, events: [], actions: [] }).events;
+}
+
+/** Completes the current conversation with all of its events. */
+export function applyHistory(data: AgentData, sessionId: string, events: RuntimeEvent[]): AgentData {
+  if (data.sessionId !== sessionId) return data;
+  const entries = conversationEntries(data, events);
+  const loaded = new Set(entries.map((entry) => entry.id));
+  // Something can have arrived while the others were loading.
+  const later = data.events.filter((entry) => !loaded.has(entry.id));
+  const task = entries.find((entry) => entry.type === 'user')?.content ?? data.task;
+  return { ...data, task, events: [...entries, ...later], historyMissing: false };
 }
 
 export function approvalAction(approval: Pick<ApiApproval, 'id' | 'title' | 'summary'> & { tool?: ApiApproval['tool'] }): AgentAction {

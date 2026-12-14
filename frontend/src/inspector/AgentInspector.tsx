@@ -1,5 +1,5 @@
-import { Archive, ArrowRight, Ellipsis, Maximize2, PanelRight, Square, SquarePen, Trash2, X } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { Archive, ArrowRight, Ellipsis, History, Maximize2, PanelRight, Square, SquarePen, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 
 import { AgentFace } from '../agents/AgentFace';
 import type { AgentNode } from '../types/canvas';
@@ -7,6 +7,7 @@ import { AgentState } from '../conversation/AgentState';
 import type { ModelOption } from '../api/contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { QuestionReply } from '../conversation/PendingQuestion';
+import { ConversationHistory, type HistoryApi } from '../history/ConversationHistory';
 import { MenuButton, type MenuItem } from '../menu/Menu';
 import { isBusy, needsNewSession } from '../runtime/session';
 import { ActivityTab } from './ActivityTab';
@@ -18,6 +19,7 @@ import {
 } from './state';
 
 type AgentInspectorProps = {
+  api: HistoryApi;
   agent: AgentNode;
   docked: boolean;
   models: ModelOption[];
@@ -28,6 +30,7 @@ type AgentInspectorProps = {
   onPreferencesChange: (agentId: string, preferences: AgentPreferences) => void;
   onStop: (agentId: string) => void;
   onNewConversation: (agentId: string) => void;
+  onContinueConversation: (agentId: string, sessionId: string) => Promise<void>;
   onArchive: (agentId: string) => void;
   onDelete: (agentId: string) => void;
   onRestoreWorkspace: (agentId: string) => void;
@@ -42,6 +45,7 @@ type AgentScopedAction =
   | { type: 'clear-instruction' };
 
 export function AgentInspector({
+  api,
   agent,
   docked,
   models,
@@ -52,6 +56,7 @@ export function AgentInspector({
   onPreferencesChange,
   onStop,
   onNewConversation,
+  onContinueConversation,
   onArchive,
   onDelete,
   onRestoreWorkspace,
@@ -59,6 +64,8 @@ export function AgentInspector({
   onResolveApproval,
   onResolveQuestion,
 }: AgentInspectorProps) {
+  // Of one agent, so another one opens with its conversation.
+  const [historyOf, setHistoryOf] = useState<string | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
@@ -84,7 +91,8 @@ export function AgentInspector({
   const busy = isBusy(agent.data);
   const disabledReason = busy ? 'Stop the agent first' : undefined;
   const menuItems: MenuItem[] = [
-    ...(needsNewSession(agent.data) ? [] : [{ label: 'New conversation', icon: SquarePen, disabledReason, onSelect: () => onNewConversation(agent.id) }]),
+    ...(needsNewSession(agent.data) ? [] : [{ label: 'New conversation', icon: SquarePen, disabledReason, onSelect: () => { setHistoryOf(null); onNewConversation(agent.id); } }]),
+    { label: 'History', icon: History, onSelect: () => { dispatchForAgent({ type: 'set-tab', tab: 'Activity' }); setHistoryOf(agent.id); } },
     { label: 'Archive', icon: Archive, disabledReason, onSelect: () => onArchive(agent.id) },
     { label: 'Delete', icon: Trash2, disabledReason, danger: true, onSelect: () => onDelete(agent.id) },
   ];
@@ -138,7 +146,12 @@ export function AgentInspector({
         ))}
       </nav>
       <div className="inspector-body">
-        {session.activeTab === 'Activity' && (
+        {session.activeTab === 'Activity' && historyOf === agent.id && (
+          <div className="inspector-activity" role="tabpanel" aria-label="Activity">
+            <ConversationHistory key={agent.id} agent={agent} api={api} onContinue={(sessionId) => onContinueConversation(agent.id, sessionId)} onClose={() => setHistoryOf(null)} />
+          </div>
+        )}
+        {session.activeTab === 'Activity' && historyOf !== agent.id && (
           <ActivityTab
             agent={agent}
             draft={session.instructionDraft}

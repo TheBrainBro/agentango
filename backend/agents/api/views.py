@@ -2,6 +2,7 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Count, F, OuterRef, Q, RowRange, Subquery, Window
 from django.http import StreamingHttpResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
@@ -22,6 +23,7 @@ from agents.api.serializers import (
     QuestionSerializer,
     RepositorySerializer,
     SessionSerializer,
+    SessionSummarySerializer,
 )
 from agents.models import (
     Agent,
@@ -41,6 +43,7 @@ from agents.runtime import (
     cancel_session,
     close_idle_sessions,
     provider_catalog,
+    reopen_session,
     resolve_approval,
     resolve_question,
     restore_workspace,
@@ -67,8 +70,38 @@ from agents.services.workspace import (
     workspace_status,
 )
 
-# How much history the interface loads at first.
+# How much of each conversation the interface loads at first.
 BOOTSTRAP_EVENTS = 500
+
+
+def current_sessions(project_id, agents):
+    """The conversation that each agent shows: the open one, or the last one that ended."""
+    sessions = Session.objects.for_project(project_id).order_by(
+        F("ended_at").desc(nulls_first=True), "-started_at", "id"
+    )
+    current = {}
+    for session in sessions.filter(agent__in=agents):
+        current.setdefault(session.agent_id, session)
+    return list(current.values())
+
+
+def latest_events(project_id, sessions):
+    """The last events of each session, with the results of their tools.
+
+    Results come with their calls, and do not take the place of older history."""
+    later_events = Window(
+        Count("id", filter=~Q(type="tool.completed")),
+        partition_by=F("session_id"),
+        order_by="session_sequence",
+        frame=RowRange(start=1),
+    )
+    return (
+        Event.objects.for_project(project_id)
+        .filter(session__in=sessions)
+        .annotate(later_events=later_events)
+        .filter(later_events__lt=BOOTSTRAP_EVENTS)
+        .order_by("project_sequence")
+    )
 
 
 class CommandSerializer(serializers.Serializer):
@@ -176,7 +209,7 @@ class ProjectBootstrapView(APIView):
                 .exclude(status="archived")
                 .order_by("name", "id")
             )
-            sessions = list(Session.objects.for_project(project.id).order_by("-started_at", "id"))
+            sessions = current_sessions(project.id, agents)
             approvals = list(
                 Approval.objects.for_project(project.id)
                 .filter(status="pending")
@@ -191,18 +224,7 @@ class ProjectBootstrapView(APIView):
             )
             project_cursor = ProjectEventCursor.objects.filter(project=project).first()
             cursor = project_cursor.next_sequence - 1 if project_cursor else 0
-            project_events = Event.objects.for_project(project.id)
-            # Results come with their calls, and do not take the place of older history.
-            first_loaded = (
-                project_events.exclude(type="tool.completed")
-                .order_by("-project_sequence")
-                .values_list("project_sequence", flat=True)[BOOTSTRAP_EVENTS - 1 : BOOTSTRAP_EVENTS]
-            )
-            events = list(
-                project_events.filter(project_sequence__gte=next(iter(first_loaded), 0)).order_by(
-                    "project_sequence"
-                )
-            )
+            events = list(latest_events(project.id, sessions))
         return Response(
             {
                 "project": ProjectSerializer(project).data,
@@ -345,12 +367,15 @@ class AgentWorkspaceRestoreView(APIView):
 class SessionListView(APIView):
     def get(self, request, project_id):
         project_or_404(project_id)
+        messages = Message.objects.filter(session=OuterRef("pk"), role="user")
+        first_message = messages.order_by("event__session_sequence").values("content")[:1]
         queryset = filtered(
             Session.objects.for_project(project_id),
             request,
             {"agentId": "agent_id", "status": "status"},
         ).order_by("-started_at", "id")[: page_limit(request)]
-        return Response({"results": SessionSerializer(queryset, many=True).data})
+        queryset = queryset.annotate(first_message=Subquery(first_message))
+        return Response({"results": SessionSummarySerializer(queryset, many=True).data})
 
     def post(self, request, project_id):
         project_or_404(project_id)
@@ -395,6 +420,15 @@ class SessionResumeView(APIView):
             **serializer.validated_data,
         )
         return Response(SessionSerializer(resumed).data, status=status.HTTP_202_ACCEPTED)
+
+
+class SessionReopenView(APIView):
+    def post(self, request, project_id, session_id):
+        session = get_object_or_404(Session.objects.for_project(project_id), id=session_id)
+        reopened = reopen_session(
+            project_id=project_id, agent_id=session.agent_id, session_id=session.id
+        )
+        return Response(SessionSerializer(reopened).data)
 
 
 class SessionStopView(APIView):

@@ -10,6 +10,11 @@ export function isVisibleEntry(entry: TimelineEntry): boolean {
   return entry.type !== 'activity' || !internalSteps.test(entry.content.trim());
 }
 
+/** What the chat shows: the current conversation, or nothing once the user closes it. */
+export function currentEntries({ events, sessionStatus }: Pick<AgentData, 'events' | 'sessionStatus'>): TimelineEntry[] {
+  return sessionStatus === 'cancelled' ? [] : events.filter(isVisibleEntry);
+}
+
 /** The task of the open session, or null when the agent can take a new one. */
 export function currentTask(data: AgentData): string | null {
   return data.status === 'Idle' && needsNewSession(data) ? null : data.task;

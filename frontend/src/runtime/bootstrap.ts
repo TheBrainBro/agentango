@@ -7,9 +7,7 @@ import { isSessionEnded } from './session';
 
 export function nodeFromApi(agent: ApiAgent, bootstrap: ProjectBootstrap, position: XYPosition): AgentNode {
   const repository = bootstrap.repositories.find((item) => item.id === agent.repositoryId);
-  // Newest first. A reopened conversation can be older than one that ended.
-  const sessions = bootstrap.sessions.filter((item) => item.agentId === agent.id);
-  const session = sessions.find((item) => !isSessionEnded(item.status)) ?? sessions[0];
+  const session = bootstrap.sessions.find((item) => item.agentId === agent.id);
   const firstTask = session
     ? bootstrap.events.find((event) => event.sessionId === session.id && event.type === 'message.created' && event.role === 'user')
     : undefined;
@@ -61,9 +59,5 @@ export function nodesFromBootstrap(bootstrap: ProjectBootstrap): AgentNode[] {
     x: 180 + (index % columns) * 340,
     y: 180 + Math.floor(index / columns) * 260,
   }));
-  return bootstrap.events.reduce(applyRuntimeEvent, base).map((agent, index) => {
-    // The replay can end in an older session when the newest one has no events yet.
-    const { status, origin, sessionId, sessionStatus } = base[index].data;
-    return { ...agent, data: { ...agent.data, status, origin, sessionId, sessionStatus } };
-  });
+  return bootstrap.events.reduce(applyRuntimeEvent, base);
 }

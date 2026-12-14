@@ -30,6 +30,10 @@ logger = logging.getLogger(__name__)
 
 QUESTION_TOOL = "AskUserQuestion"
 STOPPED_MESSAGE = "The user stopped the agent."
+CONVERSATION_GONE = (
+    "Claude Code no longer keeps this conversation, so it cannot continue. "
+    "Start a new one. You can still read this one in History."
+)
 
 TOOL_KINDS = {
     "Bash": "command",
@@ -115,7 +119,13 @@ class ClaudeCodeProvider(SessionProvider):
                 extra_args={"thinking-display": "summarized"},
             )
         )
-        await self.client.connect()
+        try:
+            await self.client.connect()
+        except ResultError as error:
+            # Claude Code deletes the old ones.
+            if resume_id and "No conversation found" in str(error):
+                raise RuntimeError(CONVERSATION_GONE) from error
+            raise
         if self.cancelled:
             await self._close()
             return

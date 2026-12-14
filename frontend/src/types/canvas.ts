@@ -87,7 +87,10 @@ export type AgentData = {
   status: AgentStatus;
   task: string;
   definition: string;
+  /** The ones of the current conversation. The others are in its history. */
   events: TimelineEntry[];
+  /** The current conversation is older than its first event here, and the rest has to be loaded. */
+  historyMissing?: boolean;
   actions?: AgentAction[];
   origin: DataOrigin;
   sessionId?: string;

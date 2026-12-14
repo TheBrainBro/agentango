@@ -61,7 +61,8 @@ import { loadProjectOrder, saveProjectOrder, sortProjects } from './projects/ord
 import { normalizeTheme, type Theme } from './theme';
 import type { AgentEdge, AgentNode, AgentWorkspace } from './types/canvas';
 import { nodeFromApi, nodesFromBootstrap } from './runtime/bootstrap';
-import { applyRuntimeEvent, applyStartedSession } from './runtime/projection';
+import { applyReopenedSession, applyRuntimeEvent, applyStartedSession } from './runtime/projection';
+import { useMissingHistory } from './runtime/useMissingHistory';
 import { PreferenceChanges } from './runtime/PreferenceChanges';
 import { isReady, selectedAfterCheck } from './agents/providers';
 import { useProviders } from './agents/useProviders';
@@ -134,6 +135,7 @@ function App() {
       return provider === current.provider ? current : { ...current, provider, model: '', reasoningEffort: '', approvalMode: 'ask' };
     });
   }, []);
+  const showHistoryError = useCallback((error: unknown) => setRuntimeError(runtimeErrorMessage(error)), []);
   const showProvidersError = useCallback((error: unknown) => setProvidersError(runtimeErrorMessage(error)), []);
   // On its own, because asking the providers for their models takes longer than the projects.
   const { providers, checkProviders } = useProviders(api, { choosing: creating, onChecked: updateDraftProvider, onError: showProvidersError });
@@ -191,6 +193,8 @@ function App() {
     setNodes((current) => current.map((node) => node.id === agentId ? { ...node, data: { ...node.data, workspace } } : node));
   }, []);
   useAgentWorkspace(api, agent ?? (view === 'Focus' ? focusAgent : undefined), showWorkspace);
+
+  useMissingHistory(api, nodes, setNodes, showHistoryError);
 
   const loadLocalData = useCallback(async () => {
       const availableProjects = await api.projects();
@@ -532,6 +536,13 @@ function App() {
       .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
+  const continueConversation = async (agentId: string, sessionId: string) => {
+    const target = nodes.find((node) => node.id === agentId);
+    if (!target) return;
+    const session = await api.reopenSession(target.data.project, sessionId);
+    setNodes((current) => current.map((node) => node.id === agentId ? { ...node, data: applyReopenedSession(node.data, session) } : node));
+  };
+
   const removeAgentFromView = (agentId: string) => {
     setNodes((current) => current.filter((node) => node.id !== agentId));
     setEdges((current) => current.filter((edge) => edge.source !== agentId && edge.target !== agentId));
@@ -688,6 +699,7 @@ function App() {
           </AgentCanvas>
         ) : view === 'Focus' ? (
           <FocusView
+            api={api}
             agent={focusAgent}
             highlightedActionId={selectedAction}
             models={focusAgent ? modelsOf(focusAgent) : []}
@@ -698,6 +710,7 @@ function App() {
             onPreferencesChange={changePreferences}
             onStop={stopAgent}
             onNewConversation={closeConversation}
+            onContinueConversation={continueConversation}
             onArchive={archiveAgent}
             onDelete={setDeletingAgent}
             onRestoreWorkspace={restoreWorkspace}
@@ -734,6 +747,7 @@ function App() {
       )}
       {agent && inspectorSession && (
         <AgentInspector
+          api={api}
           agent={agent}
           docked={inspectorState.docked}
           models={modelsOf(agent)}
@@ -744,6 +758,7 @@ function App() {
           onPreferencesChange={changePreferences}
           onStop={stopAgent}
           onNewConversation={closeConversation}
+          onContinueConversation={continueConversation}
           onArchive={archiveAgent}
           onDelete={setDeletingAgent}
           onRestoreWorkspace={restoreWorkspace}
