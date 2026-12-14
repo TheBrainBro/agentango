@@ -56,8 +56,16 @@ branch of the agent ignores too, or the agent could commit a secret.
 If the codebase is a folder inside a repository, the worktree has the whole repository and the agent
 works in that same folder. Without a repository, or without commits, agents work in the project folder.
 
-Nothing removes a worktree or its branch, not even deleting the agent or the project, because they can
-have work that is nowhere else. `git worktree remove` deletes ignored files without asking.
+A worktree can have work that is nowhere else, so archiving an agent or deleting a project keeps it.
+Deleting an agent removes it only if the user asks for it, and never with changes that are not
+committed. `git worktree remove` does not mention two other losses, so `describe_removal` checks them:
+commits that are in no branch prevent it, and the ignored files that are only there are listed first.
+The branch that Agentango created goes too, unless it has commits that no other branch has. A remote
+copy of it does not count. Any other branch stays.
+
+When the folder was deleted by hand, `restore_worktree` creates it again in the branch where the agent
+was, which Git remembers. The process of an idle conversation closes first, because it is still in the
+folder that does not exist.
 
 ## Events
 
@@ -223,8 +231,7 @@ process inside one.
 
 - Agents without their own worktree share the folder of their codebase, and an agent cannot change from
   one to the other.
-- Worktrees that are not needed anymore are removed by hand, and one whose folder was deleted has to be
-  created again by hand. Both are the next part of #19.
+- The worktrees of archived agents and of deleted projects are removed by hand.
 - Worktrees separate the files, not what runs: agents with the same `.env` use the same ports and the
   same databases. Submodules are not downloaded.
 - Provider processes end with the backend. A turn that was interrupted does not continue on its own:

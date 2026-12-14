@@ -30,6 +30,7 @@ type AgentInspectorProps = {
   onNewConversation: (agentId: string) => void;
   onArchive: (agentId: string) => void;
   onDelete: (agentId: string) => void;
+  onRestoreWorkspace: (agentId: string) => void;
   onOpenFocus: () => void;
   onResolveApproval: (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => void;
   onResolveQuestion: (agentId: string, questionId: string, reply: QuestionReply) => Promise<boolean>;
@@ -53,6 +54,7 @@ export function AgentInspector({
   onNewConversation,
   onArchive,
   onDelete,
+  onRestoreWorkspace,
   onOpenFocus,
   onResolveApproval,
   onResolveQuestion,
@@ -142,6 +144,7 @@ export function AgentInspector({
             draft={session.instructionDraft}
             answerDrafts={session.answerDrafts}
             models={models}
+            onRestoreWorkspace={() => onRestoreWorkspace(agent.id)}
             onPreferencesChange={(preferences) => onPreferencesChange(agent.id, preferences)}
             onDraftChange={(value) =>
               dispatchForAgent({ type: 'set-instruction', value })

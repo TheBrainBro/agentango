@@ -44,13 +44,16 @@ Both are created with its first task, from the branch you choose. Git only bring
   file at the root of the repository, with the syntax of `.gitignore`. Only ignored files are copied.
 - Dependencies, such as `node_modules` or a virtual environment, have to be installed there.
 
-Archiving or deleting an agent, or its project, never removes its folder or its branch. When you do
-not need them anymore, run this in your repository:
+Archiving an agent, or deleting a project, never removes a folder or a branch. When you delete an agent
+you can also delete its folder, if everything in it is committed. Its branch goes too, unless it has
+commits of its own. For the folders that stayed, run this in your repository:
 
 ```sh
 git worktree remove <folder>   # it also deletes the ignored files of that folder, such as .env
 git branch -d <branch>
 ```
+
+If you delete the folder of an agent by hand, the app offers to create it again from its branch.
 
 ## Requirements
 

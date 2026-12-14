@@ -1,10 +1,12 @@
 """Where each agent works: the folder of its codebase, or its own Git branch and worktree."""
 
+import filecmp
 import logging
 import os
 import shutil
 import threading
 from collections import defaultdict
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,6 +43,23 @@ class Checkout:
     subfolder: str
     # Shared by every worktree of the same repository.
     common_dir: Path
+
+
+class WorktreeGone(ValidationError):
+    """The folder of a worktree does not exist."""
+
+    def __init__(self, reason, lost=None):
+        super().__init__({"workspace": reason})
+        # What it takes to create it again, or None when it is not possible.
+        self.lost = lost
+
+
+@dataclass(frozen=True)
+class LostWorktree:
+    root: Path
+    # Where the agent was: a branch or, without one, a commit.
+    branch: str | None
+    commit: str
 
 
 def resolve_codebase(value):
@@ -108,7 +127,7 @@ def open_workspace(agent):
     try:
         checkout = _checkout_of(agent.repository)
     except GitError as error:
-        raise ValidationError({"workspace": f"The worktree cannot be used. {error}"}) from error
+        raise _unusable(error) from error
     with _lock_of(checkout):
         # Another request can have created it in the meantime.
         agent.refresh_from_db(fields=WORKSPACE_FIELDS)
@@ -127,6 +146,7 @@ def workspace_status(agent):
         "branch": agent.branch or None,
         "uncommittedChanges": None,
         "problem": None,
+        "canRestore": False,
     }
     # Its worktree is created with its first task.
     if not agent.working_folder:
@@ -137,11 +157,164 @@ def workspace_status(agent):
         elif not _is_repository(agent.working_folder):
             return result
         branch, changes = _status(agent.working_folder)
+    except WorktreeGone as error:
+        branch = error.lost.branch if error.lost else result["branch"]
+        problem = " ".join(error.messages)
+        return {**result, "branch": branch, "problem": problem, "canRestore": bool(error.lost)}
     except ValidationError as error:
         return {**result, "problem": " ".join(error.messages)}
     except GitError as error:
         return {**result, "problem": f"Git cannot read this folder. {error}"}
     return {**result, "branch": branch, "uncommittedChanges": changes}
+
+
+def restore_worktree(agent):
+    """Create again the worktree whose folder was deleted, where the agent was.
+
+    What was not committed there cannot come back."""
+    with _own_checkout(agent) as checkout:
+        try:
+            _require_own_worktree(agent, checkout)
+        except WorktreeGone as error:
+            if error.lost is None:
+                raise
+            lost = error.lost
+        else:
+            raise ValidationError({"workspace": "The folder of this agent already exists."})
+        try:
+            _add_again(checkout, lost)
+        except GitError as error:
+            raise ValidationError(
+                {"workspace": f"The folder could not be created again. {error}"}
+            ) from error
+        try:
+            _copy_ignored_files(checkout.root, lost.root)
+        except (GitError, OSError) as error:
+            # The agent can work, so the folder stays.
+            reason = f"The folder is back, but its ignored files could not be copied. {error}"
+            raise ValidationError({"workspace": reason}) from error
+
+
+def describe_removal(agent):
+    """Whether the worktree of an agent can be deleted without losing work, and what goes."""
+    result = {"available": False, "reason": None, "ignoredFiles": [], "keptBranches": []}
+    try:
+        with _own_checkout(agent) as checkout:
+            own = _require_removable(agent, checkout)
+            return {
+                **result,
+                "available": True,
+                "ignoredFiles": _only_there(checkout.root, own.root),
+                "keptBranches": _kept_branches(agent, checkout, own),
+            }
+    except ValidationError as error:
+        return {**result, "reason": " ".join(error.messages)}
+    except GitError as error:
+        return {**result, "reason": f"Git cannot read its folder. {error}"}
+
+
+def remove_worktree(agent):
+    """Delete the worktree of an agent, and its branch if it does not have commits of its own."""
+    with _own_checkout(agent) as checkout:
+        try:
+            own = _require_removable(agent, checkout)
+            kept = _kept_branches(agent, checkout, own)
+            # Without --force, so Git also checks that everything is committed.
+            run_git(
+                checkout.root,
+                "worktree",
+                "remove",
+                str(own.root),
+                timeout=CHECKOUT_TIMEOUT_SECONDS,
+            )
+        except GitError as error:
+            raise ValidationError(
+                {"workspace": f"The folder could not be deleted. {error}"}
+            ) from error
+        if agent.branch not in kept and agent.branch in _local_branches(checkout):
+            try:
+                run_git(checkout.root, "branch", "--delete", "--force", agent.branch)
+            except GitError:
+                # Such as a branch that the user has in another worktree.
+                logger.warning("Could not remove the branch %s", agent.branch, exc_info=True)
+        # If the agent is not deleted after all, its next task creates another worktree.
+        Agent.objects.filter(id=agent.id, project_id=agent.project_id).update(
+            workspace_path="", branch="", base_commit=""
+        )
+
+
+@contextmanager
+def _own_checkout(agent):
+    """The repository of an agent with a worktree, while no other command changes its worktrees."""
+    if agent.workspace_mode != WorkspaceMode.WORKTREE:
+        raise ValidationError({"workspace": "This agent works in the folder of the project."})
+    try:
+        checkout = _checkout_of(agent.repository)
+    except GitError as error:
+        raise _unusable(error) from error
+    with _lock_of(checkout):
+        agent.refresh_from_db(fields=WORKSPACE_FIELDS)
+        if not agent.workspace_path:
+            raise ValidationError({"workspace": "This agent does not have a folder yet."})
+        yield checkout
+
+
+def _require_removable(agent, checkout):
+    """The worktree of the agent, if nothing that is not committed would be lost."""
+    own = _require_own_worktree(agent, checkout)
+    branch, changes = _status(own.root)
+    if changes:
+        raise ValidationError({"workspace": "It has changes that are not committed."})
+    # Git deletes these without asking.
+    if branch is None and _count_commits(own.root, "HEAD", "--branches", "--remotes", "--tags"):
+        raise ValidationError({"workspace": "It has commits that are not in any branch."})
+    return own
+
+
+def _kept_branches(agent, checkout, own):
+    """The branches that stay: the one the agent is in, and its first one if it has commits."""
+    current = _status(own.root)[0]
+    kept = [current] if current and current != agent.branch else []
+    # It can be renamed or deleted by now.
+    if agent.branch not in _local_branches(checkout):
+        return kept
+    # The copy of a remote does not count, because it goes away when it is merged there.
+    others = (
+        f"--exclude={agent.branch}",
+        "--branches",
+        f"--exclude=*/{agent.branch}",
+        "--remotes",
+        "--tags",
+    )
+    if _count_commits(checkout.root, f"refs/heads/{agent.branch}", *others):
+        kept.append(agent.branch)
+    return kept
+
+
+def _count_commits(folder, revision, *others):
+    """How many commits of a revision are not in the other ones."""
+    return int(run_git(folder, "rev-list", "--count", revision, "--not", *others))
+
+
+def _only_there(source, root):
+    """The ignored files and folders of a worktree that are not the same in the project folder."""
+    output = run_git(
+        root,
+        *("ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"),
+        timeout=CHECKOUT_TIMEOUT_SECONDS,
+    )
+    return [
+        path.encode("utf-8", "replace").decode()
+        for path in _split(output)
+        if not _same_file(source / path, root / path)
+    ]
+
+
+def _same_file(one, other):
+    try:
+        return one.is_file() and filecmp.cmp(one, other, shallow=False)
+    except OSError:
+        return False
 
 
 def _is_repository(folder):
@@ -261,11 +434,7 @@ def _status(folder):
 def _require_own_worktree(agent, checkout):
     path = agent.workspace_path
     if not os.path.isdir(path):
-        reason = (
-            f"The folder of this agent does not exist: {path}. If you moved it, move it back. If "
-            f"it was deleted, its commits are still in the branch {agent.branch}."
-        )
-        raise ValidationError({"workspace": reason})
+        raise _worktree_gone(agent, checkout)
     try:
         own = _find_checkout(path)
     except GitError:
@@ -274,6 +443,57 @@ def _require_own_worktree(agent, checkout):
     if own is None or own.common_dir != checkout.common_dir or own.root == checkout.root:
         reason = f"The folder of this agent is not a worktree of its project anymore: {path}"
         raise ValidationError({"workspace": reason})
+    return own
+
+
+def _worktree_gone(agent, checkout):
+    path = Path(agent.workspace_path)
+    root = path
+    reason = f"The folder of this agent does not exist: {path}."
+    if checkout.subfolder:
+        root = path.parents[len(Path(checkout.subfolder).parts) - 1]
+    if os.path.lexists(root):
+        return WorktreeGone(f"{reason} Its worktree is still in {root}.")
+    reason += " If you moved it, move it back."
+    try:
+        lost = _find_lost(agent, checkout, root)
+    except GitError as error:
+        return WorktreeGone(f"{reason} {error}")
+    if lost is None:
+        return WorktreeGone(f"{reason} Its branch {agent.branch} does not exist either.")
+    place = f"the branch {lost.branch}" if lost.branch else f"the commit {lost.commit[:10]}"
+    return WorktreeGone(f"{reason} If it was deleted, its commits are still in {place}.", lost)
+
+
+def _find_lost(agent, checkout, root):
+    for entry in _registered_worktrees(checkout):
+        # Git remembers where it was, which can be another branch than the first one.
+        if Path(entry["worktree"]) == root and set(entry["HEAD"]) != {"0"}:
+            branch = entry.get("branch", "").removeprefix("refs/heads/") or None
+            return LostWorktree(root, branch, entry["HEAD"])
+    if agent.branch in _local_branches(checkout):
+        commit = _commit_of(checkout, f"refs/heads/{agent.branch}")
+        return LostWorktree(root, agent.branch, commit)
+    return None
+
+
+def _registered_worktrees(checkout):
+    output = run_git(checkout.root, "worktree", "list", "--porcelain", "-z")
+    for block in output.split("\0\0"):
+        lines = (line.partition(" ") for line in _split(block))
+        entry = {name: value for name, _, value in lines}
+        if "HEAD" in entry:
+            yield entry
+
+
+def _local_branches(checkout):
+    return run_git(
+        checkout.root, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"
+    ).splitlines()
+
+
+def _unusable(error):
+    return ValidationError({"workspace": f"The worktree cannot be used. {error}"})
 
 
 def _creation_error(error):
@@ -288,17 +508,7 @@ def _create_worktree(agent, checkout):
         _require_subfolder(checkout, commit, name)
         created_branch = _create_branch(checkout, agent, commit)
         created_folder = _create_folder(agent)
-        run_git(
-            checkout.root,
-            # A hook of the project could fail, or take minutes installing packages.
-            "-c",
-            "core.hooksPath=/dev/null",
-            "worktree",
-            "add",
-            str(created_folder),
-            created_branch,
-            timeout=CHECKOUT_TIMEOUT_SECONDS,
-        )
+        _add_worktree(checkout, created_folder, created_branch)
         _copy_ignored_files(checkout.root, created_folder)
         path = created_folder / checkout.subfolder
         _save_worktree(agent, path, created_branch, commit)
@@ -309,13 +519,33 @@ def _create_worktree(agent, checkout):
         raise
 
 
+def _add_worktree(checkout, *arguments):
+    run_git(
+        checkout.root,
+        # A hook of the project could fail, or take minutes installing packages.
+        "-c",
+        "core.hooksPath=/dev/null",
+        "worktree",
+        "add",
+        *map(str, arguments),
+        timeout=CHECKOUT_TIMEOUT_SECONDS,
+    )
+
+
+def _add_again(checkout, lost):
+    if lost.branch:
+        for entry in _registered_worktrees(checkout):
+            # With --force, Git would let two worktrees have the same branch.
+            same = entry.get("branch") == f"refs/heads/{lost.branch}"
+            if same and Path(entry["worktree"]) != lost.root:
+                raise GitError(f"The branch {lost.branch} is in use in {entry['worktree']}.")
+    target = [lost.branch] if lost.branch else ["--detach", lost.commit]
+    # Git still has the deleted folder registered, and --force is how it takes its place.
+    _add_worktree(checkout, "--force", lost.root, *target)
+
+
 def _create_branch(checkout, agent, commit):
-    taken = {
-        reference.casefold()
-        for reference in run_git(
-            checkout.root, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"
-        ).splitlines()
-    }
+    taken = {branch.casefold() for branch in _local_branches(checkout)}
     # Git cannot have a branch and a folder of branches with the same name.
     separator = "-" if BRANCH_PREFIX in taken else "/"
     name = f"{BRANCH_PREFIX}{separator}{_short_name(agent.name, 'agent')}"

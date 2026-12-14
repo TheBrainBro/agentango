@@ -246,6 +246,12 @@ class SessionProvider:
         )
         await self._finish()
 
+    async def release(self):
+        """Close the process of an idle conversation, which the next message opens again."""
+        async with self.turn_lock:
+            if not self.finished and not self.cancelled:
+                await self._finish()
+
     async def resolve_approval(self, approval_id, resolution):
         raise NotImplementedError
 

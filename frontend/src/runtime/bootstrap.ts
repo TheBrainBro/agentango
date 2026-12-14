@@ -35,6 +35,7 @@ export function nodeFromApi(agent: ApiAgent, bootstrap: ProjectBootstrap, positi
         branch: agent.branch || null,
         uncommittedChanges: null,
         problem: null,
+        canRestore: false,
       },
       status: session ? agentStatusByRuntimeStatus[session.status] : 'Idle',
       task: firstTask?.type === 'message.created' ? firstTask.content : agent.definition.split('\n')[0] || 'Ready for a new task',

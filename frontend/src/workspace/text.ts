@@ -12,7 +12,7 @@ export function shortPath(path: string): string {
 
 /** What stays on the computer when an agent is deleted or archived, or null without a worktree. */
 export function keptWorktree({ name, workspace }: Pick<AgentNode['data'], 'name' | 'workspace'>): string | null {
-  if (workspace?.mode !== 'worktree' || !workspace.path) return null;
+  if (workspace?.mode !== 'worktree' || !workspace.path || workspace.canRestore) return null;
   const changes = workspace.uncommittedChanges ? `, with ${countChanges(workspace.uncommittedChanges)}` : '';
   return `The folder and the branch of ${name} stay on your computer${changes}: ${workspace.path}`;
 }

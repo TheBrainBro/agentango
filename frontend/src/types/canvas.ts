@@ -60,6 +60,8 @@ export type AgentWorkspace = {
   branch: string | null;
   uncommittedChanges: number | null;
   problem: string | null;
+  /** Its folder was deleted, and it can be created again. */
+  canRestore: boolean;
 };
 
 export type AgentData = {

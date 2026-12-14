@@ -73,6 +73,7 @@ import type { ApiProvider, ProjectBootstrap } from './api/contracts';
 import { useAgentWorkspace } from './workspace/useAgentWorkspace';
 import { useRepositoryWorktrees } from './workspace/useRepositoryWorktrees';
 import { keptWorktree } from './workspace/text';
+import { DeleteAgentDialog } from './agents/DeleteAgentDialog';
 import { SettingsDialog } from './settings/SettingsDialog';
 
 const views = ['Inbox', 'Canvas', 'Focus'] as const;
@@ -111,6 +112,7 @@ function App() {
   const [relationshipNotice, setRelationshipNotice] = useState<string | null>(null);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [deletingAgent, setDeletingAgent] = useState<string | null>(null);
   const [creationError, setCreationError] = useState<string | null>(null);
   const [submittingAgent, setSubmittingAgent] = useState(false);
   const [providersError, setProvidersError] = useState<string | null>(null);
@@ -140,6 +142,7 @@ function App() {
   // The onboarding checks the providers itself, and shows its own error.
   const notice = runtimeError ?? (onboarding ? null : providersError);
 
+  const agentToDelete = nodes.find((node) => node.id === deletingAgent);
   const selectedAgent = nodes.find((node) => node.id === selected);
   const agent = inspectorOpen ? selectedAgent : undefined;
   const inspectorSession = agent
@@ -321,6 +324,7 @@ function App() {
 
   const createAgentInView = () => openCreation('toolbar', flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }));
 
+  const closeAgentDeletion = useCallback(() => setDeletingAgent(null), []);
   const closeProjectCreation = useCallback(() => setCreatingProject(false), []);
 
   const addProject = async (draft: ProjectDraft) => {
@@ -556,15 +560,20 @@ function App() {
       .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
-  const deleteAgent = async (agentId: string) => {
+  const deleteAgent = async (agentId: string, deleteWorktree: boolean) => {
     const target = nodes.find((node) => node.id === agentId);
     if (!target) return;
-    const kept = keptWorktree(await currentWorkspace(target));
-    const question = `Delete ${target.data.name} and all of its history permanently? This cannot be undone.`;
-    if (!window.confirm(kept ? `${question}\n\n${kept}` : question)) return;
+    await api.deleteAgent(target.data.project, agentId, deleteWorktree);
+    removeAgentFromView(agentId);
+    setDeletingAgent(null);
+  };
+
+  const restoreWorkspace = (agentId: string) => {
+    const target = nodes.find((node) => node.id === agentId);
+    if (!target || !window.confirm(`Create the folder of ${target.data.name} again? What was not committed in it does not come back. If you moved the folder, move it back instead.`)) return;
     setRuntimeError(null);
-    void api.deleteAgent(target.data.project, agentId)
-      .then(() => removeAgentFromView(agentId))
+    void api.restoreWorkspace(target.data.project, agentId)
+      .then((workspace) => showWorkspace(agentId, workspace))
       .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
@@ -690,7 +699,8 @@ function App() {
             onStop={stopAgent}
             onNewConversation={closeConversation}
             onArchive={archiveAgent}
-            onDelete={deleteAgent}
+            onDelete={setDeletingAgent}
+            onRestoreWorkspace={restoreWorkspace}
             onResolveApproval={resolveApproval}
             onResolveQuestion={resolveQuestion}
           />
@@ -735,7 +745,8 @@ function App() {
           onStop={stopAgent}
           onNewConversation={closeConversation}
           onArchive={archiveAgent}
-          onDelete={deleteAgent}
+          onDelete={setDeletingAgent}
+          onRestoreWorkspace={restoreWorkspace}
           onResolveApproval={resolveApproval}
           onResolveQuestion={resolveQuestion}
           onOpenFocus={() => {
@@ -762,6 +773,7 @@ function App() {
           onAddFolder={() => setEditingProject(projects.find((item) => item.name === creationDraft.project)?.id ?? null)}
         />
       )}
+      {agentToDelete && <DeleteAgentDialog key={agentToDelete.id} agent={agentToDelete} api={api} onCancel={closeAgentDeletion} onDelete={(deleteWorktree) => deleteAgent(agentToDelete.id, deleteWorktree)} />}
       {creatingProject && (
         <ProjectDialog
           existingProjects={projects}

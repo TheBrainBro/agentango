@@ -25,7 +25,7 @@ from agents.services.runtime_simulator import (
     start_simulated_session,
     stop_simulated_session,
 )
-from agents.services.workspace import open_workspace
+from agents.services.workspace import open_workspace, restore_worktree
 
 from .availability import claude_code_availability, codex_availability
 from .claude_code import ClaudeCodeProvider
@@ -214,6 +214,24 @@ def close_idle_sessions(*, project_id, agent_id=None):
     if wait(closing, timeout=CLOSE_TIMEOUT_SECONDS).not_done:
         reason = "The conversation is taking too long to close. Try again."
         raise ValidationError({"session": reason})
+
+
+def restore_workspace(*, project_id, agent_id):
+    """Create again the folder of an agent, which was deleted, and return the agent."""
+    agent = Agent.objects.select_related("repository").get(id=agent_id, project_id=project_id)
+    active = Session.objects.for_project(project_id).filter(agent_id=agent_id)
+    for session in active.exclude(status__in=TERMINAL_RUNTIME_STATUSES):
+        if session.status not in IDLE_STATUSES:
+            raise ValidationError({"workspace": "Stop this agent before creating its folder."})
+        provider = supervisor.get(session.id)
+        if provider is not None:
+            # Its process is still in the folder that was deleted, and would not see the new one.
+            closing = [supervisor.submit(provider, provider.release())]
+            if wait(closing, timeout=CLOSE_TIMEOUT_SECONDS).not_done:
+                reason = "The conversation is taking too long to close. Try again."
+                raise ValidationError({"session": reason})
+    restore_worktree(agent)
+    return agent
 
 
 def cancel_session(*, project_id, agent_id, session_id, command_id):

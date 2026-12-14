@@ -28,8 +28,10 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET projects/{id}/repositories/{id}/` | One codebase |
 | `GET projects/{id}/repositories/{id}/worktrees/` | Whether agents can have their own worktree of it: `available`, or the `reason` why not, `currentBranch` (`null` without one), `branches` and the number of `uncommittedChanges` |
 | `GET, POST projects/{id}/agents/` | List or create agents. Filters: `status`, `repositoryId` |
-| `GET, PATCH, DELETE projects/{id}/agents/{id}/` | Read, change, archive (`{"status": "archived"}`) or delete an agent |
-| `GET projects/{id}/agents/{id}/workspace/` | Where the agent works now, read from Git: `mode`, `path`, `branch`, `uncommittedChanges` and `problem`, the reason why its folder cannot be used |
+| `GET, PATCH, DELETE projects/{id}/agents/{id}/` | Read, change, archive (`{"status": "archived"}`) or delete an agent. `DELETE` with `?deleteWorktree=true` also deletes its worktree |
+| `GET projects/{id}/agents/{id}/workspace/` | Where the agent works now, read from Git: `mode`, `path`, `branch`, `uncommittedChanges`, `problem`, the reason why its folder cannot be used, and `canRestore`, if it can be created again |
+| `GET projects/{id}/agents/{id}/workspace/removal/` | Whether its worktree can be deleted: `available`, or the `reason` why not, the `ignoredFiles` that are only there and the `keptBranches` |
+| `POST projects/{id}/agents/{id}/workspace/restore/` | Create again the worktree of an agent whose folder was deleted. Returns the same as `workspace/` |
 | `GET, POST projects/{id}/sessions/` | List sessions, or start one with `agentId`, `instruction` and `commandId`. Filters: `agentId`, `status` |
 | `GET projects/{id}/sessions/{id}/` | One session |
 | `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction` and `commandId`. Reconnects the session if its process ended, with the backend or after a failure |
@@ -66,7 +68,9 @@ when it is idle or `disconnected`. While it has one, starting another or resumin
 Sending an instruction, resuming, stopping, cancelling and answering an approval or a question return
 `202`: the result arrives as events. An agent that is working cannot be archived or deleted. One that is
 idle can, and its conversation is closed first. Deleting it also deletes its history. Its
-worktree and its branch stay. When a session ends, is
+worktree and its branch stay, unless `deleteWorktree` is `true`. Then the first branch of the agent is
+deleted too, if it has no commits of its own. With changes that are not committed, or commits in no
+branch, it returns `422` and deletes nothing. When a session ends, is
 disconnected or finishes a turn, its unanswered approvals and questions become `cancelled`.
 
 ## Event stream

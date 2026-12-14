@@ -5,6 +5,8 @@ export type ApiProject = { id: string; name: string; slug: string; status: 'acti
 export type ApiRepository = { id: string; projectId: string; name: string; localPath: string; status: string };
 /** `reason` says why the agents of the codebase cannot have a worktree. */
 export type RepositoryWorktrees = { available: boolean; reason: string | null; currentBranch: string | null; branches: string[]; uncommittedChanges: number | null };
+/** What goes when the folder of an agent is deleted. `reason` says why it cannot be deleted. */
+export type WorktreeRemoval = { available: boolean; reason: string | null; ignoredFiles: string[]; keptBranches: string[] };
 export type ApprovalMode = 'ask' | 'auto_review';
 export type ModelOption = { id: string; name: string; description: string; reasoningEfforts: Array<{ id: string; description: string }>; approvalModes: ApprovalMode[]; older: boolean };
 export type ProviderConfiguration = { models: ModelOption[] };
