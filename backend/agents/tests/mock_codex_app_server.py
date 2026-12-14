@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json
+import os
 import sys
 import time
 
@@ -44,6 +45,7 @@ def complete_turn(turn_id, content="Mock Codex response"):
 approval_request_id = None
 question_request_id = None
 active_turn_id = None
+tools = None
 for raw_line in sys.stdin:
     message = json.loads(raw_line)
     method = message.get("method")
@@ -57,6 +59,7 @@ for raw_line in sys.stdin:
         error = {"code": -32600, "message": "no rollout found for thread id thread-deleted"}
         send({"id": request_id, "error": error})
     elif method in {"thread/start", "thread/resume"}:
+        tools = params.get("config")
         thread_id = params.get("threadId", "thread-mock")
         send({"id": request_id, "result": {"thread": {"id": thread_id}}})
     elif method == "config/read":
@@ -169,6 +172,8 @@ for raw_line in sys.stdin:
             complete_turn(active_turn_id, f"Model: {params['model']}")
         elif instruction == "say the preferences":
             complete_turn(active_turn_id, f"{params['effort']} {params['approvalsReviewer']}")
+        elif instruction == "say the tools":
+            complete_turn(active_turn_id, json.dumps([tools, os.environ["AGENTANGO_MCP_TOKEN"]]))
         elif instruction == "wait for cancellation":
             continue
         elif instruction == "run a long command":
