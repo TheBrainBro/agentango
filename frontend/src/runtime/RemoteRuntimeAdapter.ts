@@ -1,5 +1,5 @@
 import type { AgentangoApi } from '../api/client';
-import { subscribeToProjectEvents } from '../api/eventStream';
+import { subscribeToEvents } from '../api/eventStream';
 import type { AgentRuntimeAdapter, ApprovalResponseInput, ProviderCapabilities, QuestionResponseInput, RuntimeEventListener, RuntimeSession, SendInstructionInput, SessionCommandInput, StartSessionInput, Unsubscribe } from './contract';
 
 const capabilities: ProviderCapabilities = { start: 'supported', resume: 'supported', send: 'supported', cancel: 'supported', approvals: 'supported', messages: 'supported', artifacts: 'unsupported', usage: 'supported', externalSessions: 'unsupported' };
@@ -11,13 +11,9 @@ export class RemoteRuntimeAdapter implements AgentRuntimeAdapter {
   constructor(private api: AgentangoApi, private onConnectionError: (message: string) => void) {}
   setCursor(projectId: string, cursor: number): void { this.cursors.set(projectId, cursor); }
   getCapabilities(): ProviderCapabilities { return capabilities; }
-  subscribe(projectId: string, listener: RuntimeEventListener): Unsubscribe {
-    // Remember how far this project got, so subscribing again does not replay events already shown.
-    const track: RuntimeEventListener = (event) => {
-      this.cursors.set(projectId, event.projectSequence);
-      listener(event);
-    };
-    return subscribeToProjectEvents(this.api, projectId, this.cursors.get(projectId) ?? 0, track, this.onConnectionError).close;
+  subscribe(projectIds: string[], listener: RuntimeEventListener): Unsubscribe {
+    // The stream moves these cursors, so subscribing again does not replay events already shown.
+    return subscribeToEvents(this.api, projectIds, this.cursors, listener, this.onConnectionError).close;
   }
   async start(input: StartSessionInput): Promise<RuntimeSession> { return this.api.startSession(input.projectId, input.agentId, input.instruction, crypto.randomUUID()); }
   async resume(input: SessionCommandInput): Promise<RuntimeSession> { return this.api.resumeSession(input.projectId, input.sessionId, 'Continue the previous task.', input.commandId); }

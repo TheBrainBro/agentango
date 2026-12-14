@@ -126,9 +126,17 @@ The simulator (`services/runtime_simulator.py`) exists only for tests. Its event
 ## Frontend
 
 `GET bootstrap` returns the state of a project and its last 500 events, and the stream continues
-from there. `runtime/projection.ts` applies each event to the agents. If the stream skips a
-number, `api/eventStream.ts` asks the API for the missing events first. It also opens a new stream
-when the browser gives up on the old one, for example while the backend restarts.
+from there. `runtime/projection.ts` applies each event to the agents.
+
+One event stream follows all the projects, because the browser allows about 6 connections to the
+same server. `RemoteRuntimeAdapter` keeps the last `project_sequence` received from each project, and
+the stream is opened with all of them. When the connection fails, or a project is created or deleted,
+`api/eventStream.ts` opens another one from there. It does not leave it to the browser, which would
+repeat the first URL with old positions. In development, `dev/closeWithBackend.ts` makes the proxy of
+Vite close the stream when the backend stops. Otherwise the browser would not notice.
+
+In the backend, `services/event_stream.py` looks for new events with a short query per project,
+outside a transaction. They never mix, and a busy project does not hold back the others.
 
 An agent needs attention when its session waits for an approval or an answer, failed or lost its
 connection. Inbox lists all of them. The item of a stopped session is derived from the session status, not
@@ -189,4 +197,5 @@ process inside one.
   it waits for a message.
 - Relationships on the canvas do not deliver anything, and the interface says so. The coordination protocol is #21, and
   handoffs are #23.
-- The browser opens one event stream per project.
+- Each tab of the browser opens one event stream, so about 6 open tabs use all the connections that
+  the browser allows, and the app stops responding. Sharing one between tabs is #79.

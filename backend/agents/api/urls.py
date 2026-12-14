@@ -28,6 +28,7 @@ from .views import (
 urlpatterns = [
     path("csrf/", CsrfView.as_view()),
     path("providers/", ProviderListView.as_view()),
+    path("events/stream/", event_stream_view),
     path("projects/", ProjectListView.as_view()),
     path("projects/<uuid:project_id>/", ProjectDetailView.as_view()),
     path("projects/<uuid:project_id>/bootstrap/", ProjectBootstrapView.as_view()),
@@ -60,7 +61,6 @@ urlpatterns = [
         SessionCancelView.as_view(),
     ),
     path("projects/<uuid:project_id>/events/", EventListView.as_view()),
-    path("projects/<uuid:project_id>/events/stream/", event_stream_view),
     path("projects/<uuid:project_id>/messages/", MessageListView.as_view()),
     path("projects/<uuid:project_id>/approvals/", ApprovalListView.as_view()),
     path(

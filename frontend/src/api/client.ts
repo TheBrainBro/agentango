@@ -1,4 +1,4 @@
-import type { ApiAgent, ApiProject, ApiProvider, ApiRepository, ApiSession, EventPage, ProjectBootstrap } from './contracts';
+import type { ApiAgent, ApiProject, ApiProvider, ApiRepository, ApiSession, ProjectBootstrap } from './contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 
 const API_BASE = '/api/v1';
@@ -16,7 +16,6 @@ export class AgentangoApi {
   deleteProject(projectId: string): Promise<void> { return this.mutate(`/projects/${projectId}/`, undefined, 'DELETE'); }
   createRepository(projectId: string, input: { name: string; localPath: string }): Promise<ApiRepository> { return this.mutate(`/projects/${projectId}/repositories/`, input); }
   bootstrap(projectId: string): Promise<ProjectBootstrap> { return this.request(`/projects/${projectId}/bootstrap/`); }
-  events(projectId: string, after: number): Promise<EventPage> { return this.request(`/projects/${projectId}/events/?afterProjectSequence=${after}&limit=500`); }
   createAgent(projectId: string, input: { repositoryId: string | null; name: string; provider: string; model: string; reasoningEffort: string; approvalMode: string; definition: string }): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/`, input); }
   changeAgentPreferences(projectId: string, agentId: string, preferences: AgentPreferences): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/${agentId}/`, preferences, 'PATCH'); }
   archiveAgent(projectId: string, agentId: string): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/${agentId}/`, { status: 'archived' }, 'PATCH'); }
@@ -28,7 +27,7 @@ export class AgentangoApi {
   cancel(projectId: string, sessionId: string, commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/cancel/`, { commandId }); }
   resolveApproval(projectId: string, approvalId: string, resolution: 'approved' | 'rejected', commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/approvals/${approvalId}/resolve/`, { resolution, commandId }); }
   resolveQuestion(projectId: string, questionId: string, reply: { resolution: 'answered'; answers: string[][] } | { resolution: 'skipped' }, commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/questions/${questionId}/resolve/`, { ...reply, commandId }); }
-  streamUrl(projectId: string, after: number): string { return `${API_BASE}/projects/${projectId}/events/stream/?afterProjectSequence=${after}`; }
+  streamUrl(cursors: { projectId: string; after: number }[]): string { return `${API_BASE}/events/stream/?${cursors.map(({ projectId, after }) => `after=${projectId}:${after}`).join('&')}`; }
   private async mutate<T>(path: string, body: unknown, method = 'POST'): Promise<T> {
     if (!this.csrfToken) this.csrfToken = (await this.request<{ csrfToken: string }>('/csrf/')).csrfToken;
     return this.request(path, { method, headers: { 'Content-Type': 'application/json', 'X-CSRFToken': this.csrfToken }, body: body === undefined ? undefined : JSON.stringify(body) });

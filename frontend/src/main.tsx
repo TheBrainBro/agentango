@@ -143,8 +143,8 @@ function App() {
   const busyProjects = new Set(nodes.filter((node) => isBusy(node.data)).map((node) => node.data.project));
   const editedProject = localBootstraps.find((item) => item.project.id === editingProject);
   const projectLabels = new Map(projects.map((item) => [item.id, item.name]));
-  // Only the projects with agents have events, and the browser limits how many streams it opens.
-  const streamedProjects = Array.from(new Set(nodes.map((node) => node.data.project))).sort();
+  // One stream for all of them, opened again when a project is created or deleted.
+  const streamedProjects = localBootstraps.map((item) => item.project.id).sort();
   const projectSubscriptionKey = streamedProjects.join('\u0000');
   const creationProjects = projects.map((item) => ({
     name: item.name,
@@ -205,12 +205,9 @@ function App() {
 
   useEffect(() => {
     if (!localLoaded || streamedProjects.length === 0) return;
-    const unsubscribers = streamedProjects.map((projectId) =>
-      runtime.subscribe(projectId, (event) => {
-        setNodes((current) => applyRuntimeEvent(current, event));
-      }),
-    );
-    return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
+    return runtime.subscribe(streamedProjects, (event) => {
+      setNodes((current) => applyRuntimeEvent(current, event));
+    });
   }, [projectSubscriptionKey, runtime]);
 
   useEffect(() => {
