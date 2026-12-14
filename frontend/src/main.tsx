@@ -8,7 +8,6 @@ import {
 import {
   Bot,
   ChevronDown,
-  Folder,
   FolderPlus,
   Network,
   Plus,
@@ -54,14 +53,16 @@ import { useAttentionSound } from './notifications/useAttentionSound';
 import { loadStoredValue } from './storage';
 import { loadNavigationState, saveNavigationState } from './navigation/storage';
 import { MenuButton, type MenuItem } from './menu/Menu';
-import { ProjectCreationDialog, type ProjectDraft } from './projects/ProjectCreationDialog';
+import { ProjectDialog, type ProjectDraft } from './projects/ProjectDialog';
+import { ALL_PROJECTS, ProjectList } from './projects/ProjectList';
+import { loadProjectOrder, saveProjectOrder, sortProjects } from './projects/order';
 import { normalizeTheme, type Theme } from './theme';
 import type { AgentEdge, AgentNode } from './types/canvas';
 import { nodeFromApi, nodesFromBootstrap } from './runtime/bootstrap';
 import { applyRuntimeEvent, applyStartedSession } from './runtime/projection';
 import { ModelChanges } from './runtime/ModelChanges';
 import { RemoteRuntimeAdapter } from './runtime/RemoteRuntimeAdapter';
-import { needsNewSession } from './runtime/session';
+import { isBusy, needsNewSession } from './runtime/session';
 import { AgentangoApi } from './api/client';
 import type { ApiProvider, ProjectBootstrap } from './api/contracts';
 import { SettingsDialog } from './settings/SettingsDialog';
@@ -85,6 +86,8 @@ function App() {
   const [menu, setMenu] = useState<ContextMenu | null>(null);
   const [creating, setCreating] = useState(false);
   const [creatingProject, setCreatingProject] = useState(false);
+  const [editingProject, setEditingProject] = useState<string | null>(null);
+  const [projectOrder, setProjectOrder] = useState(loadProjectOrder);
   const [creationDraft, setCreationDraft] = useState<AgentDraft>(emptyAgentDraft);
   const [creationPosition, setCreationPosition] = useState<XYPosition | null>(null);
   const [creationMode, setCreationMode] = useState<'toolbar' | 'canvas'>('toolbar');
@@ -114,18 +117,20 @@ function App() {
   const inspectorSession = agent
     ? getInspectorSession(inspectorState, agent.id)
     : null;
-  const projects = useMemo(() => localBootstraps.map((item) => item.project).sort((a, b) => a.name.localeCompare(b.name)), [localBootstraps]);
+  const projects = useMemo(() => sortProjects(localBootstraps.map((item) => item.project), projectOrder), [localBootstraps, projectOrder]);
+  const busyProjects = new Set(nodes.filter((node) => isBusy(node.data)).map((node) => node.data.project));
+  const editedProject = localBootstraps.find((item) => item.project.id === editingProject);
   const projectLabels = new Map(projects.map((item) => [item.id, item.name]));
   // Only the projects with agents have events, and the browser limits how many streams it opens.
   const streamedProjects = Array.from(new Set(nodes.map((node) => node.data.project))).sort();
   const projectSubscriptionKey = streamedProjects.join('\u0000');
-  const creationProjects = localBootstraps.map((item) => ({
-    name: item.project.name,
-    repositories: item.repositories.map((repository) => repository.name),
+  const creationProjects = projects.map((item) => ({
+    name: item.name,
+    repositories: localBootstraps.find((bootstrap) => bootstrap.project.id === item.id)?.repositories.map((repository) => repository.name) ?? [],
   }));
   const filteredNodes = useMemo(
     () =>
-      project === 'All projects'
+      project === ALL_PROJECTS
         ? nodes
         : nodes.filter((node) => node.data.project === project),
     [nodes, project],
@@ -152,7 +157,7 @@ function App() {
       setEdges(localCanvas.edges);
       setViewport(localCanvas.viewport);
       setLocalLoaded(true);
-      setProject((current) => current === 'All projects' || availableProjects.some((item) => item.id === current) ? current : 'All projects');
+      setProject((current) => current === ALL_PROJECTS || availableProjects.some((item) => item.id === current) ? current : ALL_PROJECTS);
       for (const bootstrap of bootstraps) {
         runtime.setCursor(bootstrap.project.id, bootstrap.cursor);
       }
@@ -194,7 +199,7 @@ function App() {
     saveNavigationState({
       version: 1,
       view,
-      project: projects.some((item) => item.id === project) ? project : 'All projects',
+      project: projects.some((item) => item.id === project) ? project : ALL_PROJECTS,
       selectedAgentId: selected,
       selectedActionId: selectedAction,
     });
@@ -205,6 +210,11 @@ function App() {
       setSelected(focusAgent.id);
     }
   }, [focusAgent, selected, view]);
+
+  // Deleting a project takes a while, and the user can open another agent in the meantime.
+  useEffect(() => {
+    if (inspectorOpen && !selectedAgent) setInspectorOpen(false);
+  }, [inspectorOpen, selectedAgent]);
 
   const openAgent = (id: string) => {
     setSelected(id);
@@ -229,7 +239,7 @@ function App() {
         setCreationDraft(emptyAgentDraft);
         setCreationPosition(null);
         // Stay in the project on screen when the agent belongs to it.
-        setProject((current) => current === bootstrap.project.id ? current : 'All projects');
+        setProject((current) => current === bootstrap.project.id ? current : ALL_PROJECTS);
         openAgent(created.id);
         startingAgents.current.add(created.id);
         const session = await runtime.start({ projectId: bootstrap.project.id, agentId: created.id, provider: created.provider, instruction: draft.instruction.trim() })
@@ -239,7 +249,7 @@ function App() {
   };
 
   const openCreation = (mode: 'toolbar' | 'canvas', position: XYPosition, projectId = project) => {
-    const initialProject = localBootstraps.find((item) => item.project.id === projectId) ?? localBootstraps[0];
+    const initialProject = localBootstraps.find((item) => item.project.id === projectId) ?? localBootstraps.find((item) => item.project.id === projects[0]?.id);
     setCreationDraft({
       ...emptyAgentDraft,
       project: initialProject?.project.name ?? '',
@@ -274,6 +284,64 @@ function App() {
     setInspectorOpen(false);
     setView('Canvas');
     setCreatingProject(false);
+    // A backend that was started before it knew about folders ignores the folder.
+    if (bootstrap.repositories.length === 0) setRuntimeError('The project was created without its folder. Restart the backend, and then add the folder from Edit.');
+  };
+
+  const closeProjectEdition = useCallback(() => setEditingProject(null), []);
+
+  const saveProject = async (projectId: string, draft: ProjectDraft) => {
+    const { localPath, ...names } = draft;
+    const currentPath = localBootstraps.find((item) => item.project.id === projectId)?.repositories[0]?.localPath;
+    // The folder is checked when it changes, and a project whose folder is gone can still get another name.
+    await api.updateProject(projectId, localPath === currentPath ? names : draft);
+    let bootstrap: ProjectBootstrap;
+    try {
+      bootstrap = await api.bootstrap(projectId);
+    } catch {
+      // It is already saved, so the dialog must not say that it failed.
+      setEditingProject(null);
+      setRuntimeError('The project was saved, but it could not be loaded. Reload the page to see the changes.');
+      return;
+    }
+    const repositories = new Map(bootstrap.repositories.map((repository) => [repository.id, repository.name]));
+    setLocalBootstraps((current) => current.map((item) => item.project.id === projectId
+      ? { ...item, project: bootstrap.project, repositories: bootstrap.repositories }
+      : item));
+    setNodes((current) => current.map((node) => node.data.project === projectId
+      ? { ...node, data: { ...node.data, projectName: bootstrap.project.name, repository: repositories.get(node.data.repositoryId ?? '') ?? node.data.repository } }
+      : node));
+    // New agent waits behind this dialog when it was opened to add the folder.
+    if (creating) setCreationDraft((current) => ({ ...current, project: bootstrap.project.name, repository: bootstrap.repositories[0]?.name ?? '' }));
+    setEditingProject(null);
+  };
+
+  const folderLockedReason = (projectId: string): string | undefined => {
+    const repositories = localBootstraps.find((item) => item.project.id === projectId)?.repositories ?? [];
+    if (repositories.length > 1) return 'This project has more than one codebase, so its folder cannot be changed here.';
+    const talking = nodes.some((node) => node.data.project === projectId && !needsNewSession(node.data));
+    return talking && repositories.length > 0 ? 'To change the folder, close the conversations of its agents first, with New conversation.' : undefined;
+  };
+
+  const deleteProject = (projectId: string) => {
+    const name = projectLabels.get(projectId);
+    const agents = nodes.filter((node) => node.data.project === projectId);
+    const loss = agents.length === 0 ? '' : agents.length === 1 ? ', its agent and all of its history' : `, its ${agents.length} agents and all of their history`;
+    if (!window.confirm(`Delete ${name}${loss} permanently? Your folder and your code are not touched. This cannot be undone.`)) return;
+    setRuntimeError(null);
+    void api.deleteProject(projectId).then(() => {
+      const removed = new Set(agents.map((node) => node.id));
+      setLocalBootstraps((current) => current.filter((item) => item.project.id !== projectId));
+      setNodes((current) => current.filter((node) => node.data.project !== projectId));
+      setEdges((current) => current.filter((edge) => !removed.has(edge.source) && !removed.has(edge.target)));
+      setProject((current) => current === projectId ? ALL_PROJECTS : current);
+      setSelected((current) => current && removed.has(current) ? null : current);
+    }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+  };
+
+  const reorderProjects = (order: string[]) => {
+    setProjectOrder(order);
+    saveProjectOrder(order);
   };
 
   const creationItems = (onCreateAgent: () => void): MenuItem[] => [
@@ -485,26 +553,20 @@ function App() {
           </button>
         </div>
       </header>
-      <aside>
-        <div className="aside-heading">
-          <label>Projects</label>
-          {localBootstraps.length > 0 && <button type="button" aria-label="New project" title="New project" onClick={() => setCreatingProject(true)}><Plus size={15} /></button>}
-        </div>
-        {['All projects', ...projects.map((item) => item.id)].map((projectName) => (
-          <button
-            key={projectName}
-            className={projectName === project ? 'active' : ''}
-            onClick={() => {
-              setProject(projectName);
-              setSelectedAction(null);
-              setInspectorOpen(false);
-            }}
-          >
-            <Folder size={16} />
-            {projectName === 'All projects' ? projectName : projectLabels.get(projectName)}
-          </button>
-        ))}
-      </aside>
+      <ProjectList
+        projects={projects}
+        selected={project}
+        busyProjects={busyProjects}
+        onSelect={(projectId) => {
+          setProject(projectId);
+          setSelectedAction(null);
+          setInspectorOpen(false);
+        }}
+        onCreate={() => setCreatingProject(true)}
+        onEdit={setEditingProject}
+        onDelete={deleteProject}
+        onReorder={reorderProjects}
+      />
       <main>
         {runtimeError && <div className="canvas-notice" role="alert">{runtimeError}<button aria-label="Dismiss runtime error" onClick={() => setRuntimeError(null)}><X size={14} /></button></div>}
         {relationshipNotice && <div className="canvas-notice" role="alert">{relationshipNotice}<button aria-label="Dismiss relationship warning" onClick={() => setRelationshipNotice(null)}><X size={14} /></button></div>}
@@ -561,7 +623,7 @@ function App() {
         ) : (
           <InboxView
             agents={filteredNodes}
-            projectName={project === 'All projects' ? null : projectLabels.get(project) ?? project}
+            projectName={project === ALL_PROJECTS ? null : projectLabels.get(project) ?? project}
             onOpenItem={(agentId, actionId) => {
               setSelected(agentId);
               setSelectedAction(actionId);
@@ -569,7 +631,7 @@ function App() {
               setInspectorOpen(false);
             }}
             onOpenCanvas={() => setView('Canvas')}
-            onShowAllProjects={() => setProject('All projects')}
+            onShowAllProjects={() => setProject(ALL_PROJECTS)}
           />
         )}
       </main>
@@ -610,7 +672,7 @@ function App() {
           }}
         />
       )}
-      {creating && (
+      {creating && !editedProject && (
         <AgentCreationDialog
           draft={creationDraft}
           projects={creationProjects}
@@ -619,13 +681,24 @@ function App() {
           onChange={setCreationDraft}
           onCancel={closeCreation}
           onCreate={addAgent}
+          onAddFolder={() => setEditingProject(projects.find((item) => item.name === creationDraft.project)?.id ?? null)}
         />
       )}
       {creatingProject && (
-        <ProjectCreationDialog
+        <ProjectDialog
           existingProjects={projects}
-          onCreate={addProject}
+          onSave={addProject}
           onCancel={closeProjectCreation}
+        />
+      )}
+      {editedProject && (
+        <ProjectDialog
+          key={editedProject.project.id}
+          project={{ ...editedProject.project, localPath: editedProject.repositories[0]?.localPath ?? '' }}
+          folderLockedReason={folderLockedReason(editedProject.project.id)}
+          existingProjects={projects.filter((item) => item.id !== editedProject.project.id)}
+          onSave={(draft) => saveProject(editedProject.project.id, draft)}
+          onCancel={closeProjectEdition}
         />
       )}
       {pendingConnection && (() => {

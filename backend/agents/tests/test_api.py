@@ -12,7 +12,16 @@ from django.utils import timezone
 
 from agents.api.errors import api_exception_handler
 from agents.api.serializers import EventSerializer
-from agents.models import Agent, Approval, Event, Project, Repository, Session
+from agents.models import (
+    Agent,
+    Approval,
+    Environment,
+    EnvironmentGraph,
+    Event,
+    Project,
+    Repository,
+    Session,
+)
 from agents.services import EventInput, append_events
 from agents.services.event_stream import encode_sse
 
@@ -124,6 +133,111 @@ class LocalApiTests(TestCase):
 
                 self.assertIn(response.status_code, (400, 422))
                 self.assertFalse(Project.objects.filter(slug="shop").exists())
+
+    def test_changes_the_name_and_the_folder_of_a_project(self):
+        Session.objects.filter(id=self.session.id).update(status="completed")
+        with TemporaryDirectory() as folder:
+            response = self.mutate(
+                "patch",
+                f"/api/v1/projects/{self.project.id}/",
+                {"name": "Shop", "slug": "shop", "localPath": folder},
+            )
+
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["name"], "Shop")
+            # The same codebase, so its agents keep it.
+            self.repository.refresh_from_db()
+            self.assertEqual(self.repository.local_path, str(Path(folder).resolve()))
+            self.assertEqual(self.repository.name, Path(folder).name)
+
+    def test_adds_the_folder_that_a_project_does_not_have(self):
+        project = Project.objects.create(name="Empty", slug="empty")
+        with TemporaryDirectory() as folder:
+            response = self.mutate(
+                "patch", f"/api/v1/projects/{project.id}/", {"localPath": folder}
+            )
+
+            self.assertEqual(response.status_code, 200)
+            repository = Repository.objects.get(project=project)
+            self.assertEqual(repository.local_path, str(Path(folder).resolve()))
+
+    def test_does_not_change_a_project_when_its_folder_cannot_change(self):
+        path = f"/api/v1/projects/{self.project.id}/"
+        Session.objects.filter(id=self.session.id).update(status="waiting_for_input")
+        with TemporaryDirectory() as folder:
+            in_use = self.mutate("patch", path, {"name": "Shop", "localPath": folder})
+        missing = self.mutate("patch", path, {"name": "Shop", "localPath": "/does/not/exist"})
+
+        self.assertEqual(in_use.status_code, 422)
+        self.assertIn("Close the conversations", in_use.json()["error"]["message"])
+        self.assertEqual(missing.status_code, 422)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.name, "Alpha")
+
+    def test_renames_a_project_while_its_agents_talk(self):
+        with TemporaryDirectory() as folder:
+            path = str(Path(folder).resolve())
+            Repository.objects.filter(id=self.repository.id).update(local_path=path)
+
+            response = self.mutate(
+                "patch",
+                f"/api/v1/projects/{self.project.id}/",
+                {"name": "Shop", "localPath": path},
+            )
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_deletes_a_project_with_its_history_and_nothing_else(self):
+        other = create_domain("Other")
+        command_id = str(uuid.uuid4())
+        for project, _, agent, session in (
+            (self.project, self.repository, self.agent, self.session),
+            other,
+        ):
+            append_events(
+                project_id=project.id,
+                agent_id=agent.id,
+                session_id=session.id,
+                events=[
+                    EventInput(
+                        type="message.created",
+                        occurred_at=timezone.now(),
+                        payload={"role": "assistant", "content": "Hello", "commandId": command_id},
+                    ),
+                ],
+            )
+        graph = EnvironmentGraph.objects.create(project=self.project, name="Main", version=1)
+        Environment.objects.create(project=self.project, graph=graph, key="dev", name="Dev")
+        Session.objects.filter(id=self.session.id).update(status="waiting_for_input")
+        with TemporaryDirectory() as folder:
+            Repository.objects.filter(id=self.repository.id).update(local_path=folder)
+
+            response = self.mutate("delete", f"/api/v1/projects/{self.project.id}/")
+
+            self.assertEqual(response.status_code, 204)
+            self.assertTrue(Path(folder).is_dir())
+        self.assertEqual(list(Project.objects.all()), [other[0]])
+        self.assertEqual(list(Agent.objects.all()), [other[2]])
+        self.assertEqual(Event.objects.count(), 1)
+
+    def test_does_not_delete_a_project_while_an_agent_works(self):
+        idle = Agent.objects.create(project=self.project, name="Idle", provider="Simulator")
+        idle_session = Session.objects.create(
+            project=self.project,
+            agent=idle,
+            provider="Simulator",
+            origin="simulated",
+            status="waiting_for_input",
+            started_at=timezone.now(),
+        )
+
+        response = self.mutate("delete", f"/api/v1/projects/{self.project.id}/")
+
+        self.assertEqual(response.status_code, 422)
+        self.assertTrue(Project.objects.filter(id=self.project.id).exists())
+        # The conversations of the others stay open too.
+        idle_session.refresh_from_db()
+        self.assertEqual(idle_session.status, "waiting_for_input")
 
     def test_creates_persistent_project_and_repository(self):
         project_response = self.post(

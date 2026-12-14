@@ -21,7 +21,7 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET csrf/` | CSRF token |
 | `GET providers/` | Providers, whether they can be used, and their options |
 | `GET, POST projects/` | List or create projects. With `localPath`, the folder of its code, it also adds the codebase, or creates nothing if the folder does not exist |
-| `GET projects/{id}/` | One project |
+| `GET, PATCH, DELETE projects/{id}/` | Read, change or delete a project. `PATCH` with `localPath` changes its folder, or adds the first one, and fails while one of its conversations is open. `DELETE` also removes its agents and their history, fails while one of them works, and never touches the folder |
 | `GET projects/{id}/bootstrap/` | Everything needed to draw the project, its last 500 events and the `cursor` |
 | `GET, POST projects/{id}/repositories/` | List or add codebases. Filter: `status` |
 | `GET projects/{id}/repositories/{id}/` | One codebase |

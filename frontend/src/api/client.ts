@@ -11,6 +11,8 @@ export class AgentangoApi {
   async projects(): Promise<ApiProject[]> { return (await this.request<{ results: ApiProject[] }>('/projects/')).results; }
   async providers(): Promise<ApiProvider[]> { return (await this.request<{ results: ApiProvider[] }>('/providers/')).results; }
   createProject(input: { name: string; slug: string; localPath?: string }): Promise<ApiProject> { return this.mutate('/projects/', input); }
+  updateProject(projectId: string, input: { name?: string; slug?: string; localPath?: string }): Promise<ApiProject> { return this.mutate(`/projects/${projectId}/`, input, 'PATCH'); }
+  deleteProject(projectId: string): Promise<void> { return this.mutate(`/projects/${projectId}/`, undefined, 'DELETE'); }
   createRepository(projectId: string, input: { name: string; localPath: string }): Promise<ApiRepository> { return this.mutate(`/projects/${projectId}/repositories/`, input); }
   bootstrap(projectId: string): Promise<ProjectBootstrap> { return this.request(`/projects/${projectId}/bootstrap/`); }
   events(projectId: string, after: number): Promise<EventPage> { return this.request(`/projects/${projectId}/events/?afterProjectSequence=${after}&limit=500`); }

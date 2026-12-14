@@ -127,8 +127,12 @@ The number on Inbox counts the items of every project, whichever one is selected
 `notifications/useAttentionSound.ts` plays one when an approval, a question or an
 error enters Inbox.
 
-The browser stores the canvas layout, the visual relationships, the open view, the theme and the
-sound preference. Nothing else.
+The browser stores the canvas layout, the order of the projects, the visual relationships, the open
+view, the theme and the sound preference. Nothing else.
+
+`projects/ProjectDialog.tsx` creates and edits projects. The folder of a project only changes when
+none of its conversations is open, because the providers keep each conversation with the folder where
+it began. Deleting a project removes its agents and their history, and never touches the folder.
 
 ## Database
 

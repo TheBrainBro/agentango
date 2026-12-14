@@ -2,7 +2,7 @@ import type { DataOrigin, RuntimeEvent, RuntimeStatus } from '../runtime/contrac
 import type { AgentQuestion, ToolCall } from '../types/canvas';
 
 export type ApiProject = { id: string; name: string; slug: string; status: 'active' | 'archived' };
-export type ApiRepository = { id: string; projectId: string; name: string; status: string };
+export type ApiRepository = { id: string; projectId: string; name: string; localPath: string; status: string };
 export type ApprovalMode = 'ask' | 'auto_review';
 export type ProviderConfiguration = { models: Array<{ id: string; name: string }>; reasoningEfforts: string[]; approvalModes: ApprovalMode[] };
 export type ApiAgent = { id: string; projectId: string; repositoryId: string | null; name: string; provider: string; model: string; reasoningEffort: string; approvalMode: ApprovalMode; definition: string; status: 'idle' | 'active' | 'archived' };
