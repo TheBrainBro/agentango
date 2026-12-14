@@ -8,6 +8,8 @@ from agents.models import (
     Agent,
     AgentStatus,
     Approval,
+    Artifact,
+    CoordinationItem,
     Environment,
     EnvironmentGraph,
     EnvironmentTransition,
@@ -18,6 +20,7 @@ from agents.models import (
     Question,
     Repository,
     Session,
+    TaskClaim,
 )
 from agents.models.session import TERMINAL_RUNTIME_STATUSES
 
@@ -59,6 +62,9 @@ def delete_project(*, project_id):
         raise ValidationError({"project": "Stop the agents of this project before deleting it."})
     # In this order because the rows protect what they point to.
     for model in (
+        CoordinationItem,
+        Artifact,
+        TaskClaim,
         Approval,
         Question,
         Message,

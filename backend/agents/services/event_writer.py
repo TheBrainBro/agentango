@@ -9,6 +9,7 @@ from django.db import transaction
 from agents.models import (
     Approval,
     ApprovalStatus,
+    DataOrigin,
     Event,
     Message,
     ProjectEventCursor,
@@ -17,6 +18,8 @@ from agents.models import (
     Session,
 )
 from agents.models.session import TERMINAL_RUNTIME_STATUSES, RuntimeStatus
+
+from .coordination_projection import COORDINATION_EVENTS, apply_coordination_event
 
 WITHOUT_PENDING_ANSWERS = {
     *TERMINAL_RUNTIME_STATUSES,
@@ -38,15 +41,25 @@ class EventInput:
 
 
 @transaction.atomic
-def append_events(*, project_id: UUID, agent_id: UUID, session_id: UUID, events: list[EventInput]):
+def append_events(
+    *, project_id: UUID, agent_id: UUID, session_id: UUID | None, events: list[EventInput]
+):
+    """Store the events and update what is derived from them.
+
+    Without a session they belong to the coordination between agents, not to a conversation."""
     if not events:
         return []
+    for item in events:
+        if (session_id is None) != (item.type in COORDINATION_EVENTS):
+            raise ValidationError({"type": f"{item.type} does not belong here."})
 
-    session = (
-        Session.objects.select_for_update()
-        .select_related("agent")
-        .get(id=session_id, project_id=project_id, agent_id=agent_id)
-    )
+    session = None
+    if session_id is not None:
+        session = (
+            Session.objects.select_for_update()
+            .select_related("agent")
+            .get(id=session_id, project_id=project_id, agent_id=agent_id)
+        )
     cursor, _ = ProjectEventCursor.objects.select_for_update().get_or_create(
         project_id=project_id, defaults={"next_sequence": 1}
     )
@@ -57,10 +70,10 @@ def append_events(*, project_id: UUID, agent_id: UUID, session_id: UUID, events:
             project_id=project_id,
             agent_id=agent_id,
             session=session,
-            session_sequence=session.next_event_sequence,
+            session_sequence=session.next_event_sequence if session else None,
             project_sequence=cursor.next_sequence,
             type=item.type,
-            origin=session.origin,
+            origin=session.origin if session else DataOrigin.LIVE,
             occurred_at=item.occurred_at,
             command_id=item.command_id,
             payload=item.payload,
@@ -71,16 +84,21 @@ def append_events(*, project_id: UUID, agent_id: UUID, session_id: UUID, events:
         event.save(force_insert=True)
         _apply_projection(event)
         created.append(event)
-        session.next_event_sequence += 1
+        if session:
+            session.next_event_sequence += 1
         cursor.next_sequence += 1
 
-    session.last_event_at = max(item.occurred_at for item in events)
-    session.save(update_fields=["next_event_sequence", "last_event_at", "updated_at"])
+    if session:
+        session.last_event_at = max(item.occurred_at for item in events)
+        session.save(update_fields=["next_event_sequence", "last_event_at", "updated_at"])
     cursor.save(update_fields=["next_sequence"])
     return created
 
 
 def _apply_projection(event: Event):
+    if event.type in COORDINATION_EVENTS:
+        apply_coordination_event(event)
+        return
     payload = event.payload
     if event.type == "session.status_changed":
         if "status" not in payload:

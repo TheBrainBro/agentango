@@ -16,6 +16,8 @@ export const agentStatusByRuntimeStatus: Record<RuntimeStatus, AgentStatus> = {
 };
 
 export function applyRuntimeEvent(agents: AgentNode[], event: RuntimeEvent): AgentNode[] {
+  // The coordination between agents has no session, and is not part of any conversation.
+  if (!event.sessionId) return agents;
   return agents.map((agent) => agent.id === event.agentId && agent.data.project === event.projectId
     ? { ...agent, data: applyEvent(agent.data, event) }
     : agent);
