@@ -33,6 +33,7 @@ backend/config/             Django settings, URLs and ASGI entry point
 backend/agents/models/      domain models, all scoped to a project
 backend/agents/api/         REST views, serializers, errors and origin checks
 backend/agents/services/    event writer, event stream, coordination, agent lifecycle, simulator
+backend/agents/mcp/         tools that the agents use to work together
 backend/agents/runtime/     provider processes: Claude Code, Codex and their supervisor
 backend/agents/tests/       backend tests, with a mock Codex App Server
 frontend/src/api/           HTTP client, API types and event stream

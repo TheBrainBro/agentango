@@ -1,10 +1,12 @@
 import asyncio
 import json
+import os
 import uuid
 
 from asgiref.sync import sync_to_async
 from django.utils import timezone
 
+from agents.mcp.connections import SERVER_NAME, Caller, connections
 from agents.models import Session
 from agents.services.event_writer import EventInput
 
@@ -20,6 +22,9 @@ APPROVAL_METHODS = {
 # Experimental in Codex. Outside its Plan mode it only asks with the feature
 # `default_mode_request_user_input`, which Agentango does not enable.
 QUESTION_METHOD = "item/tool/requestUserInput"
+
+# Codex reads the token from its environment, so it is not in its arguments or its settings.
+TOKEN_VARIABLE = "AGENTANGO_MCP_TOKEN"
 
 
 # One JSON-RPC message per line, and a diff can be far larger than asyncio's 64 KiB default.
@@ -41,6 +46,7 @@ class CodexAppServerProvider(SessionProvider):
         # Whether someone reads the answers. Without it, a request would wait for ever.
         self.connected = False
         self.thread_id = None
+        self.tools_token = None
         # What the next turn asks for. None keeps what the thread has.
         self.turn_model = self.preferences.model
         self.turn_effort = self.preferences.reasoning_effort
@@ -82,11 +88,14 @@ class CodexAppServerProvider(SessionProvider):
     async def _open(self, resume_id):
         if not self.executable:
             raise RuntimeError(NOT_INSTALLED)
+        connections.close(self.tools_token)
+        self.tools_token = connections.open(Caller(self.project_id, self.agent_id))
         self.process = await asyncio.create_subprocess_exec(
             self.executable,
             "app-server",
             "--stdio",
             cwd=self.cwd,
+            env={**os.environ, TOKEN_VARIABLE: self.tools_token},
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
@@ -110,6 +119,7 @@ class CodexAppServerProvider(SessionProvider):
             "approvalPolicy": "on-request",
             "approvalsReviewer": self._approvals_reviewer,
             "model": self.preferences.model,
+            "config": _tools_config(),
         }
         if resume_id:
             try:
@@ -414,6 +424,7 @@ class CodexAppServerProvider(SessionProvider):
         if self.reader_task and self.reader_task is not asyncio.current_task():
             self.reader_task.cancel()
         self.running_commands.clear()
+        connections.close(self.tools_token)
         if self.process and self.process.returncode is None:
             self.process.terminate()
             try:
@@ -422,6 +433,19 @@ class CodexAppServerProvider(SessionProvider):
                 self.process.kill()
                 await self.process.wait()
         self._reject_pending(JsonRpcError("The Codex App Server process was closed."))
+
+
+def _tools_config():
+    """The tools of Agentango, only for this thread. The settings of the user do not change."""
+    if connections.url is None:
+        return None
+    server = {
+        "url": connections.url,
+        "bearer_token_env_var": TOKEN_VARIABLE,
+        # They only write in Agentango, and what matters waits for the user there.
+        "default_tools_approval_mode": "approve",
+    }
+    return {"mcp_servers": {SERVER_NAME: server}}
 
 
 def _question_answers(questions, reply):

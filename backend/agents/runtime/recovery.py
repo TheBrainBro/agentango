@@ -5,6 +5,7 @@ from asgiref.sync import sync_to_async
 from django.db.models import Q
 from django.utils import timezone
 
+from agents.mcp.connections import connections
 from agents.models import DataOrigin, RuntimeStatus, Session
 from agents.services.event_writer import EventInput, append_events
 
@@ -89,6 +90,8 @@ class RecoverBeforeFirstRequest:
         self.recovered = False
 
     async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            connections.remember_port(scope)
         if scope["type"] == "http" and not self.recovered:
             async with self.lock:
                 if not self.recovered:

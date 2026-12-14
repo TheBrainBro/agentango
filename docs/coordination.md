@@ -60,6 +60,35 @@ one, also when two agents ask at once. It lasts until the agent or the user rele
 archived or deleted. It does not end with the conversation, because the work can be half done. Nobody
 checks on GitHub that the issue exists.
 
+## Tools
+
+Agents use the protocol with the tools of an MCP server called `agentango`. `mcp/tools.py` has them
+all, and they are the same for every provider.
+
+| Tool | What it does |
+| --- | --- |
+| `list_agents` | The agents of the project: state, branch, issues and the first 200 characters of the task |
+| `claim_issue`, `release_issue` | Reserve an issue, or release it |
+| `publish_artifact` | Register a reference, to attach it later |
+| `send_message` | Send a message to another agent |
+| `request_handoff` | Ask another agent to continue. It waits for the user |
+| `request_review` | Ask another agent, after the user allows it, or the user |
+| `report_blocker` | Tell the user what blocks the agent |
+| `get_handoff` | Read an item that the agent sent or received |
+| `respond_handoff` | Accept, reject or complete a handoff or a review |
+
+A handoff and a review carry the branch of the sender on their own. If its folder has uncommitted
+changes, the agent gets a warning, because an agent in another worktree cannot see them.
+
+- **Claude Code** calls them inside the backend, through its SDK.
+- **Codex** calls them over HTTP, at `/api/v1/mcp/`, with a token for each conversation. The token is
+  only in memory and in the environment of the process of Codex, and stops working when that process
+  closes. The commands that Codex runs can inherit it, and with it they are that same agent. The
+  endpoint rejects any request from a browser. The settings of Codex do not change.
+
+The tools do not ask for permission, because they only write in Agentango. What gives work to another
+agent waits for the user anyway.
+
 ## Events
 
 | Event | When |
