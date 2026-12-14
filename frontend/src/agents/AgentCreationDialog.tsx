@@ -1,8 +1,9 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { FolderPlus, Sparkles, X } from 'lucide-react';
-import type { ApiProvider } from '../api/contracts';
+import type { ApiProvider, RepositoryWorktrees } from '../api/contracts';
 import { useEscape } from '../menu/useEscape';
 import { PreferencePicker } from '../preferences/PreferencePicker';
+import { WorkspaceField } from '../workspace/WorkspaceField';
 import { ProviderPicker } from './ProviderPicker';
 import { isReady } from './providers';
 
@@ -17,6 +18,12 @@ type AgentCreationDialogProps = {
   projects: Array<{ name: string; repositories: string[] }>;
   creationMode: 'toolbar' | 'canvas';
   providers: ApiProvider[];
+  worktrees: RepositoryWorktrees | null;
+  /** The agents that already work in the folder of the chosen codebase. */
+  sharedWith: string[];
+  /** Why the last attempt failed. */
+  error: string | null;
+  submitting: boolean;
   onChange: (draft: AgentDraft) => void;
   onCancel: () => void;
   onCreate: (draft: AgentDraft) => void;
@@ -29,6 +36,10 @@ export function AgentCreationDialog({
   projects,
   creationMode,
   providers,
+  worktrees,
+  sharedWith,
+  error,
+  submitting,
   onChange,
   onCancel,
   onCreate,
@@ -149,7 +160,7 @@ export function AgentCreationDialog({
               <label htmlFor="agent-project">Project</label>
               <select ref={projectRef} id="agent-project" value={draft.project} onChange={(event) => {
                 const nextProject = projects.find((project) => project.name === event.target.value);
-                onChange({ ...draft, project: event.target.value, repository: nextProject?.repositories[0] ?? '' });
+                onChange({ ...draft, project: event.target.value, repository: nextProject?.repositories[0] ?? '', baseBranch: '' });
               }} aria-invalid={Boolean(errors.project)} aria-describedby={errors.project ? 'agent-project-error' : undefined}>
                 <option value="" disabled>Choose a project</option>
                 {projects.map((project) => <option key={project.name} value={project.name}>{project.name}</option>)}
@@ -172,7 +183,7 @@ export function AgentCreationDialog({
               ref={repositoryRef}
               id="agent-repository"
               value={draft.repository}
-              onChange={(event) => update('repository', event.target.value)}
+              onChange={(event) => onChange({ ...draft, repository: event.target.value, baseBranch: '' })}
               aria-invalid={Boolean(errors.repository)}
               aria-describedby={errors.repository ? 'agent-repository-error' : undefined}
             >
@@ -187,11 +198,13 @@ export function AgentCreationDialog({
               </span>
             )}
           </div>}
+          {codebases.length > 0 && <WorkspaceField ownWorktree={draft.ownWorktree} baseBranch={draft.baseBranch} worktrees={worktrees} sharedWith={sharedWith} onChange={(change) => onChange({ ...draft, ...change })} />}
+          {error && <p className="creation-error" role="alert">{error}</p>}
           <div className="dialog-actions">
             <button type="button" onClick={onCancel}>Cancel</button>
-            <button className="primary" type="submit">
+            <button className="primary" type="submit" disabled={submitting}>
               <Sparkles size={15} />
-              Create agent
+              {submitting ? 'Creating…' : 'Create agent'}
             </button>
           </div>
         </form>

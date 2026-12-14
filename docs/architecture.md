@@ -24,12 +24,40 @@ An **agent** is a reusable identity: a name, a provider, a codebase and its pref
 **session** is one run of that agent. When a session ends (`completed`, `cancelled` or `failed`),
 the next task starts a new one. Until then the session is active, also while it is idle or
 `disconnected`, and an agent has only one: two would change the same folder at once. Different agents
-run at the same time.
+run at the same time, each one in its own worktree.
 
 `require_no_other_active_session` (`services/active_session.py`) rejects a second one with a clear
 error, in the same short transaction that creates or reopens the session. A unique constraint in the
 database guarantees it for any other path. The slow checks of the provider stay out of that
 transaction.
+
+## Workspaces
+
+`Agent.workspace_mode` says where an agent works: in the folder of its codebase, or in its own Git
+branch and worktree. `services/workspace.py` decides the folder and `services/git.py` runs Git, never
+inside a transaction.
+
+`open_workspace` runs before a provider opens, in a new session or to reopen a conversation. The first
+time it creates the branch `agentango/<agent>` and the worktree, in `AGENTANGO_WORKTREES_DIR`, outside
+the repository. It waits for the checks of the provider, so an agent that cannot start leaves nothing
+behind. One lock per repository keeps agents that start at once from taking the same names. A branch
+or a folder that exists is never used, and what was created is removed if a later step fails. The
+hooks of the repository do not run.
+
+Afterwards it checks that the folder is still a worktree of the repository of the project. If not, the
+command fails with the reason. It never falls back to the folder of the project, where the agent would
+change the files of others. Changing to another branch inside the worktree is fine: the database keeps
+the first one, and the interface asks Git for the current one.
+
+Git only brings what is committed. Agentango copies the ignored files listed in `.worktreeinclude`, the
+same file that Claude Code uses, or `.env` and `.env.*` without it. It only copies files that the
+branch of the agent ignores too, or the agent could commit a secret.
+
+If the codebase is a folder inside a repository, the worktree has the whole repository and the agent
+works in that same folder. Without a repository, or without commits, agents work in the project folder.
+
+Nothing removes a worktree or its branch, not even deleting the agent or the project, because they can
+have work that is nowhere else. `git worktree remove` deletes ignored files without asking.
 
 ## Events
 
@@ -174,7 +202,8 @@ view, the theme and the sound preference. Nothing else.
 
 `projects/ProjectDialog.tsx` creates and edits projects. The folder of a project only changes when
 none of its conversations is open, because the providers keep each conversation with the folder where
-it began. Deleting a project removes its agents and their history, and never touches the folder.
+it began, and none of its agents has a worktree of it. Deleting a project removes its agents and their
+history, and never touches the folder or the worktrees.
 
 ## Database
 
@@ -192,7 +221,12 @@ process inside one.
 
 ## Known limits
 
-- Agents share the folder of their codebase. Worktrees are #19.
+- Agents without their own worktree share the folder of their codebase, and an agent cannot change from
+  one to the other.
+- Worktrees that are not needed anymore are removed by hand, and one whose folder was deleted has to be
+  created again by hand. Both are the next part of #19.
+- Worktrees separate the files, not what runs: agents with the same `.env` use the same ports and the
+  same databases. Submodules are not downloaded.
 - Provider processes end with the backend. A turn that was interrupted does not continue on its own:
   it waits for a message.
 - Relationships on the canvas do not deliver anything, and the interface says so. The coordination protocol is #21, and

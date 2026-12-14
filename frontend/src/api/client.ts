@@ -1,5 +1,6 @@
-import type { ApiAgent, ApiProject, ApiProvider, ApiRepository, ApiSession, ProjectBootstrap } from './contracts';
+import type { ApiAgent, ApiProject, ApiProvider, ApiRepository, ApiSession, ProjectBootstrap, RepositoryWorktrees } from './contracts';
 import type { AgentPreferences } from '../preferences/preferences';
+import type { AgentWorkspace, WorkspaceMode } from '../types/canvas';
 
 const API_BASE = '/api/v1';
 
@@ -15,8 +16,10 @@ export class AgentangoApi {
   updateProject(projectId: string, input: { name?: string; slug?: string; localPath?: string }): Promise<ApiProject> { return this.mutate(`/projects/${projectId}/`, input, 'PATCH'); }
   deleteProject(projectId: string): Promise<void> { return this.mutate(`/projects/${projectId}/`, undefined, 'DELETE'); }
   createRepository(projectId: string, input: { name: string; localPath: string }): Promise<ApiRepository> { return this.mutate(`/projects/${projectId}/repositories/`, input); }
+  repositoryWorktrees(projectId: string, repositoryId: string): Promise<RepositoryWorktrees> { return this.request(`/projects/${projectId}/repositories/${repositoryId}/worktrees/`); }
+  agentWorkspace(projectId: string, agentId: string): Promise<AgentWorkspace> { return this.request(`/projects/${projectId}/agents/${agentId}/workspace/`); }
   bootstrap(projectId: string): Promise<ProjectBootstrap> { return this.request(`/projects/${projectId}/bootstrap/`); }
-  createAgent(projectId: string, input: { repositoryId: string | null; name: string; provider: string; model: string; reasoningEffort: string; approvalMode: string; definition: string }): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/`, input); }
+  createAgent(projectId: string, input: { repositoryId: string | null; name: string; provider: string; model: string; reasoningEffort: string; approvalMode: string; workspaceMode: WorkspaceMode; baseBranch?: string; definition: string }): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/`, input); }
   changeAgentPreferences(projectId: string, agentId: string, preferences: AgentPreferences): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/${agentId}/`, preferences, 'PATCH'); }
   archiveAgent(projectId: string, agentId: string): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/${agentId}/`, { status: 'archived' }, 'PATCH'); }
   deleteAgent(projectId: string, agentId: string): Promise<void> { return this.mutate(`/projects/${projectId}/agents/${agentId}/`, undefined, 'DELETE'); }

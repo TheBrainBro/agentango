@@ -1,4 +1,4 @@
-import { Archive, Bot, GitBranch, MessageSquare, Plus, Square, SquarePen, Trash2 } from 'lucide-react';
+import { Archive, Bot, FolderGit2, MessageSquare, Plus, Square, SquarePen, Trash2 } from 'lucide-react';
 
 import { AgentConversation } from '../conversation/AgentConversation';
 import { AgentState } from '../conversation/AgentState';
@@ -9,6 +9,7 @@ import type { AgentInspectorSession, InspectorAction } from '../inspector/state'
 import type { AgentNode } from '../types/canvas';
 import { currentTask } from '../runtime/presentation';
 import { isBusy, needsNewSession } from '../runtime/session';
+import { WorkspaceInfo } from '../workspace/WorkspaceInfo';
 
 type FocusViewProps = {
   agent?: AgentNode;
@@ -66,8 +67,9 @@ export function FocusView({
             <p className="focus-task" title={task}>{task}</p>
             <div className="focus-meta">
               <span><Bot size={14} /> {agent.data.provider}</span>
-              <span><GitBranch size={14} /> {agent.data.repository}</span>
+              <span><FolderGit2 size={14} /> {agent.data.repository}</span>
             </div>
+            <WorkspaceInfo workspace={agent.data.workspace} />
           </div>
           <div className="focus-actions">
             {busy && <button className="danger-ghost" title="Stop the agent and keep the conversation" disabled={agent.data.sessionStatus === 'cancelling'} onClick={() => onStop(agent.id)}><Square size={14} /> Stop</button>}

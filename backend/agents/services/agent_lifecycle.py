@@ -19,6 +19,7 @@ def archive_agent(*, project_id, agent_id):
 
 @transaction.atomic
 def delete_agent(*, project_id, agent_id):
+    """Delete an agent and its history. Its worktree and its branch stay: they can have work."""
     agent = Agent.objects.select_for_update().get(id=agent_id, project_id=project_id)
     _require_inactive(agent)
     Approval.objects.filter(project_id=project_id, agent_id=agent_id).delete()

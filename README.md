@@ -11,6 +11,9 @@ development.
 
 - **Agents on a canvas.** Claude Code and Codex agents, each with its own codebase, model,
   reasoning effort and approval mode.
+- **A branch for each agent.** New agents work in their own Git branch and worktree, so several can
+  work on the same repository at once. You see the branch, the folder and the uncommitted changes of
+  each one.
 - **Live sessions.** Start a task, send follow-up instructions, change the model, stop the agent or start a new conversation. Messages, activity and
   usage arrive as they happen and are stored locally.
 - **Restarts.** Conversations survive a restart of the backend: send a message and the agent
@@ -24,12 +27,30 @@ development.
 - **Sounds.** Optional, when an agent needs your approval or stops with an error, while Agentango
   is open in the browser.
 
-Not available yet: one Git worktree per agent, messages and handoffs between agents, GitHub,
+Not available yet: messages and handoffs between agents, GitHub,
 environments and native notifications. Relationships drawn on the canvas are visual only. The
 [issues](https://github.com/TheBrainBro/agentango/issues) are the roadmap.
 
-> Agents work directly in the folder you give them. Until worktrees arrive, avoid running two
-> agents on the same codebase.
+> Agents that work directly in the project folder share it: the ones created before worktrees, the
+> ones you create without their own branch, and all of them when the folder is not a Git repository.
+> Avoid running two of those at once on the same codebase.
+
+### Branches and worktrees
+
+The branch of an agent is called `agentango/<agent>` and its folder is in `~/.agentango/worktrees`.
+Both are created with its first task, from the branch you choose. Git only brings what is committed:
+
+- Ignored `.env` and `.env.*` files are copied. To copy others, list them in a `.worktreeinclude`
+  file at the root of the repository, with the syntax of `.gitignore`. Only ignored files are copied.
+- Dependencies, such as `node_modules` or a virtual environment, have to be installed there.
+
+Archiving or deleting an agent, or its project, never removes its folder or its branch. When you do
+not need them anymore, run this in your repository:
+
+```sh
+git worktree remove <folder>   # it also deletes the ignored files of that folder, such as .env
+git branch -d <branch>
+```
 
 ## Requirements
 
@@ -63,6 +84,7 @@ The defaults work as they are. The backend reads these environment variables:
 | Variable | Default | Use |
 | --- | --- | --- |
 | `AGENTANGO_ALLOWED_ORIGINS` | `http://127.0.0.1:5173,http://localhost:5173` | Local origins that can use the API, separated by commas |
+| `AGENTANGO_WORKTREES_DIR` | `~/.agentango/worktrees` | Where the worktrees of new agents are created |
 | `DJANGO_DEBUG` | `false` | Django debug mode |
 | `DJANGO_SECRET_KEY` | a development value | Django secret key |
 

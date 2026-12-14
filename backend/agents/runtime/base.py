@@ -2,13 +2,13 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from pathlib import Path
 
 from asgiref.sync import sync_to_async
 from django.utils import timezone
 
 from agents.models import Session
 from agents.services.event_writer import EventInput, append_events
+from agents.services.workspace import resolve_codebase
 
 from .preferences import Preferences
 from .tools import for_activity
@@ -361,11 +361,3 @@ class SessionProvider:
             session_id=self.session_id,
             events=list(events),
         )
-
-
-def resolve_codebase(value):
-    """Return the absolute codebase folder, or raise ValueError if it is not usable."""
-    path = Path(value).expanduser()
-    if not path.is_dir():
-        raise ValueError(f"The codebase folder does not exist: {path}")
-    return path.resolve()

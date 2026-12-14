@@ -5,6 +5,7 @@ import type { AgentPreferences } from '../preferences/preferences';
 import type { QuestionReply } from '../conversation/PendingQuestion';
 import { currentTask } from '../runtime/presentation';
 import type { AgentNode } from '../types/canvas';
+import { WorkspaceInfo } from '../workspace/WorkspaceInfo';
 
 type ActivityTabProps = {
   agent: AgentNode;
@@ -24,6 +25,7 @@ export function ActivityTab({ agent, draft, answerDrafts, models, onDraftChange,
   return (
     <div className="inspector-activity" role="tabpanel" aria-label="Activity">
       <p className="inspector-task" title={task}><span className="sr-only">Current task: </span>{task}</p>
+      <WorkspaceInfo workspace={agent.data.workspace} />
       <AgentConversation agent={agent} draft={draft} answerDrafts={answerDrafts} models={models} onDraftChange={onDraftChange} onPreferencesChange={onPreferencesChange} onSubmit={onSubmit} onResolveApproval={onResolveApproval} onAnswersChange={onAnswersChange} onResolveQuestion={onResolveQuestion} />
     </div>
   );

@@ -9,7 +9,7 @@ function bootstrap(status: RuntimeStatus): ProjectBootstrap {
   return {
     project: { id: 'project-1', name: 'Project Alpha', slug: 'project-alpha', status: 'active' },
     repositories: [],
-    agents: [{ id: 'agent-1', projectId: 'project-1', repositoryId: null, name: 'Engineer', provider: 'Codex', model: '', reasoningEffort: '', approvalMode: 'ask', definition: 'Build it.', status: 'active' }],
+    agents: [{ id: 'agent-1', projectId: 'project-1', repositoryId: null, name: 'Engineer', provider: 'Codex', model: '', reasoningEffort: '', approvalMode: 'ask', workspaceMode: 'folder', baseBranch: '', branch: '', workspacePath: '', definition: 'Build it.', status: 'active' }],
     sessions: [{ id: 'session-1', projectId: 'project-1', agentId: 'agent-1', provider: 'Codex', status, origin: 'live' }],
     approvals: [{ id: 'approval-1', projectId: 'project-1', agentId: 'agent-1', sessionId: 'session-1', title: 'Allow command?', summary: 'Run tests', tool: null, status: 'pending' }],
     questions: [],

@@ -33,6 +33,7 @@ from agents.models import (
     Question,
     Repository,
     Session,
+    WorkspaceMode,
 )
 from agents.runtime import (
     apply_preferences,
@@ -52,6 +53,11 @@ from agents.services.project_lifecycle import (
     create_project_with_codebase,
     delete_project,
     update_project,
+)
+from agents.services.workspace import (
+    describe_repository,
+    require_worktree_support,
+    workspace_status,
 )
 
 
@@ -216,6 +222,14 @@ class RepositoryDetailView(APIView):
         return Response(RepositorySerializer(repository).data)
 
 
+class RepositoryWorktreesView(APIView):
+    """What New agent needs to offer a worktree."""
+
+    def get(self, request, project_id, repository_id):
+        repository = get_object_or_404(Repository.objects.for_project(project_id), id=repository_id)
+        return Response(describe_repository(repository))
+
+
 class AgentListView(APIView):
     def get(self, request, project_id):
         project_or_404(project_id)
@@ -234,6 +248,12 @@ class AgentListView(APIView):
         project = project_or_404(project_id)
         serializer = AgentSerializer(data=request.data, context={"project": project})
         serializer.is_valid(raise_exception=True)
+        if serializer.validated_data.get("workspace_mode") == WorkspaceMode.WORKTREE:
+            repository_id = serializer.validated_data.get("repository_id")
+            require_worktree_support(
+                Repository.objects.for_project(project_id).filter(id=repository_id).first(),
+                serializer.validated_data.get("base_branch", ""),
+            )
         agent = serializer.save(project=project)
         return Response(AgentSerializer(agent).data, status=status.HTTP_201_CREATED)
 
@@ -267,6 +287,12 @@ class AgentDetailView(APIView):
         close_idle_sessions(project_id=project_id, agent_id=agent_id)
         delete_agent(project_id=project_id, agent_id=agent_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class AgentWorkspaceView(APIView):
+    def get(self, request, project_id, agent_id):
+        agents = Agent.objects.for_project(project_id).select_related("repository")
+        return Response(workspace_status(get_object_or_404(agents, id=agent_id)))
 
 
 class SessionListView(APIView):

@@ -26,7 +26,8 @@ class CleanModelSerializer(serializers.ModelSerializer):
         for field, value in validated_data.items():
             setattr(instance, field, value)
         instance.full_clean()
-        instance.save()
+        # Only what changed: another request can be saving the rest, such as a new worktree.
+        instance.save(update_fields=[*validated_data, "updated_at"])
         return instance
 
 
@@ -74,6 +75,12 @@ class AgentSerializer(CleanModelSerializer):
         source="reasoning_effort", required=False, allow_blank=True
     )
     approvalMode = serializers.CharField(source="approval_mode", required=False)
+    workspaceMode = serializers.CharField(source="workspace_mode", required=False)
+    baseBranch = serializers.CharField(
+        source="base_branch", required=False, allow_blank=True, max_length=255
+    )
+    branch = serializers.CharField(read_only=True)
+    workspacePath = serializers.CharField(source="workspace_path", read_only=True)
 
     class Meta:
         model = Agent
@@ -86,6 +93,10 @@ class AgentSerializer(CleanModelSerializer):
             "model",
             "reasoningEffort",
             "approvalMode",
+            "workspaceMode",
+            "baseBranch",
+            "branch",
+            "workspacePath",
             "definition",
             "status",
             "createdAt",
@@ -101,6 +112,17 @@ class AgentSerializer(CleanModelSerializer):
         if not Repository.objects.for_project(project.id).filter(id=value).exists():
             raise serializers.ValidationError("The repository was not found in this project.")
         return value
+
+    def validate(self, attrs):
+        # Its conversations and its changes are in the place where it began.
+        fixed = {"workspace_mode", "base_branch"}
+        if self.instance and self.instance.workspace_path:
+            fixed.add("repository_id")
+        if self.instance and any(
+            field in attrs and attrs[field] != getattr(self.instance, field) for field in fixed
+        ):
+            raise serializers.ValidationError("An agent cannot change where it works.")
+        return attrs
 
 
 class SessionSerializer(serializers.ModelSerializer):

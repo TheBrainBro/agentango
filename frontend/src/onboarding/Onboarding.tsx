@@ -75,7 +75,8 @@ export function Onboarding({ api, onComplete }: Props) {
       if (!created.current.started) {
         const projectId = await ensureProject();
         const repositoryId = await ensureRepository(projectId);
-        const agent = await api.createAgent(projectId, { repositoryId, name: agentName.trim(), provider: selectedProvider.name, ...preferences, definition: instruction.trim() });
+        const { available } = await api.repositoryWorktrees(projectId, repositoryId);
+        const agent = await api.createAgent(projectId, { repositoryId, name: agentName.trim(), provider: selectedProvider.name, ...preferences, workspaceMode: available ? 'worktree' : 'folder', definition: instruction.trim() });
         try {
           await api.startSession(projectId, agent.id, instruction.trim(), crypto.randomUUID());
         } catch (caught) {

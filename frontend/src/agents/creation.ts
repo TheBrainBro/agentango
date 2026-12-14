@@ -8,6 +8,10 @@ export type AgentDraft = {
   approvalMode: 'ask' | 'auto_review';
   project: string;
   repository: string;
+  /** Its own branch and folder, when the codebase allows it. */
+  ownWorktree: boolean;
+  /** Empty is the branch that the project folder is in. */
+  baseBranch: string;
   instruction: string;
 };
 
@@ -21,6 +25,8 @@ export const emptyAgentDraft: AgentDraft = {
   approvalMode: 'ask',
   project: '',
   repository: '',
+  ownWorktree: true,
+  baseBranch: '',
   instruction: '',
 };
 

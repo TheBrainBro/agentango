@@ -1,4 +1,4 @@
-from .agent import Agent, AgentStatus
+from .agent import Agent, AgentStatus, WorkspaceMode
 from .environment import Environment, EnvironmentGraph, EnvironmentTransition
 from .event import (
     Approval,
@@ -35,4 +35,5 @@ __all__ = [
     "RepositoryStatus",
     "RuntimeStatus",
     "Session",
+    "WorkspaceMode",
 ]

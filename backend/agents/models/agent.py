@@ -19,6 +19,11 @@ class ApprovalMode(models.TextChoices):
     AUTO_REVIEW = "auto_review", "Auto review"
 
 
+class WorkspaceMode(models.TextChoices):
+    FOLDER = "folder", "Project folder"
+    WORKTREE = "worktree", "Own worktree"
+
+
 class Agent(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="agents")
@@ -31,6 +36,16 @@ class Agent(models.Model):
     reasoning_effort = models.CharField(max_length=32, blank=True)
     approval_mode = models.CharField(max_length=16, choices=ApprovalMode, default=ApprovalMode.ASK)
     definition = models.TextField(blank=True)
+    workspace_mode = models.CharField(
+        max_length=16, choices=WorkspaceMode, default=WorkspaceMode.FOLDER
+    )
+    # Where its worktree begins. Empty is the commit that the folder of the project is in.
+    base_branch = models.CharField(max_length=255, blank=True)
+    # These are empty until its first task creates the worktree. `workspace_path` is where the agent
+    # works inside it. The user or the agent can change to another branch later.
+    branch = models.CharField(max_length=255, blank=True)
+    base_commit = models.CharField(max_length=64, blank=True)
+    workspace_path = models.CharField(max_length=1024, blank=True)
     status = models.CharField(max_length=16, choices=AgentStatus, default=AgentStatus.IDLE)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -56,6 +71,13 @@ class Agent(models.Model):
             raise ValidationError(
                 {"archived_at": "Only archived agents may have an archive timestamp."}
             )
+
+    @property
+    def working_folder(self):
+        """Where the agent works, or empty when it does not have a folder yet."""
+        if self.workspace_mode == WorkspaceMode.WORKTREE:
+            return self.workspace_path
+        return self.repository.local_path if self.repository else ""
 
     def __str__(self):
         return self.name

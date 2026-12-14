@@ -7,6 +7,7 @@ from pathlib import Path
 # Only for Agentango: its settings, and what `make dev` tells its own commands.
 OWN_VARIABLES = (
     "AGENTANGO_ALLOWED_ORIGINS",
+    "AGENTANGO_WORKTREES_DIR",
     "DJANGO_DEBUG",
     "DJANGO_SECRET_KEY",
     "DJANGO_SETTINGS_MODULE",

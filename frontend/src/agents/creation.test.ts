@@ -14,6 +14,8 @@ describe('agent creation', () => {
         model: '',
         reasoningEffort: '',
         approvalMode: 'ask',
+        ownWorktree: true,
+        baseBranch: '',
         project: '',
         repository: '',
         instruction: '\n',

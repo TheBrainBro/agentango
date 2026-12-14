@@ -14,6 +14,10 @@ AGENTANGO_ALLOWED_ORIGINS = {
     ).split(",")
     if origin.strip()
 }
+# Outside the repositories, so their own tools do not find the copies.
+AGENTANGO_WORKTREES_DIR = os.path.abspath(
+    os.path.expanduser(os.environ.get("AGENTANGO_WORKTREES_DIR") or "~/.agentango/worktrees")
+)
 CSRF_TRUSTED_ORIGINS = sorted(AGENTANGO_ALLOWED_ORIGINS)
 ROOT_URLCONF = "config.urls"
 INSTALLED_APPS = [
