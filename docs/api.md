@@ -43,8 +43,11 @@ Paths after `projects/{id}/` only return data of that project.
 
 A message sent while a question is pending is its answer: the agent receives it and continues.
 
-A new `model`, `reasoningEffort` or `approvalMode` of an agent applies from the next instruction,
-also in an open session. An empty model or effort leaves the choice to the provider.
+A new `model` or `reasoningEffort` of an agent applies from the next instruction, also in an open
+session. A new `approvalMode` applies at once with Claude Code, also during a turn, and from the next
+turn with Codex. If the model changed too, `auto_review` waits for the next instruction. An approval
+that is already pending still waits for its answer. An empty model or effort leaves the choice to the
+provider.
 
 Sending an instruction, resuming, stopping, cancelling and answering an approval or a question return
 `202`: the result arrives as events. An agent that is working cannot be archived or deleted. One that is

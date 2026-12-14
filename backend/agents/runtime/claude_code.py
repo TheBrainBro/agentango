@@ -67,6 +67,7 @@ HIDDEN_SYSTEM_STEPS = {
 
 class ClaudeCodeProvider(SessionProvider):
     name = "Claude Code"
+    changes_approvals_in_turn = True
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

@@ -129,6 +129,7 @@ export function AgentConversation({
             draft={draft}
             preferences={preferencesOf(agent.data)}
             models={models}
+            provider={agent.data.provider}
             startsNewSession={needsNewSession(agent.data)}
             answersQuestion={questions.length > 0}
             onDraftChange={onDraftChange}

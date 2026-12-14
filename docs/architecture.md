@@ -74,6 +74,12 @@ When a provider asks for permission, the request becomes an `approval.requested`
 provider waits until the user answers. `ask` is the default mode. `auto_review` uses the
 provider's own review mode and keeps its sandbox.
 
+`choose_preferences` takes the changes of an open conversation. Claude Code changes the approvals in
+the middle of a turn, and Codex with the next one, because its protocol only takes them when a turn
+starts. An instruction that was already waiting also runs with the approvals chosen last. An approval
+that is already pending still waits for the user. If the model changed too, `auto_review` waits for
+the next instruction: not every model has it, and Claude Code accepts it without saying so.
+
 A question of an agent is not an approval: it becomes a `question.requested` event and a `Question`,
 which ends answered, skipped or cancelled. The session uses the same `waiting_for_approval` status,
 so stopping, restarting and finishing a turn treat both the same way. `runtime/questions.py` gives
@@ -98,7 +104,8 @@ The simulator (`services/runtime_simulator.py`) exists only for tests. Its event
 ### Add a provider
 
 1. Extend `SessionProvider` and implement `_open`, `_run_turn`, `_change_preferences`, `_interrupt`,
-   `_release_pending_answers`, `_close`, `resolve_approval` and `resolve_question`.
+   `_release_pending_answers`, `_close`, `resolve_approval` and `resolve_question`. Set
+   `changes_approvals_in_turn` if the approvals can change while a turn runs.
 2. Add it to `LIVE_PROVIDERS` in `service.py`, with its availability check, and to the catalog in
    `availability.py`.
 3. Test it against a fake of the provider's protocol, as `mock_codex_app_server.py` does.
@@ -119,8 +126,9 @@ the pending approvals, the questions and the composer stay below it. In a window
 conversation scrolls.
 
 The composer sends with Enter and changes the model, the reasoning effort and the approvals of the
-agent, from the next message and in the same conversation. Codex takes them with each turn. Claude
-Code cannot change the effort of an open process, so another one resumes the conversation.
+agent in the same conversation. They apply from the next message, except the approvals of Claude
+Code, which change at once. Codex takes them with each turn. Claude Code cannot change the effort of
+an open process, so another one resumes the conversation.
 
 `runtime/model_catalog.py` asks each installed provider for its models, starting it without sending
 any message, and remembers them for an hour or until its version changes. The interface only offers
