@@ -283,6 +283,14 @@ class SessionProvider:
             await self._close()
         except Exception:
             logger.warning("Could not close session %s", self.session_id, exc_info=True)
+        try:
+            await self._record_failure(error)
+        finally:
+            # Also when the failure could not be saved, or the session would look connected until
+            # the backend restarts.
+            self.finished = True
+
+    async def _record_failure(self, error):
         if not self.finished:
             # The provider keeps the conversation once it gave it an id, so the next instruction
             # reopens it.
@@ -301,7 +309,6 @@ class SessionProvider:
                 ),
                 self._status("disconnected" if can_reconnect else "failed"),
             )
-        self.finished = True
 
     async def _finish(self):
         self.finished = True

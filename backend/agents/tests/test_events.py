@@ -8,7 +8,7 @@ from django.utils import timezone
 from agents.models import Approval, Event, Message, ProjectEventCursor, Session
 from agents.services import EventInput, append_events
 
-from .factories import create_domain
+from .factories import create_domain, end_session
 
 
 class EventWriterTests(TestCase):
@@ -41,6 +41,7 @@ class EventWriterTests(TestCase):
 
     def test_project_order_spans_sessions(self):
         project, _, agent, first_session = create_domain()
+        end_session(first_session)
         second_session = Session.objects.create(
             project=project,
             agent=agent,

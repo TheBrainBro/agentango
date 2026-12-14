@@ -28,7 +28,7 @@ from agents.runtime.service import (
     start_session,
 )
 
-from .factories import create_domain
+from .factories import create_domain, end_session
 
 
 class ClaudeCodeAvailabilityTests(SimpleTestCase):
@@ -400,6 +400,7 @@ class LiveSessionServiceTests(TransactionTestCase):
 
     @patch("agents.runtime.service.codex_availability")
     def test_missing_codebase_folder_is_a_validation_error(self, availability):
+        end_session(self.session)
         availability.return_value.available = True
         availability.return_value.authenticated = True
         Repository.objects.filter(id=self.repository.id).update(local_path="/missing/codebase")
@@ -479,6 +480,8 @@ class LiveSessionServiceTests(TransactionTestCase):
     @patch("agents.runtime.service.codex_availability")
     @patch("agents.runtime.service.supervisor")
     def test_preferences_changed_during_the_provider_checks_count(self, supervisor, availability):
+        end_session(self.session)
+
         def check():
             Agent.objects.filter(id=self.agent.id).update(approval_mode="auto_review")
             return MagicMock(available=True, authenticated=True)

@@ -33,6 +33,11 @@ TERMINAL_RUNTIME_STATUSES = {
     RuntimeStatus.FAILED,
 }
 
+ANOTHER_ACTIVE_SESSION = (
+    "This agent already has an open conversation. "
+    "Continue it, or close it before starting another one."
+)
+
 
 class Session(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -60,6 +65,13 @@ class Session(models.Model):
                 fields=["project", "provider", "provider_session_id"],
                 condition=~Q(provider_session_id=""),
                 name="session_unique_provider_id_project",
+            ),
+            # Two sessions of an agent would work in the same folder at once.
+            models.UniqueConstraint(
+                fields=["agent"],
+                condition=~Q(status__in=sorted(TERMINAL_RUNTIME_STATUSES)),
+                name="session_one_active_per_agent",
+                violation_error_message=ANOTHER_ACTIVE_SESSION,
             ),
         ]
         indexes = [

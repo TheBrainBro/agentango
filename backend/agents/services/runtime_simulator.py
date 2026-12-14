@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from agents.models import Agent, Approval, ApprovalStatus, RuntimeStatus, Session
 
+from .active_session import require_no_other_active_session
 from .event_writer import EventInput, append_events
 
 
@@ -14,6 +15,7 @@ def start_simulated_session(*, project_id, agent_id, instruction, command_id):
     agent = Agent.objects.select_for_update().get(id=agent_id, project_id=project_id)
     if agent.provider.lower() != "simulator":
         raise ValidationError({"provider": "Only Simulator sessions are available."})
+    require_no_other_active_session(agent.id)
     now = timezone.now()
     session = Session.objects.create(
         project_id=project_id,

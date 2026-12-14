@@ -12,6 +12,7 @@ from django.utils import timezone
 from agents.models import Agent, Approval, Event, Repository, RuntimeStatus, Session
 from agents.runtime.recovery import RecoverBeforeFirstRequest, recover_interrupted_sessions
 from agents.runtime.service import (
+    cancel_session,
     close_idle_sessions,
     resume_session,
     send_instruction,
@@ -99,6 +100,15 @@ class ReconnectTests(RecoveryTestCase):
 
     def resume(self):
         resume_session(**self.scope(), instruction="Go", command_id=uuid.uuid4())
+
+    def start(self):
+        with patch("agents.runtime.service._require_available_provider"):
+            return start_session(
+                project_id=self.project.id,
+                agent_id=self.agent.id,
+                instruction="Go",
+                command_id=uuid.uuid4(),
+            )
 
     def messages(self):
         return [
@@ -272,6 +282,77 @@ class ReconnectTests(RecoveryTestCase):
         self.resume()
         self.supervisor.run()
         self.assertEqual(self.events("session.resumed").count(), 2)
+
+    def test_old_session_does_not_resume_while_the_agent_has_another_active(self):
+        self.set_session(RuntimeStatus.CANCELLED, ended_at=timezone.now())
+        active = Session.objects.create(
+            project=self.project,
+            agent=self.agent,
+            provider="Codex",
+            provider_session_id="thread-2",
+            status=RuntimeStatus.WAITING_FOR_INPUT,
+            started_at=timezone.now(),
+        )
+
+        with self.assertRaisesMessage(ValidationError, "already has an open conversation"):
+            self.resume()
+        self.assertEqual(self.status(), RuntimeStatus.CANCELLED)
+        self.assertIsNone(self.supervisor.get(self.session.id))
+
+        # The active one still continues.
+        send_instruction(
+            **{**self.scope(), "session_id": active.id}, instruction="Go", command_id=uuid.uuid4()
+        )
+        self.supervisor.run()
+        active.refresh_from_db()
+        self.assertEqual(active.status, RuntimeStatus.WAITING_FOR_INPUT)
+
+    def test_resumed_session_is_active_before_its_provider_opens(self):
+        self.set_session(RuntimeStatus.CANCELLED, ended_at=timezone.now())
+        self.resume()
+
+        self.assertEqual(self.status(), RuntimeStatus.STARTING)
+        self.assertIsNone(self.session.ended_at)
+        with self.assertRaisesMessage(ValidationError, "already has an open conversation"):
+            self.start()
+        self.supervisor.run()
+        self.assertEqual(self.status(), RuntimeStatus.WAITING_FOR_INPUT)
+
+    def test_session_whose_provider_is_still_closing_stays_closed(self):
+        self.send("Go")
+        self.set_session(RuntimeStatus.CANCELLED, ended_at=timezone.now())
+
+        with self.assertRaisesMessage(ValidationError, "already connected"):
+            self.resume()
+        self.assertEqual(self.status(), RuntimeStatus.CANCELLED)
+        self.supervisor.run()
+
+    def test_session_left_open_by_a_restart_can_be_cancelled_to_start_another(self):
+        self.set_session(RuntimeStatus.RUNNING)
+        recover_interrupted_sessions()
+        self.assertEqual(self.status(), RuntimeStatus.DISCONNECTED)
+        with self.assertRaisesMessage(ValidationError, "already has an open conversation"):
+            self.start()
+
+        cancel_session(**self.scope(), command_id=uuid.uuid4())
+        session = self.start()
+        self.supervisor.run()
+
+        self.assertEqual(self.status(), RuntimeStatus.CANCELLED)
+        session.refresh_from_db()
+        self.assertEqual(session.status, RuntimeStatus.WAITING_FOR_INPUT)
+
+    def test_provider_ends_even_when_its_failure_cannot_be_saved(self):
+        self.send("Go")
+        provider = self.supervisor.get(self.session.id)
+        with (
+            patch("agents.runtime.base.append_events", side_effect=RuntimeError("Disk full")),
+            self.assertRaisesMessage(RuntimeError, "Disk full"),
+        ):
+            self.supervisor.run()
+
+        self.assertTrue(provider.finished)
+        self.assertIsNone(self.supervisor.get(self.session.id))
 
 
 class InterruptedSessionsTests(RecoveryTestCase):

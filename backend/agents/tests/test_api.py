@@ -25,7 +25,7 @@ from agents.models import (
 from agents.services import EventInput, append_events
 from agents.services.event_stream import encode_sse
 
-from .factories import create_domain
+from .factories import create_domain, end_session
 
 
 class LocalApiTests(TestCase):
@@ -291,6 +291,7 @@ class LocalApiTests(TestCase):
         self.assertEqual(foreign_origin.status_code, 403)
 
     def test_simulator_mutations_persist_ordered_events_and_approval(self):
+        end_session(self.session)
         command_id = str(uuid.uuid4())
         start = self.post(
             f"/api/v1/projects/{self.project.id}/sessions/",

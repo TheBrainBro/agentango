@@ -30,7 +30,7 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET, POST projects/{id}/sessions/` | List sessions, or start one with `agentId`, `instruction` and `commandId`. Filters: `agentId`, `status` |
 | `GET projects/{id}/sessions/{id}/` | One session |
 | `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction` and `commandId`. Reconnects the session if its process ended, with the backend or after a failure |
-| `POST projects/{id}/sessions/{id}/resume/` | Reconnect a session with `instruction` and `commandId` |
+| `POST projects/{id}/sessions/{id}/resume/` | Reconnect a session, also one that ended, with `instruction` and `commandId` |
 | `POST projects/{id}/sessions/{id}/stop/` | Stop what the agent is doing and keep the conversation |
 | `POST projects/{id}/sessions/{id}/cancel/` | End the conversation, with `commandId` |
 | `GET projects/{id}/events/` | Events after `afterProjectSequence`, with `nextCursor`. Filters: `agentId`, `sessionId`, `type` |
@@ -48,6 +48,10 @@ session. A new `approvalMode` applies at once with Claude Code, also during a tu
 turn with Codex. If the model changed too, `auto_review` waits for the next instruction. An approval
 that is already pending still waits for its answer. An empty model or effort leaves the choice to the
 provider.
+
+An agent has at most one active session: one that is not `completed`, `cancelled` or `failed`, also
+when it is idle or `disconnected`. While it has one, starting another or resuming an older one returns
+`422`. Send the instruction to the active session, or cancel it first and wait until it is `cancelled`.
 
 Sending an instruction, resuming, stopping, cancelling and answering an approval or a question return
 `202`: the result arrives as events. An agent that is working cannot be archived or deleted. One that is

@@ -7,7 +7,9 @@ import { isSessionEnded } from './session';
 
 export function nodeFromApi(agent: ApiAgent, bootstrap: ProjectBootstrap, position: XYPosition): AgentNode {
   const repository = bootstrap.repositories.find((item) => item.id === agent.repositoryId);
-  const session = bootstrap.sessions.find((item) => item.agentId === agent.id);
+  // Newest first. A reopened conversation can be older than one that ended.
+  const sessions = bootstrap.sessions.filter((item) => item.agentId === agent.id);
+  const session = sessions.find((item) => !isSessionEnded(item.status)) ?? sessions[0];
   const firstTask = session
     ? bootstrap.events.find((event) => event.sessionId === session.id && event.type === 'message.created' && event.role === 'user')
     : undefined;
