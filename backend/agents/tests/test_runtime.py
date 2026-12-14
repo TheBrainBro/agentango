@@ -3,7 +3,7 @@ import json
 import uuid
 from pathlib import Path
 from subprocess import CompletedProcess
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from asgiref.sync import async_to_sync, sync_to_async
 from django.core.exceptions import ValidationError
@@ -20,7 +20,13 @@ from agents.runtime.claude_code import (
 )
 from agents.runtime.codex_app_server import CodexAppServerProvider, _item_activity
 from agents.runtime.preferences import Preferences
-from agents.runtime.service import cancel_session, send_instruction, start_session
+from agents.runtime.service import (
+    LIVE_PROVIDERS,
+    apply_preferences,
+    cancel_session,
+    send_instruction,
+    start_session,
+)
 
 from .factories import create_domain
 
@@ -330,6 +336,26 @@ class CodexAppServerProviderTests(TransactionTestCase):
             ["None user", "high auto_review", "medium user"],
         )
 
+    def test_approvals_chosen_during_a_turn_wait_for_the_next_one(self):
+        chosen = Preferences(approval_mode="auto_review")
+
+        async def scenario():
+            provider = self.provider()
+            await provider.start("say hello", "command-1")
+            provider.turn_running = True
+            await provider.choose_preferences(chosen)
+            self.assertEqual(provider.preferences, Preferences())
+            provider.turn_running = False
+            # Sent before the change, with the preferences of that moment.
+            await provider.send("say the preferences", "command-2", Preferences())
+
+        async_to_sync(scenario)()
+
+        replies = Event.objects.filter(session=self.session, payload__role="assistant")
+        self.assertEqual(
+            replies.order_by("session_sequence").last().payload["content"], "medium auto_review"
+        )
+
     def test_does_not_use_the_effort_in_the_settings_with_a_model_that_lacks_it(self):
         provider = self.provider()
         small = {
@@ -399,6 +425,75 @@ class LiveSessionServiceTests(TransactionTestCase):
         supervisor.get.return_value.send.assert_called_once_with(
             "Go", command_id, Preferences("new-model", "high", "auto_review")
         )
+
+    @patch("agents.runtime.service.supervisor")
+    def test_changing_the_approvals_tells_the_open_conversation(self, supervisor):
+        url = f"/api/v1/projects/{self.project.id}/agents/{self.agent.id}/"
+
+        self.client.patch(url, {"name": "Renamed"}, content_type="application/json")
+        supervisor.submit.assert_not_called()
+
+        response = self.client.patch(
+            url, {"approvalMode": "auto_review"}, content_type="application/json"
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        supervisor.get.assert_called_once_with(self.session.id)
+        supervisor.get.return_value.choose_preferences.assert_called_once_with(
+            Preferences(
+                self.agent.model or None, self.agent.reasoning_effort or None, "auto_review"
+            )
+        )
+
+    @patch("agents.runtime.service.supervisor")
+    def test_the_open_conversation_gets_the_preferences_saved_last(self, supervisor):
+        # This request saved the automatic review, and another one went back to asking.
+        self.agent.approval_mode = "auto_review"
+
+        apply_preferences(self.agent)
+
+        [preferences] = supervisor.get.return_value.choose_preferences.call_args.args
+        self.assertEqual(preferences.approval_mode, "ask")
+
+    @patch("agents.runtime.service.supervisor")
+    def test_a_message_takes_the_preferences_saved_while_the_provider_opened(self, supervisor):
+        Session.objects.filter(id=self.session.id).update(provider_session_id="thread-1")
+        Repository.objects.filter(id=self.repository.id).update(
+            local_path=str(Path(__file__).parent)
+        )
+        provider = MagicMock()
+        supervisor.get.return_value = None
+
+        def connect(*_args):
+            Agent.objects.filter(id=self.agent.id).update(approval_mode="auto_review")
+            return provider, False
+
+        supervisor.connect.side_effect = connect
+
+        send_instruction(
+            **self.scope, session_id=self.session.id, instruction="Go", command_id=uuid.uuid4()
+        )
+
+        self.assertEqual(provider.send.call_args.args[-1].approval_mode, "auto_review")
+
+    @patch("agents.runtime.service.codex_availability")
+    @patch("agents.runtime.service.supervisor")
+    def test_preferences_changed_during_the_provider_checks_count(self, supervisor, availability):
+        def check():
+            Agent.objects.filter(id=self.agent.id).update(approval_mode="auto_review")
+            return MagicMock(available=True, authenticated=True)
+
+        availability.side_effect = check
+        supervisor.connect.side_effect = lambda _id, create, _start: (create(), True)
+        Repository.objects.filter(id=self.repository.id).update(
+            local_path=str(Path(__file__).parent)
+        )
+
+        with patch.dict(LIVE_PROVIDERS, codex=MagicMock()) as providers:
+            start_session(**self.scope, instruction="Go", command_id=uuid.uuid4())
+            preferences = providers["codex"].call_args.args[-1]
+
+        self.assertEqual(preferences.approval_mode, "auto_review")
 
     def test_session_without_a_connected_process_can_be_cancelled(self):
         cancel_session(**self.scope, session_id=self.session.id, command_id=uuid.uuid4())
