@@ -51,6 +51,10 @@ failures and cancellation.
 Both check that the CLI is installed and signed in with its own status command. Agentango never
 reads credentials.
 
+`runtime/codex_cli.py` decides which Codex runs: the one in the `PATH` or, without one, the one in
+`ChatGPT.app`, in `/Applications` or `~/Applications`. The availability check, the list of models and
+the sessions all ask it, so they use the same one.
+
 Provider processes end with the backend or after a failure, but the providers keep the conversations on disk and
 `Session.provider_session_id` points to them. An instruction for a session without a process
 reopens its conversation, and `supervisor.connect` makes sure that two requests share one process.

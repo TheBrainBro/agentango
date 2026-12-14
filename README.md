@@ -37,7 +37,8 @@ environments and native notifications. Relationships drawn on the canvas are vis
 - Node.js 20.19 or newer
 - At least one provider, installed and signed in:
   - Claude Code: `claude auth login`
-  - Codex: `codex login`
+  - Codex: `codex login`. On macOS, the Codex that comes with the ChatGPT app also works. Agentango
+    uses it when `codex` is not in the `PATH`, and New agent shows the command to sign in.
 
 Docker, Redis and a cloud account are not needed. Agentango never reads or stores provider
 credentials.

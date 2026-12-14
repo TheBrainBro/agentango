@@ -86,7 +86,7 @@ html[data-theme='dark'] .select-note { color: #a199ac; }
 .provider-card .provider-logo { width: 24px; height: 24px; flex: none; }
 .provider-card > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .provider-card strong { font-size: 14px; }
-.provider-card small { font-weight: 400; }
+.provider-card small { font-weight: 400; overflow-wrap: anywhere; }
 .provider-card:hover { border-color: #c0b5cf; }
 .provider-card:has(input:checked) { border-color: var(--accent); background: rgb(var(--accent-rgb) / .08); box-shadow: 0 0 0 1px var(--accent); }
 .provider-card:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -1054,6 +1054,7 @@ html[data-theme='light'] .onboarding-form label {
   background: #fff7e7;
   padding: 8px 10px 8px 14px;
   color: #7f581b;
+  overflow-wrap: anywhere;
   box-shadow: 0 8px 24px rgba(27, 20, 36, .12);
 }
 
