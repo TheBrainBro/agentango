@@ -13,7 +13,7 @@ from agents.services.workspace import resolve_codebase
 from .preferences import Preferences
 from .processes import record_process
 from .slots import slots
-from .tools import for_activity
+from .tools import cut_output, for_activity, tool_call, tool_result
 
 logger = logging.getLogger(__name__)
 
@@ -512,6 +512,23 @@ class SessionProvider:
         if tool:
             payload["tool"] = for_activity(tool)
         return EventInput(type="activity.reported", occurred_at=timezone.now(), payload=payload)
+
+    def _tool_started(self, call_id, summary, tool):
+        event = self._activity(summary, tool)
+        event.payload["callId"] = str(call_id)
+        return event
+
+    def _tool_completed(self, call_id, kind, status, output=""):
+        return EventInput(
+            type="tool.completed",
+            occurred_at=timezone.now(),
+            payload={"callId": str(call_id), **tool_result(kind, status, output)},
+        )
+
+    def _reasoning(self, text):
+        event = self._activity("Reasoning", tool_call("reasoning"))
+        event.payload.update(cut_output(text))
+        return event
 
     def _question_requested(self, question_id, questions):
         return EventInput(

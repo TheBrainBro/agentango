@@ -24,7 +24,7 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET events/stream/` | Live events of the projects in `after` |
 | `GET, POST projects/` | List or create projects. With `localPath`, the folder of its code, it also adds the codebase, or creates nothing if the folder does not exist |
 | `GET, PATCH, DELETE projects/{id}/` | Read, change or delete a project. `PATCH` with `localPath` changes its folder, or adds the first one, and fails while one of its conversations is open or an agent that is not archived has a worktree of the current folder. `DELETE` also removes its agents and their history, fails while one of them works, and never touches the folder or the worktrees |
-| `GET projects/{id}/bootstrap/` | Everything needed to draw the project, its last 500 events and the `cursor` |
+| `GET projects/{id}/bootstrap/` | Everything needed to draw the project, its last 500 events with the results of their tools, and the `cursor` |
 | `GET, POST projects/{id}/repositories/` | List or add codebases. Filter: `status` |
 | `GET projects/{id}/repositories/{id}/` | One codebase |
 | `GET projects/{id}/repositories/{id}/worktrees/` | Whether agents can have their own worktree of it: `available`, or the `reason` why not, `currentBranch` (`null` without one), `branches` and the number of `uncommittedChanges` |
@@ -103,7 +103,8 @@ and `type`, plus the fields of its type:
 | `session.status_changed` | `status` |
 | `session.failed` | `code`, `message`, `recoverable` |
 | `message.created` | `role`, `content` |
-| `activity.reported` | `summary`, and `tool` when the agent used one |
+| `activity.reported` | `summary`, and `tool` and `callId` when the agent used one. The reasoning has `tool`, `output` and `truncated` |
+| `tool.completed` | `callId`, `status` (`completed`, `failed` or `rejected`), `output`, `truncated` |
 | `approval.requested` | `approvalId`, `title`, `summary`, `tool` |
 | `approval.resolved` | `approvalId`, `resolution` |
 | `question.requested` | `questionId`, `questions` |
@@ -116,6 +117,12 @@ and `type`, plus the fields of its type:
 `description`. The `detail` of an approval is always complete, and the one of an activity can be cut.
 The arguments of a skill are never included, because they can hold private text. Events from older
 versions do not have `tool`.
+
+`tool.completed` is the result of the `activity.reported` with the same `callId` in the same session. A
+call that was interrupted may not have one, and neither do the calls of older versions. `output` has
+about 4,000 characters at most: when the result is longer, `truncated` is `true` and it only has the
+beginning and the end. It is empty when the user rejected the call, and when a file was read or edited
+without errors.
 
 Each item of `questions` has `question`, `header`, `options` (with `label` and `description`),
 `multiSelect`, `allowOther` (a text that is not an option is valid) and `isSecret`. `answers` has a

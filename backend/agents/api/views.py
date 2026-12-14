@@ -70,6 +70,9 @@ from agents.services.workspace import (
     workspace_status,
 )
 
+# How much history the interface loads at first.
+BOOTSTRAP_EVENTS = 500
+
 
 class CommandSerializer(serializers.Serializer):
     commandId = serializers.UUIDField(source="command_id")
@@ -204,10 +207,17 @@ class ProjectBootstrapView(APIView):
             )
             project_cursor = ProjectEventCursor.objects.filter(project=project).first()
             cursor = project_cursor.next_sequence - 1 if project_cursor else 0
+            project_events = Event.objects.for_project(project.id)
+            # Results come with their calls, and do not take the place of older history.
+            first_loaded = (
+                project_events.exclude(type="tool.completed")
+                .order_by("-project_sequence")
+                .values_list("project_sequence", flat=True)[BOOTSTRAP_EVENTS - 1 : BOOTSTRAP_EVENTS]
+            )
             events = list(
-                Event.objects.for_project(project.id)
-                .filter(project_sequence__gt=max(0, cursor - 500))
-                .order_by("project_sequence")
+                project_events.filter(project_sequence__gte=next(iter(first_loaded), 0)).order_by(
+                    "project_sequence"
+                )
             )
         return Response(
             {

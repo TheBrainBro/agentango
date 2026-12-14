@@ -14,8 +14,9 @@ from claude_agent_sdk import (
     ResultError,
     ResultMessage,
     SystemMessage,
+    UserMessage,
 )
-from claude_agent_sdk.types import TextBlock, ToolUseBlock
+from claude_agent_sdk.types import TextBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock
 from django.utils import timezone
 
 from agents.models import Session
@@ -23,7 +24,7 @@ from agents.services.event_writer import EventInput
 
 from .base import SessionProvider, closed_while_working
 from .questions import SKIPPED_MESSAGE, question
-from .tools import tool_call
+from .tools import content_text, tool_call
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +88,9 @@ class ClaudeCodeProvider(SessionProvider):
         self.own_turn_result = None
         self.own_turn_task = None
         self.background_tasks = []
+        # The kind of each tool call without a result, and the calls that the user rejected.
+        self.open_calls = {}
+        self.rejected_calls = set()
 
     async def resolve_approval(self, approval_id, resolution):
         self._answer(approval_id, resolution)
@@ -113,6 +117,9 @@ class ClaudeCodeProvider(SessionProvider):
                 permission_mode=_permission_mode(self.preferences),
                 can_use_tool=self._can_use_tool,
                 resume=resume_id,
+                # Without it, recent models send their reasoning empty. The option `thinking` of
+                # the SDK would also choose how much the model thinks.
+                extra_args={"thinking-display": "summarized"},
             )
         )
         await self.client.connect()
@@ -220,6 +227,8 @@ class ClaudeCodeProvider(SessionProvider):
         if self.reader_task is not None:
             self.reader_task.cancel()
         self.background_tasks = []
+        self.open_calls.clear()
+        self.rejected_calls.clear()
         try:
             if self.client is not None:
                 await self.client.disconnect()
@@ -238,14 +247,23 @@ class ClaudeCodeProvider(SessionProvider):
                     await self._events(
                         self._message("assistant", block.text, self.active_command_id)
                     )
+                elif isinstance(block, ThinkingBlock) and block.thinking.strip():
+                    await self._events(self._reasoning(block.thinking))
                 # A question has its own place in the timeline.
                 elif isinstance(block, ToolUseBlock) and block.name != QUESTION_TOOL:
+                    tool = _tool_call(block.name, block.input)
+                    self.open_calls[block.id] = tool["kind"]
                     await self._events(
-                        self._activity(
-                            _tool_activity(block.name, block.input),
-                            _tool_call(block.name, block.input),
-                        )
+                        self._tool_started(block.id, _tool_activity(block.name, block.input), tool)
                     )
+        elif isinstance(message, UserMessage) and isinstance(message.content, list):
+            results = [
+                self._tool_result(block)
+                for block in message.content
+                if isinstance(block, ToolResultBlock) and block.tool_use_id in self.open_calls
+            ]
+            if results:
+                await self._events(*results)
         elif isinstance(message, SystemMessage) and message.subtype:
             if message.subtype == "init":
                 self._turn_begins()
@@ -282,6 +300,15 @@ class ClaudeCodeProvider(SessionProvider):
                 )
             )
 
+    def _tool_result(self, block):
+        kind = self.open_calls.pop(block.tool_use_id)
+        if block.tool_use_id in self.rejected_calls:
+            self.rejected_calls.discard(block.tool_use_id)
+            # Its text is the one that Agentango gave to Claude Code.
+            return self._tool_completed(block.tool_use_id, kind, "rejected")
+        status = "failed" if block.is_error else "completed"
+        return self._tool_completed(block.tool_use_id, kind, status, content_text(block.content))
+
     def _turn_begins(self):
         if any(result and not result.done() for result in (self.turn_result, self.own_turn_result)):
             return
@@ -301,7 +328,7 @@ class ClaudeCodeProvider(SessionProvider):
             if answers_prompt or not began_alone or self.stopping:
                 self.turn_result.set_result(message)
 
-    async def _can_use_tool(self, tool_name, input_data, _context):
+    async def _can_use_tool(self, tool_name, input_data, context):
         if self.stopping:
             return PermissionResultDeny(message=STOPPED_MESSAGE)
         if tool_name == QUESTION_TOOL:
@@ -324,6 +351,7 @@ class ClaudeCodeProvider(SessionProvider):
             return PermissionResultDeny(message=STOPPED_MESSAGE)
         if resolution == "approved":
             return PermissionResultAllow()
+        self.rejected_calls.add(context.tool_use_id)
         return PermissionResultDeny(message="The user rejected this action.")
 
     async def _ask_user(self, input_data):

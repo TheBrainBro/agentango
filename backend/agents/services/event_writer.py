@@ -25,6 +25,9 @@ WITHOUT_PENDING_ANSWERS = {
 }
 
 
+TOOL_STATUSES = {"completed", "failed", "rejected"}
+
+
 @dataclass(frozen=True)
 class EventInput:
     type: str
@@ -112,6 +115,10 @@ def _apply_projection(event: Event):
         )
         message.full_clean()
         message.save(force_insert=True)
+    elif event.type == "tool.completed":
+        _require_payload(event, {"callId", "status", "output", "truncated"})
+        if payload["status"] not in TOOL_STATUSES:
+            raise ValidationError({"payload": "Unknown tool status."})
     elif event.type == "approval.requested":
         _require_payload(event, {"approvalId", "title", "summary"})
         approval = Approval(

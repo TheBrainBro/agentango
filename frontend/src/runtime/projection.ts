@@ -39,7 +39,23 @@ export function applyRuntimeEvent(agents: AgentNode[], event: RuntimeEvent): Age
       }
     }
     if (event.type === 'message.created') appendEntry(data, { id: event.eventId, type: event.role === 'user' ? 'user' : 'assistant', content: event.content });
-    if (event.type === 'activity.reported') appendEntry(data, { id: event.eventId, type: 'activity', content: event.summary, tool: event.tool });
+    if (event.type === 'activity.reported') {
+      appendEntry(data, {
+        id: event.eventId,
+        type: 'activity',
+        content: event.summary,
+        tool: event.tool,
+        callKey: event.callId && callKey(event.sessionId, event.callId),
+        // The reasoning comes complete, without a result later.
+        result: event.output ? { status: 'completed', output: event.output, truncated: event.truncated ?? false } : undefined,
+      });
+    }
+    if (event.type === 'tool.completed') {
+      // The call can be older than the events that were loaded, and then there is nothing to update.
+      const key = callKey(event.sessionId, event.callId);
+      const { status, output, truncated } = event;
+      data.events = data.events.map((entry) => entry.callKey === key ? { ...entry, result: { status, output, truncated } } : entry);
+    }
     if (event.type === 'session.cancelled') appendEntry(data, { id: event.eventId, type: 'activity', content: 'Conversation closed. The next message starts a new one.' });
     if (event.type === 'session.failed') {
       appendEntry(data, { id: event.eventId, type: 'error', content: event.message });
@@ -94,6 +110,10 @@ export function questionAction({ id, questions }: Pick<ApiQuestion, 'id' | 'ques
 
 function questionEntry(id: string, question: QuestionRecord): TimelineEntry {
   return { id, type: 'question', content: question.questions.map((item) => item.question).join('\n'), question };
+}
+
+function callKey(sessionId: string, callId: string): string {
+  return `${sessionId}/${callId}`;
 }
 
 function appendEntry(data: AgentData, entry: TimelineEntry): void {

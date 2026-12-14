@@ -181,6 +181,15 @@ the questions of every provider one format.
 The answer to a secret question goes to the provider and is not stored. A message that answers it
 from the composer is stored like any other message.
 
+A tool call is an `activity.reported` event when it begins and a `tool.completed` event when it ends,
+with the same `callId`. `runtime/tools.py` gives the results of every provider one format and cuts the
+long ones. The content of the files that an agent reads or edits with its own tools is not stored, only
+the error if it fails. What a command prints is stored as it is, so `cat .env` leaves its secrets in the
+local database. Codex reads files with commands.
+
+The reasoning is stored when the provider shares it. Codex sends a summary. Claude Code only does it with
+`--thinking-display summarized`: without it, recent models send the reasoning empty.
+
 Usage and rate limits are stored only when the provider reports them. What it does not report is
 shown as unavailable, never estimated.
 
@@ -199,8 +208,8 @@ The simulator (`services/runtime_simulator.py`) exists only for tests. Its event
 
 ## Frontend
 
-`GET bootstrap` returns the state of a project and its last 500 events, and the stream continues
-from there. `runtime/projection.ts` applies each event to the agents.
+`GET bootstrap` returns the state of a project and its last 500 events, plus the results of the tools in
+between, and the stream continues from there. `runtime/projection.ts` applies each event to the agents.
 
 One event stream follows all the projects, because the browser allows about 6 connections to the
 same server. `RemoteRuntimeAdapter` keeps the last `project_sequence` received from each project, and

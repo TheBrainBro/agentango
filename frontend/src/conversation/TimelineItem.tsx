@@ -1,7 +1,7 @@
-import { Activity, CircleAlert, CircleHelp, MessageSquare, type LucideIcon } from 'lucide-react';
+import { Activity, ChevronRight, CircleAlert, CircleHelp, MessageSquare, type LucideIcon } from 'lucide-react';
 
 import { entryLabel } from '../runtime/presentation';
-import type { QuestionRecord, TimelineEntry } from '../types/canvas';
+import type { QuestionRecord, TimelineEntry, ToolKind, ToolResult } from '../types/canvas';
 import { Markdown } from './Markdown';
 import { toolIcons } from './toolIcons';
 
@@ -29,14 +29,38 @@ export function TimelineItem({ entry }: { entry: TimelineEntry }) {
     <li className={`timeline-entry is-${entry.type}`}>
       <span className="timeline-icon"><Icon size={13} aria-hidden="true" /></span>
       <div>
-        <small>{label}</small>
-        {entry.tool?.detail
-          // One line until the user opens it: the approval is the place to read all of a command.
-          ? <details className="tool-detail"><summary><code>{entry.tool.detail}</code></summary></details>
+        <small>{label}{entry.result && resultMarks[entry.result.status] && <span className={`tool-mark is-${entry.result.status}`}> · {resultMarks[entry.result.status]}</span>}</small>
+        {entry.tool && (entry.tool.detail || entry.result)
+          ? <ToolDetails entry={entry} />
           : entry.type === 'assistant' ? <Markdown text={entry.content} /> : <span>{entry.content}</span>}
       </div>
     </li>
   );
+}
+
+const resultMarks: Record<ToolResult['status'], string> = { completed: '', failed: 'Failed', rejected: 'Rejected' };
+
+/** One line until the user opens it. */
+function ToolDetails({ entry: { tool, content, result } }: { entry: TimelineEntry }) {
+  const isReasoning = tool?.kind === 'reasoning' && result;
+  return (
+    <details className="tool-detail">
+      <summary>
+        <ChevronRight size={12} aria-hidden="true" />
+        {isReasoning ? <span>{result.output}</span> : <code>{tool?.detail || content}</code>}
+      </summary>
+      {!isReasoning && result && (result.output
+        ? <pre className="terminal" tabIndex={0} aria-label="Result"><code>{result.output}</code></pre>
+        : <p>{emptyResult(tool?.kind, result.status)}</p>)}
+      {result?.truncated && <p>Too long to keep: only the beginning and the end are shown.</p>}
+    </details>
+  );
+}
+
+function emptyResult(kind: ToolKind | undefined, status: ToolResult['status']): string {
+  if (status === 'rejected') return 'It did not run.';
+  if (status === 'failed') return 'It failed without saying why.';
+  return kind === 'read' || kind === 'edit' ? 'Agentango does not keep the content of files.' : 'No output.';
 }
 
 function AnsweredQuestions({ record }: { record: QuestionRecord }) {

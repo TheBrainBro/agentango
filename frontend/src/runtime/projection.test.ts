@@ -19,6 +19,23 @@ const base = {
 };
 
 describe('runtime projections', () => {
+  it('gives each result to its call, and ignores the one of a call that was not loaded', () => {
+    const tool = { kind: 'command' as const, name: 'Bash', detail: 'ls', description: '' };
+    const result = { status: 'failed' as const, output: 'No such file', truncated: false };
+    const events: RuntimeEvent[] = [
+      { ...base, eventId: 'call-a', type: 'activity.reported', summary: 'Using Bash', tool, callId: 'a' },
+      { ...base, eventId: 'call-b', type: 'activity.reported', summary: 'Using Bash', tool, callId: 'b' },
+      { ...base, eventId: 'result-a', type: 'tool.completed', callId: 'a', ...result },
+      { ...base, eventId: 'result-old', type: 'tool.completed', callId: 'old', ...result },
+      { ...base, eventId: 'result-other', sessionId: 'session-2', type: 'tool.completed', callId: 'b', ...result },
+    ];
+    const entries = events.reduce(applyRuntimeEvent, fixtureAgents).find((agent) => agent.id === base.agentId)?.data.events ?? [];
+
+    expect(entries.find((entry) => entry.id === 'call-a')?.result).toEqual(result);
+    expect(entries.find((entry) => entry.id === 'call-b')?.result).toBeUndefined();
+    expect(entries.some((entry) => entry.id.startsWith('result'))).toBe(false);
+  });
+
   it('derives attention state and inbox approval from events', () => {
     const requested: RuntimeEvent = { ...base, type: 'approval.requested', approvalId: 'approval-1', title: 'Approval required', summary: 'Approve command' };
     const waiting: RuntimeEvent = { ...base, eventId: 'event-2', sequence: 2, type: 'session.status_changed', status: 'waiting_for_approval' };
