@@ -56,19 +56,12 @@ DETAIL_KEYS = (
     "query",
     "skill",
 )
-# Internal steps that say nothing to the user. The task ones surround a tool call that is
-# already in the timeline, and the interface shows on its own that the agent is thinking.
-HIDDEN_SYSTEM_STEPS = {
-    "background_tasks_changed",
-    "hook_started",
-    "hook_response",
-    "init",
-    "status",
-    "task_started",
-    "task_progress",
-    "task_updated",
-    "task_notification",
-    "thinking_tokens",
+# What Claude Code says about itself that matters to the user. The rest are internal notices, and
+# new versions add more.
+SYSTEM_ACTIVITIES = {
+    "api_retry": "The Claude API did not answer. Trying again.",
+    "compact_boundary": "Claude Code summarized the conversation to free up context.",
+    "permission_denied": "Claude Code did not allow an action.",
 }
 
 
@@ -269,9 +262,8 @@ class ClaudeCodeProvider(SessionProvider):
                 self._turn_begins()
             elif message.subtype == "background_tasks_changed":
                 self.background_tasks = message.data.get("tasks") or []
-            summary = _system_activity(message.subtype)
-            if summary:
-                await self._events(self._activity(summary))
+            if message.subtype in SYSTEM_ACTIVITIES:
+                await self._events(self._activity(SYSTEM_ACTIVITIES[message.subtype]))
         elif isinstance(message, ResultMessage):
             if message.usage:
                 await self._events(
@@ -456,8 +448,3 @@ def _tool_activity(tool_name, input_data):
     detail_keys = ("command", "file_path", "path", "skill")
     detail = next((input_data[key] for key in detail_keys if input_data.get(key)), "")
     return f"Using {tool_name}" + (f": {str(detail)[:180]}" if detail else "")
-
-
-def _system_activity(subtype):
-    normalized = str(subtype).lower()
-    return None if normalized in HIDDEN_SYSTEM_STEPS else normalized.replace("_", " ").capitalize()

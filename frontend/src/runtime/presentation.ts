@@ -1,7 +1,7 @@
 import type { AgentData, TimelineEntry, ToolCall, ToolKind } from '../types/canvas';
 import { needsNewSession } from './session';
 
-const internalSteps = /^(hook started|hook response|init|task (started|progress|updated|notification)|thinking tokens|reasoning about the next step)$/i;
+const internalSteps = /^(hook started|hook response|init|task (started|progress|updated|notification)|thinking tokens|commands changed|permission check status|vcs state changed|code change published|reasoning about the next step)$/i;
 
 /** Hides the internal provider steps that older versions stored as activity, and the questions that
  * are still above the composer. */
@@ -50,7 +50,6 @@ const tones = { Working: 'working', Blocked: 'blocked', Idle: 'idle' } as const;
 /** Says why an agent is blocked instead of only that it is. */
 export function presentAgentState({ status, sessionStatus, lastFailure, sessionId, actions }: Pick<AgentData, 'status' | 'sessionStatus' | 'lastFailure' | 'sessionId' | 'actions'>): AgentStatePresentation {
   const tone = tones[status];
-  if (sessionStatus === 'queued') return { label: 'Queued', tone };
   if (tone !== 'blocked') return { label: status, tone };
   // A conversation that can continue after an error is disconnected, with the failure.
   if (sessionStatus === 'failed' || (sessionStatus === 'disconnected' && lastFailure && lastFailure.sessionId === sessionId)) return { label: 'Stopped with an error', tone };
@@ -69,7 +68,6 @@ export function presentActivity(data: AgentData): string {
     const { label } = presentAgentState(data);
     return label === data.status ? 'Needs your attention' : label;
   }
-  if (data.sessionStatus === 'queued') return 'Waiting for other agents to finish';
   if (data.status === 'Idle') return needsNewSession(data) ? 'Ready when you are' : 'Waiting for your next message';
   if (data.sessionStatus === 'cancelling') return 'Stopping…';
   const tool = data.events.filter(isVisibleEntry).at(-1)?.tool;
