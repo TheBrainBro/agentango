@@ -12,4 +12,3 @@ export type ApiSession = { id: string; projectId: string; agentId: string; provi
 export type ApiApproval = { id: string; projectId: string; agentId: string; sessionId: string; title: string; summary: string; tool: ToolCall | null; status: 'pending' | 'approved' | 'rejected' | 'cancelled' };
 export type ApiQuestion = { id: string; projectId: string; agentId: string; sessionId: string; questions: AgentQuestion[]; status: 'pending' | 'answered' | 'skipped' | 'cancelled' };
 export type ProjectBootstrap = { project: ApiProject; repositories: ApiRepository[]; agents: ApiAgent[]; sessions: ApiSession[]; approvals: ApiApproval[]; questions: ApiQuestion[]; events: RuntimeEvent[]; cursor: number };
-export type EventPage = { results: RuntimeEvent[]; nextCursor: number };

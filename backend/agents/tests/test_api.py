@@ -11,7 +11,6 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from agents.api.errors import api_exception_handler
-from agents.api.serializers import EventSerializer
 from agents.models import (
     Agent,
     Approval,
@@ -363,19 +362,6 @@ class LocalApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["nextCursor"], 2)
         self.assertEqual(response.json()["results"][0]["projectSequence"], 2)
-
-    def test_sse_uses_project_sequence_as_id(self):
-        event = append_events(
-            project_id=self.project.id,
-            agent_id=self.agent.id,
-            session_id=self.session.id,
-            events=[EventInput(type="session.started", occurred_at=timezone.now())],
-        )[0]
-
-        encoded = encode_sse(event)
-
-        self.assertTrue(encoded.startswith("id: 1\nevent: runtime-event\n"))
-        self.assertEqual(EventSerializer(event).data["projectSequence"], 1)
 
     def test_sse_serialization_does_not_load_relations_in_async_context(self):
         created = append_events(

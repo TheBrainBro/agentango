@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from django.db import transaction
 from django.http import StreamingHttpResponse
 from django.middleware.csrf import get_token
@@ -45,7 +47,7 @@ from agents.runtime import (
     stop_session,
 )
 from agents.services.agent_lifecycle import archive_agent, delete_agent
-from agents.services.event_stream import stream_project_events
+from agents.services.event_stream import stream_events
 from agents.services.project_lifecycle import (
     create_project_with_codebase,
     delete_project,
@@ -435,28 +437,32 @@ class EnvironmentGraphListView(APIView):
         return Response({"results": EnvironmentGraphSerializer(queryset, many=True).data})
 
 
-async def event_stream_view(request, project_id):
+def stream_cursors(request):
+    """Read `after=<project id>:<project sequence>`, once for each project."""
+    cursors = {}
+    for value in request.GET.getlist("after"):
+        raw_project_id, _, raw_sequence = value.partition(":")
+        project_id, sequence = UUID(raw_project_id), int(raw_sequence)
+        if sequence < 0 or project_id in cursors:
+            raise ValueError
+        cursors[project_id] = sequence
+    if not cursors:
+        raise ValueError
+    return cursors
+
+
+async def event_stream_view(request):
     if request.method != "GET":
         return StreamingHttpResponse(status=405)
     try:
         validate_local_origin(request)
     except PermissionDenied:
         return StreamingHttpResponse(status=403)
-    exists = await Project.objects.filter(id=project_id).aexists()
-    if not exists:
-        return StreamingHttpResponse(status=404)
-    raw_cursor = request.headers.get("Last-Event-ID") or request.GET.get(
-        "afterProjectSequence", "0"
-    )
     try:
-        cursor = int(raw_cursor)
-        if cursor < 0:
-            raise ValueError
+        cursors = stream_cursors(request)
     except ValueError:
         return StreamingHttpResponse(status=400)
-    response = StreamingHttpResponse(
-        stream_project_events(project_id, cursor), content_type="text/event-stream"
-    )
+    response = StreamingHttpResponse(stream_events(cursors), content_type="text/event-stream")
     response["Cache-Control"] = "no-cache, no-transform"
     response["X-Accel-Buffering"] = "no"
     return response

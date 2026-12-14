@@ -6,25 +6,40 @@ from asgiref.sync import sync_to_async
 from agents.api.serializers import EventSerializer
 from agents.models import Event
 
+PROJECT_BATCH_SIZE = 100
+
 
 def encode_sse(event):
+    # Without an `id`: it could only hold the position of one project, and the browser would send it
+    # back for all of them. The client keeps the position of each project instead.
     payload = json.dumps(EventSerializer(event).data, separators=(",", ":"))
-    return f"id: {event.project_sequence}\nevent: runtime-event\ndata: {payload}\n\n"
+    return f"event: runtime-event\ndata: {payload}\n\n"
 
 
-async def stream_project_events(project_id, after_sequence, *, poll_interval=0.5):
-    cursor = after_sequence
-    idle_ticks = 0
-    while True:
-        events = await sync_to_async(list)(
+def read_new_events(cursors):
+    """The next events of each project. One query per project, so they never mix and a busy project
+    does not hold back the others. Outside a transaction, because SQLite has one writer."""
+    events = []
+    for project_id, cursor in cursors.items():
+        events.extend(
             Event.objects.for_project(project_id)
             .filter(project_sequence__gt=cursor)
-            .order_by("project_sequence")[:100]
+            .order_by("project_sequence")[:PROJECT_BATCH_SIZE]
         )
+    return events
+
+
+async def stream_events(cursors, *, poll_interval=0.5):
+    """Follow several projects, each one from its own `project_sequence`. A project that does not
+    exist, or is deleted meanwhile, has no events and does not affect the others."""
+    cursors = dict(cursors)
+    idle_ticks = 0
+    while True:
+        events = await sync_to_async(read_new_events)(cursors)
         if events:
             idle_ticks = 0
             for event in events:
-                cursor = event.project_sequence
+                cursors[event.project_id] = event.project_sequence
                 yield encode_sse(event)
             continue
         idle_ticks += 1

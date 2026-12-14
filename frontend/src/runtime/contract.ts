@@ -96,7 +96,7 @@ export interface AgentRuntimeAdapter {
   readonly provider: string;
   readonly origin: DataOrigin;
   getCapabilities(): ProviderCapabilities;
-  subscribe(projectId: string, listener: RuntimeEventListener): Unsubscribe;
+  subscribe(projectIds: string[], listener: RuntimeEventListener): Unsubscribe;
   start(input: StartSessionInput): Promise<RuntimeSession>;
   resume(input: SessionCommandInput): Promise<RuntimeSession>;
   send(input: SendInstructionInput): Promise<void>;

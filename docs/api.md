@@ -20,6 +20,7 @@ Paths after `projects/{id}/` only return data of that project.
 | --- | --- |
 | `GET csrf/` | CSRF token |
 | `GET providers/` | Providers, whether they can be used, and their models. Each one has its `reasoningEfforts`, its `approvalModes` and whether it is an `older` one. The first, without `id`, is the default |
+| `GET events/stream/` | Live events of the projects in `after` |
 | `GET, POST projects/` | List or create projects. With `localPath`, the folder of its code, it also adds the codebase, or creates nothing if the folder does not exist |
 | `GET, PATCH, DELETE projects/{id}/` | Read, change or delete a project. `PATCH` with `localPath` changes its folder, or adds the first one, and fails while one of its conversations is open. `DELETE` also removes its agents and their history, fails while one of them works, and never touches the folder |
 | `GET projects/{id}/bootstrap/` | Everything needed to draw the project, its last 500 events and the `cursor` |
@@ -34,7 +35,6 @@ Paths after `projects/{id}/` only return data of that project.
 | `POST projects/{id}/sessions/{id}/stop/` | Stop what the agent is doing and keep the conversation |
 | `POST projects/{id}/sessions/{id}/cancel/` | End the conversation, with `commandId` |
 | `GET projects/{id}/events/` | Events after `afterProjectSequence`, with `nextCursor`. Filters: `agentId`, `sessionId`, `type` |
-| `GET projects/{id}/events/stream/` | Live events |
 | `GET projects/{id}/messages/` | Messages after `afterProjectSequence`. Filters: `agentId`, `sessionId` |
 | `GET projects/{id}/approvals/` | Approvals. Filters: `pending=true`, `agentId`, `sessionId` |
 | `POST projects/{id}/approvals/{id}/resolve/` | Answer with `resolution` (`approved` or `rejected`) and `commandId` |
@@ -60,9 +60,21 @@ disconnected or finishes a turn, its unanswered approvals and questions become `
 
 ## Event stream
 
-`events/stream/` uses Server-Sent Events. Each message has the type `runtime-event`, an `id` equal
-to its `projectSequence`, and the event as JSON. To continue where you were, send `Last-Event-ID`
-(browsers do it when they reconnect) or `?afterProjectSequence=`.
+`events/stream/` uses Server-Sent Events and follows several projects through one connection. Name
+each project once with `after=<project id>:<projectSequence>`, the last event you have of it, or `0`:
+
+```
+GET events/stream/?after=<project A>:120&after=<project B>:0
+```
+
+It sends only the events of those projects. Each message has the type `runtime-event` and the event
+as JSON. The events of a project arrive in the order of `projectSequence`, without repeating any, and
+a number that is skipped belongs to a deleted agent. There is no order between projects.
+
+Messages have no `id`, so `Last-Event-ID` is not used: to continue, or to follow other projects, open
+the stream again with the last `projectSequence` of each one. A project that does not exist has no
+events and does not affect the others. Without `after`, or with a wrong or repeated one, it returns
+`400` without a body.
 
 Every event has `schemaVersion`, `eventId`, `projectSequence`, `sequence` (its position in the
 session), `occurredAt`, `recordedAt`, `projectId`, `agentId`, `sessionId`, `origin`, `commandId`
