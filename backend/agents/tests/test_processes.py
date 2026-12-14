@@ -132,6 +132,23 @@ class ClaudeCodeProcessTests(ProcessTestCase):
 
         async_to_sync(scenario)()
 
+    def test_only_the_chosen_notices_of_claude_code_reach_the_timeline(self):
+        async def scenario():
+            await self.provider.start("first", "command-1")
+            messages = self.clients[0].messages
+            for subtype in ("commands_changed", "permission_check_status", "a_future_notice"):
+                messages.put_nowait(system(subtype))
+            messages.put_nowait(system("compact_boundary"))
+            await until(messages.empty)
+            await self.provider.send("second", "command-2", Preferences())
+
+        async_to_sync(scenario)()
+
+        self.assertEqual(
+            self.payloads("activity.reported", "summary"),
+            ["Claude Code summarized the conversation to free up context."],
+        )
+
     def test_a_process_does_not_close_during_a_turn(self):
         async def scenario():
             with self.idle_after(0.05):

@@ -14,7 +14,6 @@ from agents.models import Agent, Approval, Event, Project, Repository, RuntimeSt
 from agents.runtime.availability import claude_code_availability, codex_availability
 from agents.runtime.claude_code import (
     _approval_summary,
-    _system_activity,
     _tool_activity,
     _tool_call,
 )
@@ -88,13 +87,10 @@ class ClaudeCodeAvailabilityTests(SimpleTestCase):
         self.assertIn("git status", summary)
         self.assertNotIn("must-not-appear", summary)
 
-    def test_presents_meaningful_activity_without_hook_plumbing(self):
+    def test_presents_meaningful_activity(self):
         self.assertEqual(
             _tool_activity("Bash", {"command": "git status"}), "Using Bash: git status"
         )
-        for subtype in ("hook_started", "task_started", "task_notification", "thinking_tokens"):
-            self.assertIsNone(_system_activity(subtype))
-        self.assertEqual(_system_activity("compact_boundary"), "Compact boundary")
         self.assertEqual(
             _item_activity({"type": "commandExecution", "command": "git status"}),
             "Running command: git status",

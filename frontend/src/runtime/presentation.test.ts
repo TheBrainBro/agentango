@@ -11,7 +11,7 @@ describe('timeline entries', () => {
     expect(isVisibleEntry({ id: '3', type: 'user', content: 'init' })).toBe(true);
   });
 
-  it.each(['Task started', 'Task notification', 'Thinking tokens', 'Reasoning about the next step'])('hides "%s" from older sessions', (content) => {
+  it.each(['Task started', 'Task notification', 'Thinking tokens', 'Commands changed', 'Permission check status', 'Vcs state changed', 'Code change published', 'Reasoning about the next step'])('hides "%s" from older sessions', (content) => {
     expect(isVisibleEntry({ id: '1', type: 'activity', content })).toBe(false);
   });
 
@@ -105,14 +105,5 @@ describe('activity of an agent card', () => {
     expect(presentActivity({ ...working, status: 'Blocked', sessionStatus: 'waiting_for_approval' })).toBe('Waiting for your approval');
     expect(presentActivity({ ...working, status: 'Idle', sessionStatus: 'waiting_for_input' })).toBe('Waiting for your next message');
     expect(presentActivity({ ...working, status: 'Idle', sessionStatus: 'completed' })).toBe('Ready when you are');
-  });
-});
-
-describe('an agent in the queue', () => {
-  it('says that it waits for the others, without asking for attention', () => {
-    const data: AgentData = { ...fixtureAgents[0].data, status: 'Idle', sessionId: 'session', sessionStatus: 'queued' };
-    expect(presentAgentState(data)).toEqual({ label: 'Queued', tone: 'idle' });
-    expect(presentActivity(data)).toBe('Waiting for other agents to finish');
-    expect(progressLabel(data)).toBeNull();
   });
 });

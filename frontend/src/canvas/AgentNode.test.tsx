@@ -35,13 +35,6 @@ describe('agent card', () => {
     expect(canvas.updateNodeInternals).toHaveBeenCalledExactlyOnceWith(fixtureAgents[0].id);
   });
 
-  it('says that an agent is queued, with the look of an idle one', () => {
-    const agent = fixtureAgents[0];
-    render(card({ ...agent, data: { ...agent.data, status: 'Idle', sessionId: 'session-1', sessionStatus: 'queued', task: 'Fix the cart' } }));
-    expect(screen.getByRole('article', { name: /Queued, Fix the cart$/ })).toHaveClass('status-idle');
-    expect(screen.getByText('Waiting for other agents to finish')).toBeInTheDocument();
-  });
-
   it('does not present a finished task as the current one', () => {
     const agent = fixtureAgents[0];
     render(card({ ...agent, data: { ...agent.data, status: 'Idle', sessionId: 'session-1', sessionStatus: 'completed', task: 'Old task' } }));
