@@ -8,7 +8,7 @@ import type { ModelOption } from '../api/contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { QuestionReply } from '../conversation/PendingQuestion';
 import { MenuButton, type MenuItem } from '../menu/Menu';
-import { isBusy, needsNewSession } from '../runtime/session';
+import { canStop, isBusy, needsNewSession } from '../runtime/session';
 import { ActivityTab } from './ActivityTab';
 import { EnvironmentsTab } from './EnvironmentsTab';
 import {
@@ -102,7 +102,7 @@ export function AgentInspector({
           <div className="inspector-title"><strong id="agent-inspector-title">{agent.data.name}</strong><AgentState data={agent.data} /></div>
           <small>{agent.data.projectName ?? agent.data.project}</small>
         </div>
-        {busy && (
+        {canStop(agent.data) && (
           <button type="button" className="danger-ghost" title="Stop the agent and keep the conversation" disabled={agent.data.sessionStatus === 'cancelling'} onClick={() => onStop(agent.id)}>
             <Square size={14} aria-hidden="true" /> <span className={docked ? 'sr-only' : undefined}>Stop</span>
           </button>

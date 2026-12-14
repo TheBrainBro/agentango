@@ -12,6 +12,7 @@ from agents.models import (
     ApprovalStatus,
     Question,
     QuestionStatus,
+    RuntimeSettings,
     RuntimeStatus,
     Session,
 )
@@ -32,6 +33,7 @@ from .claude_code import ClaudeCodeProvider
 from .codex_app_server import CodexAppServerProvider
 from .preferences import Preferences
 from .questions import QuestionReply, check_answers, recorded_answers
+from .slots import slots
 from .supervisor import supervisor
 
 # An idle provider closes in a moment, but it can use all of its own timeouts.
@@ -40,12 +42,35 @@ CLOSE_TIMEOUT_SECONDS = 20
 # Open sessions where the agent is not doing anything.
 IDLE_STATUSES = {RuntimeStatus.WAITING_FOR_INPUT, RuntimeStatus.DISCONNECTED}
 
+# The ones that can be closed without stopping the agent first. One that is queued did not begin.
+CLOSABLE_STATUSES = {*IDLE_STATUSES, RuntimeStatus.QUEUED}
+
 PREFERENCE_FIELDS = ["model", "reasoning_effort", "approval_mode"]
 
 # Two changes at once reach the provider in the order in which they were saved.
 _preferences_lock = threading.Lock()
+_limit_lock = threading.Lock()
 
 LIVE_PROVIDERS = {"claude code": ClaudeCodeProvider, "codex": CodexAppServerProvider}
+
+
+def change_working_limit(limit):
+    """Save how many agents work at once, in all the projects. The ones that work continue."""
+    RuntimeSettings(max_working_agents=limit).full_clean(validate_unique=False)
+    with _limit_lock:
+        settings, _ = RuntimeSettings.objects.update_or_create(
+            id=1, defaults={"max_working_agents": limit}
+        )
+        slots.limit = limit
+    # A higher one can let others begin.
+    supervisor.call_soon(slots.grant)
+    return settings
+
+
+def _load_working_limit():
+    with _limit_lock:
+        if slots.limit is None:
+            slots.limit = RuntimeSettings.current().max_working_agents
 
 
 def start_session(*, project_id, agent_id, instruction, command_id):
@@ -180,6 +205,7 @@ def stop_session(*, project_id, agent_id, session_id):
         return
     provider = supervisor.get(session_id)
     if provider is None or session.status not in {
+        RuntimeStatus.QUEUED,
         RuntimeStatus.STARTING,
         RuntimeStatus.RUNNING,
         RuntimeStatus.WAITING_FOR_APPROVAL,
@@ -196,7 +222,7 @@ def close_idle_sessions(*, project_id, agent_id=None):
     if agent_id is not None:
         sessions = sessions.filter(agent_id=agent_id)
     open_sessions = list(sessions.values_list("id", "agent_id", "status"))
-    if any(status not in IDLE_STATUSES for _, _, status in open_sessions):
+    if any(status not in CLOSABLE_STATUSES for _, _, status in open_sessions):
         return
     # All at once: while one closes, which takes seconds, another agent could begin to work.
     closing = []
@@ -413,7 +439,11 @@ def _accepts_instructions(session):
         # A conversation that is reopening takes more messages. They run in order. It is still
         # disconnected until its provider begins.
         return bool(session.provider_session_id)
-    return session.status in {RuntimeStatus.WAITING_FOR_INPUT, RuntimeStatus.RUNNING}
+    return session.status in {
+        RuntimeStatus.QUEUED,
+        RuntimeStatus.WAITING_FOR_INPUT,
+        RuntimeStatus.RUNNING,
+    }
 
 
 def _connect(session, instruction, command_id, resume=False):
@@ -421,6 +451,7 @@ def _connect(session, instruction, command_id, resume=False):
 
     Only a new one takes the instruction."""
     agent = session.agent
+    _load_working_limit()
 
     def create():
         # They can change during the checks of the provider. From here on, `apply_preferences`

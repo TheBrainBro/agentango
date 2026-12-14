@@ -16,6 +16,8 @@ class DataOrigin(models.TextChoices):
 
 
 class RuntimeStatus(models.TextChoices):
+    # Its message waits because too many agents are working.
+    QUEUED = "queued", "Queued"
     STARTING = "starting", "Starting"
     RUNNING = "running", "Running"
     WAITING_FOR_INPUT = "waiting_for_input", "Waiting for input"
