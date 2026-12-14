@@ -33,10 +33,6 @@ class RuntimeSupervisor:
             provider = self._providers.get(str(session_id))
             return None if provider is None or provider.finished else provider
 
-    def call_soon(self, function):
-        """Run something short in the loop of the providers."""
-        self._loop.call_soon_threadsafe(function)
-
     def submit(self, provider, coroutine):
         """Run a provider coroutine, log what it raises and forget providers that finished."""
         # Without the context of the request, or its database work would run in the thread of that

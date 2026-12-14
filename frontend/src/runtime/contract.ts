@@ -17,7 +17,6 @@ export type ProviderCapabilities = {
 };
 
 export type RuntimeStatus =
-  | 'queued'
   | 'starting'
   | 'running'
   | 'waiting_for_input'

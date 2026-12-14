@@ -1,10 +1,8 @@
 import { Bell, Moon, Sun, X } from 'lucide-react';
 
 import type { Theme } from '../theme';
-import { type SettingsApi, WorkingLimit } from './WorkingLimit';
 
 type SettingsDialogProps = {
-  api: SettingsApi;
   theme: Theme;
   sound: boolean;
   onThemeChange: (theme: Theme) => void;
@@ -12,7 +10,7 @@ type SettingsDialogProps = {
   onClose: () => void;
 };
 
-export function SettingsDialog({ api, theme, sound, onThemeChange, onSoundChange, onClose }: SettingsDialogProps) {
+export function SettingsDialog({ theme, sound, onThemeChange, onSoundChange, onClose }: SettingsDialogProps) {
   return (
     <div className="overlay" onMouseDown={onClose}>
       <section className="dialog settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" onMouseDown={(event) => event.stopPropagation()}>
@@ -32,7 +30,6 @@ export function SettingsDialog({ api, theme, sound, onThemeChange, onSoundChange
               <button type="button" className={theme === 'light' ? 'active' : ''} aria-pressed={theme === 'light'} onClick={() => onThemeChange('light')}><Sun size={16} /> Light</button>
             </div>
           </section>
-          <WorkingLimit api={api} />
           <section className="settings-section settings-row">
             <span className="settings-icon"><Bell size={17} /></span>
             <label htmlFor="notification-sounds">

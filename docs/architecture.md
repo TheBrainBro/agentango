@@ -111,23 +111,6 @@ If it cannot be reopened, or a turn fails, the session becomes `disconnected` wi
 the next instruction reopens it. It becomes `failed`, which is final, only when the provider had not
 given the conversation an id. A provider that takes more than 60 seconds to open counts as a failure.
 
-`runtime/slots.py` limits how many agents work at once: 5 by default, from 1 to 20 in Settings. It is
-one limit for all the projects, because they share the computer, and `RuntimeSettings` keeps it in the
-database. Over the limit, the session is `queued`: its message is already in the conversation, and it
-begins by itself when there is a slot. The order is the one in which the messages arrived. An agent
-that works also gives its slot back between two messages, so it does not go before one that was waiting.
-
-An agent that waits for an approval or an answer does not use a slot, or a few of them could stop all
-the others. When the user answers, it continues at once, even over the limit, and nobody else begins
-until the number goes down. A turn that Claude Code begins by itself counts too, but nothing can hold
-it. With a lower limit, the agents that work continue.
-
-Stopping a queued agent takes its message back and keeps the conversation. If it had not begun any, the
-session is cancelled. A queued agent can also be archived or deleted, because it does nothing yet.
-
-The queue is in memory. After a restart nothing begins by itself: `runtime/recovery.py` says that the
-message did not start, and it stays in the conversation to send it again.
-
 An idle process keeps its memory: about 55 MB of its own for Claude Code and 155 MB for Codex. After
 10 minutes without a turn (`IDLE_CLOSE_SECONDS`) the provider closes it and stays `asleep`. The status
 does not change, and the next message opens the conversation again in a few seconds. A process with
@@ -148,7 +131,7 @@ the processes that are still the same ones end, with the commands that they run.
 could continue the same conversation.
 
 `runtime/recovery.py` closes what the previous run left half done, before the first request. A
-session that was queued, working or waiting for the user becomes `disconnected`, its approvals and
+session that was working or waiting for the user becomes `disconnected`, its approvals and
 questions are cancelled, and it waits for the user: continuing alone could repeat a command. If the provider had
 not given the conversation an id yet, the session fails.
 
@@ -252,9 +235,6 @@ The number on Inbox counts the items of every project, whichever one is selected
 `notifications/useAttentionSound.ts` plays one when an approval, a question or an
 error enters Inbox.
 
-A queued agent is shown as idle, with the label `Queued`, and it is not in Inbox: it needs nothing from
-the user.
-
 The browser stores the canvas layout, the order of the projects, the visual relationships, the open
 view, the theme and the sound preference. Nothing else.
 
@@ -286,7 +266,7 @@ process inside one.
   same databases. Submodules are not downloaded.
 - Provider processes end with the backend. A turn that was interrupted does not continue on its own:
   it waits for a message.
-- The limit counts agents, not the memory or the processor that their commands use.
+- Nothing limits how many agents work at once, and each one uses memory and processor of the computer.
 - If the process of a provider is killed or crashes during a turn, the command that it was running can
   continue. The error says so, but Agentango cannot find that command.
 - Relationships on the canvas do not deliver anything, and the interface says so. The coordination protocol is #21, and

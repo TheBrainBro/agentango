@@ -12,7 +12,6 @@ export type ModelOption = { id: string; name: string; description: string; reaso
 export type ProviderConfiguration = { models: ModelOption[] };
 export type ApiAgent = { id: string; projectId: string; repositoryId: string | null; name: string; provider: string; model: string; reasoningEffort: string; approvalMode: ApprovalMode; workspaceMode: WorkspaceMode; baseBranch: string; branch: string; workspacePath: string; definition: string; status: 'idle' | 'active' | 'archived' };
 export type ApiProvider = { id: string; name: string; available: boolean; authenticated: boolean; version: string | null; reason: string | null; capabilities: Record<string, 'supported' | 'unsupported' | 'unknown'>; configuration: ProviderConfiguration };
-export type RuntimeSettings = { maxWorkingAgents: number };
 export type ApiSession = { id: string; projectId: string; agentId: string; provider: string; status: RuntimeStatus; origin: DataOrigin };
 export type ApiApproval = { id: string; projectId: string; agentId: string; sessionId: string; title: string; summary: string; tool: ToolCall | null; status: 'pending' | 'approved' | 'rejected' | 'cancelled' };
 export type ApiQuestion = { id: string; projectId: string; agentId: string; sessionId: string; questions: AgentQuestion[]; status: 'pending' | 'answered' | 'skipped' | 'cancelled' };

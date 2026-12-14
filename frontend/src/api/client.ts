@@ -1,4 +1,4 @@
-import type { ApiAgent, ApiProject, ApiProvider, ApiRepository, ApiSession, ProjectBootstrap, RepositoryWorktrees, RuntimeSettings, WorktreeRemoval } from './contracts';
+import type { ApiAgent, ApiProject, ApiProvider, ApiRepository, ApiSession, ProjectBootstrap, RepositoryWorktrees, WorktreeRemoval } from './contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { AgentWorkspace, WorkspaceMode } from '../types/canvas';
 
@@ -12,8 +12,6 @@ export class AgentangoApi {
   private csrfToken: string | null = null;
   async projects(): Promise<ApiProject[]> { return (await this.request<{ results: ApiProject[] }>('/projects/')).results; }
   async providers(): Promise<ApiProvider[]> { return (await this.request<{ results: ApiProvider[] }>('/providers/')).results; }
-  settings(): Promise<RuntimeSettings> { return this.request('/settings/'); }
-  changeSettings(settings: RuntimeSettings): Promise<RuntimeSettings> { return this.mutate('/settings/', settings, 'PATCH'); }
   createProject(input: { name: string; slug: string; localPath?: string }): Promise<ApiProject> { return this.mutate('/projects/', input); }
   updateProject(projectId: string, input: { name?: string; slug?: string; localPath?: string }): Promise<ApiProject> { return this.mutate(`/projects/${projectId}/`, input, 'PATCH'); }
   deleteProject(projectId: string): Promise<void> { return this.mutate(`/projects/${projectId}/`, undefined, 'DELETE'); }

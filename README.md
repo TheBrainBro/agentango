@@ -18,8 +18,6 @@ development.
   usage arrive as they happen and are stored locally.
 - **Restarts.** Conversations survive a restart of the backend: send a message and the agent
   continues where it was. One that was interrupted while working waits for you.
-- **A limit and a queue.** 5 agents work at once, in all your projects, and the others wait and start on
-  their own. Change it in Settings. An agent that waits for your answer does not count.
 - **Low memory.** The process of an agent that is idle for 10 minutes closes, unless it left something
   running in the background. Your next message continues the same conversation.
 - **Approvals.** Commands and file changes that need permission wait for you in Inbox, Focus and

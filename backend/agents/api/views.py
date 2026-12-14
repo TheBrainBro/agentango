@@ -21,7 +21,6 @@ from agents.api.serializers import (
     ProjectSerializer,
     QuestionSerializer,
     RepositorySerializer,
-    RuntimeSettingsSerializer,
     SessionSerializer,
 )
 from agents.models import (
@@ -34,14 +33,12 @@ from agents.models import (
     ProjectEventCursor,
     Question,
     Repository,
-    RuntimeSettings,
     Session,
     WorkspaceMode,
 )
 from agents.runtime import (
     apply_preferences,
     cancel_session,
-    change_working_limit,
     close_idle_sessions,
     provider_catalog,
     resolve_approval,
@@ -117,19 +114,6 @@ class CsrfView(APIView):
     def get(self, request):
         validate_local_origin(request)
         return Response({"csrfToken": get_token(request)})
-
-
-class RuntimeSettingsView(APIView):
-    """Not in a project: the limit is for the computer that they all share."""
-
-    def get(self, request):
-        return Response(RuntimeSettingsSerializer(RuntimeSettings.current()).data)
-
-    def patch(self, request):
-        serializer = RuntimeSettingsSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        settings = change_working_limit(serializer.validated_data["max_working_agents"])
-        return Response(RuntimeSettingsSerializer(settings).data)
 
 
 class ProviderListView(APIView):
