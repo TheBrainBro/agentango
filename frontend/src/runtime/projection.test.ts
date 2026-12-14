@@ -19,6 +19,12 @@ const base = {
 };
 
 describe('runtime projections', () => {
+  it('ignores the events of the coordination between agents, which have no session', () => {
+    const coordination = { ...base, sessionId: null, sequence: null, type: 'coordination.created' } as unknown as RuntimeEvent;
+
+    expect(applyRuntimeEvent(fixtureAgents, coordination)).toBe(fixtureAgents);
+  });
+
   it('gives each result to its call, and ignores the one of a call that was not loaded', () => {
     const tool = { kind: 'command' as const, name: 'Bash', detail: 'ls', description: '' };
     const result = { status: 'failed' as const, output: 'No such file', truncated: false };
