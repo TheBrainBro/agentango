@@ -1,5 +1,6 @@
 from uuid import UUID
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.http import StreamingHttpResponse
 from django.middleware.csrf import get_token
@@ -42,12 +43,17 @@ from agents.runtime import (
     provider_catalog,
     resolve_approval,
     resolve_question,
+    restore_workspace,
     resume_session,
     send_instruction,
     start_session,
     stop_session,
 )
-from agents.services.agent_lifecycle import archive_agent, delete_agent
+from agents.services.agent_lifecycle import (
+    archive_agent,
+    delete_agent,
+    delete_agent_worktree,
+)
 from agents.services.event_stream import stream_events
 from agents.services.project_lifecycle import (
     create_project_with_codebase,
@@ -55,6 +61,7 @@ from agents.services.project_lifecycle import (
     update_project,
 )
 from agents.services.workspace import (
+    describe_removal,
     describe_repository,
     require_worktree_support,
     workspace_status,
@@ -230,6 +237,10 @@ class RepositoryWorktreesView(APIView):
         return Response(describe_repository(repository))
 
 
+class AgentDeletionSerializer(serializers.Serializer):
+    deleteWorktree = serializers.BooleanField(source="delete_worktree", default=False)
+
+
 class AgentListView(APIView):
     def get(self, request, project_id):
         project_or_404(project_id)
@@ -283,8 +294,18 @@ class AgentDetailView(APIView):
         return Response(AgentSerializer(agent).data)
 
     def delete(self, request, project_id, agent_id):
-        self.get_object(project_id, agent_id)
+        agent = self.get_object(project_id, agent_id)
+        options = AgentDeletionSerializer(data=request.query_params)
+        options.is_valid(raise_exception=True)
+        delete_worktree = options.validated_data["delete_worktree"]
+        if delete_worktree:
+            # Before its conversation closes, because the agent stays if this is not possible.
+            removal = describe_removal(agent)
+            if not removal["available"]:
+                raise ValidationError({"workspace": removal["reason"]})
         close_idle_sessions(project_id=project_id, agent_id=agent_id)
+        if delete_worktree:
+            delete_agent_worktree(project_id=project_id, agent_id=agent_id)
         delete_agent(project_id=project_id, agent_id=agent_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -293,6 +314,22 @@ class AgentWorkspaceView(APIView):
     def get(self, request, project_id, agent_id):
         agents = Agent.objects.for_project(project_id).select_related("repository")
         return Response(workspace_status(get_object_or_404(agents, id=agent_id)))
+
+
+class AgentWorkspaceRemovalView(APIView):
+    """What the user needs to know before deleting the folder of an agent."""
+
+    def get(self, request, project_id, agent_id):
+        agents = Agent.objects.for_project(project_id).select_related("repository")
+        return Response(describe_removal(get_object_or_404(agents, id=agent_id)))
+
+
+class AgentWorkspaceRestoreView(APIView):
+    def post(self, request, project_id, agent_id):
+        get_object_or_404(Agent.objects.for_project(project_id), id=agent_id)
+        return Response(
+            workspace_status(restore_workspace(project_id=project_id, agent_id=agent_id))
+        )
 
 
 class SessionListView(APIView):

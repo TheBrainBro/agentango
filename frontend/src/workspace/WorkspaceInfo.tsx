@@ -1,4 +1,4 @@
-import { Check, Copy, Folder, GitBranch, PencilLine, TriangleAlert } from 'lucide-react';
+import { Check, Copy, Folder, FolderPlus, GitBranch, PencilLine, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import type { AgentWorkspace } from '../types/canvas';
@@ -7,14 +7,14 @@ import { countChanges, shortPath } from './text';
 const FEEDBACK_MS = 2000;
 
 /** In which branch and folder the agent works, and what is not committed there. */
-export function WorkspaceInfo({ workspace }: { workspace?: AgentWorkspace }) {
+export function WorkspaceInfo({ workspace, onRestore }: { workspace?: AgentWorkspace; onRestore: () => void }) {
   const timer = useRef<number>(undefined);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   if (!workspace) return null;
-  const { mode, path, branch, uncommittedChanges, problem } = workspace;
+  const { mode, path, branch, uncommittedChanges, problem, canRestore } = workspace;
   if (!path) return mode === 'worktree'
     ? <div className="workspace-info"><span><GitBranch size={14} aria-hidden="true" /> Its branch and folder are created with its first task</span></div>
     : null;
@@ -41,6 +41,7 @@ export function WorkspaceInfo({ workspace }: { workspace?: AgentWorkspace }) {
       </span>
       {uncommittedChanges !== null && uncommittedChanges > 0 && <span><PencilLine size={14} aria-hidden="true" /> {countChanges(uncommittedChanges)}</span>}
       {problem && <span className="workspace-problem" role="alert"><TriangleAlert size={14} aria-hidden="true" /> {problem}</span>}
+      {canRestore && <button type="button" className="workspace-restore" onClick={onRestore}><FolderPlus size={14} aria-hidden="true" /> Create the folder again</button>}
     </div>
   );
 }

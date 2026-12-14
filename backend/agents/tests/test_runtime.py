@@ -265,6 +265,20 @@ class CodexAppServerProviderTests(TransactionTestCase):
         reply = Event.objects.get(session=self.session, payload__role="assistant")
         self.assertEqual(reply.payload["content"], "Mock Codex response")
 
+    def test_releasing_closes_the_process_and_not_the_conversation(self):
+        async def scenario():
+            provider = self.provider()
+            await provider.start("say hello", "command-1")
+            await provider.release()
+            return provider
+
+        provider = async_to_sync(scenario)()
+
+        self.assertTrue(provider.finished)
+        self.assertIsNotNone(provider.process.returncode)
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, RuntimeStatus.WAITING_FOR_INPUT)
+
     def test_resumes_existing_thread(self):
         self.session.provider_session_id = "thread-existing"
         self.session.save(update_fields=["provider_session_id"])

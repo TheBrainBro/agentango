@@ -7,13 +7,13 @@ import { keptWorktree } from './text';
 import { useAgentWorkspace } from './useAgentWorkspace';
 import { WorkspaceInfo } from './WorkspaceInfo';
 
-const workspace: AgentWorkspace = { mode: 'worktree', path: '/home/me/.agentango/worktrees/shop-1/dev-2', branch: 'agentango/dev', uncommittedChanges: 1, problem: null };
+const workspace: AgentWorkspace = { mode: 'worktree', path: '/home/me/.agentango/worktrees/shop-1/dev-2', branch: 'agentango/dev', uncommittedChanges: 1, problem: null, canRestore: false };
 
 describe('workspace of an agent', () => {
   it('shows the branch, the folder and the uncommitted changes', async () => {
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
-    render(<WorkspaceInfo workspace={workspace} />);
+    render(<WorkspaceInfo workspace={workspace} onRestore={vi.fn()} />);
     expect(screen.getByText('agentango/dev')).toBeInTheDocument();
     expect(screen.getByText('…/shop-1/dev-2')).toBeInTheDocument();
     expect(screen.getByText('1 uncommitted change')).toBeInTheDocument();
@@ -24,9 +24,15 @@ describe('workspace of an agent', () => {
   });
 
   it('says what is wrong with the folder, and when there is none yet', () => {
-    const { rerender } = render(<WorkspaceInfo workspace={{ ...workspace, uncommittedChanges: null, problem: 'The folder does not exist.' }} />);
+    const onRestore = vi.fn();
+    const missing = { ...workspace, uncommittedChanges: null, problem: 'The folder does not exist.' };
+    const { rerender } = render(<WorkspaceInfo workspace={missing} onRestore={onRestore} />);
     expect(screen.getByRole('alert')).toHaveTextContent('The folder does not exist.');
-    rerender(<WorkspaceInfo workspace={{ ...workspace, path: null, branch: null, uncommittedChanges: null }} />);
+    expect(screen.queryByRole('button', { name: /again/ })).not.toBeInTheDocument();
+    rerender(<WorkspaceInfo workspace={{ ...missing, canRestore: true }} onRestore={onRestore} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create the folder again' }));
+    expect(onRestore).toHaveBeenCalledOnce();
+    rerender(<WorkspaceInfo workspace={{ ...workspace, path: null, branch: null, uncommittedChanges: null }} onRestore={vi.fn()} />);
     expect(screen.getByText(/created with its first task/)).toBeInTheDocument();
   });
 

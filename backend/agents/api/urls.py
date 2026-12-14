@@ -3,6 +3,8 @@ from django.urls import path
 from .views import (
     AgentDetailView,
     AgentListView,
+    AgentWorkspaceRemovalView,
+    AgentWorkspaceRestoreView,
     AgentWorkspaceView,
     ApprovalListView,
     ApprovalResolutionView,
@@ -48,6 +50,14 @@ urlpatterns = [
     path(
         "projects/<uuid:project_id>/agents/<uuid:agent_id>/workspace/",
         AgentWorkspaceView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/agents/<uuid:agent_id>/workspace/removal/",
+        AgentWorkspaceRemovalView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/agents/<uuid:agent_id>/workspace/restore/",
+        AgentWorkspaceRestoreView.as_view(),
     ),
     path("projects/<uuid:project_id>/sessions/", SessionListView.as_view()),
     path(

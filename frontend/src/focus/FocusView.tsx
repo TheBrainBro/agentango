@@ -24,6 +24,7 @@ type FocusViewProps = {
   onNewConversation: (agentId: string) => void;
   onArchive: (agentId: string) => void;
   onDelete: (agentId: string) => void;
+  onRestoreWorkspace: (agentId: string) => void;
   onResolveApproval: (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => void;
   onResolveQuestion: (agentId: string, questionId: string, reply: QuestionReply) => Promise<boolean>;
 };
@@ -41,6 +42,7 @@ export function FocusView({
   onNewConversation,
   onArchive,
   onDelete,
+  onRestoreWorkspace,
   onResolveApproval,
   onResolveQuestion,
 }: FocusViewProps) {
@@ -69,7 +71,7 @@ export function FocusView({
               <span><Bot size={14} /> {agent.data.provider}</span>
               <span><FolderGit2 size={14} /> {agent.data.repository}</span>
             </div>
-            <WorkspaceInfo workspace={agent.data.workspace} />
+            <WorkspaceInfo workspace={agent.data.workspace} onRestore={() => onRestoreWorkspace(agent.id)} />
           </div>
           <div className="focus-actions">
             {busy && <button className="danger-ghost" title="Stop the agent and keep the conversation" disabled={agent.data.sessionStatus === 'cancelling'} onClick={() => onStop(agent.id)}><Square size={14} /> Stop</button>}

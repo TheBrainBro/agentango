@@ -5,6 +5,8 @@ from django.utils import timezone
 from agents.models import Agent, Approval, Event, Message, Question, Session
 from agents.models.session import TERMINAL_RUNTIME_STATUSES
 
+from .workspace import remove_worktree
+
 
 @transaction.atomic
 def archive_agent(*, project_id, agent_id):
@@ -19,7 +21,9 @@ def archive_agent(*, project_id, agent_id):
 
 @transaction.atomic
 def delete_agent(*, project_id, agent_id):
-    """Delete an agent and its history. Its worktree and its branch stay: they can have work."""
+    """Delete an agent and its history. Its worktree and its branch stay: they can have work.
+
+    `delete_agent_worktree` deletes them first, when the user asks for it."""
     agent = Agent.objects.select_for_update().get(id=agent_id, project_id=project_id)
     _require_inactive(agent)
     Approval.objects.filter(project_id=project_id, agent_id=agent_id).delete()
@@ -28,6 +32,13 @@ def delete_agent(*, project_id, agent_id):
     Event.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     Session.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     agent.delete()
+
+
+def delete_agent_worktree(*, project_id, agent_id):
+    """Delete the folder of an agent that is not working. It runs Git: never in a transaction."""
+    agent = Agent.objects.select_related("repository").get(id=agent_id, project_id=project_id)
+    _require_inactive(agent)
+    remove_worktree(agent)
 
 
 def _require_inactive(agent):

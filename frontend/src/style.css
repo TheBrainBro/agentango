@@ -706,6 +706,11 @@ html[data-theme='dark'] .workspace-info .workspace-problem { color: #f2868a; }
 .inspector-activity .workspace-info { flex: none; border-bottom: 1px solid #eee9f5; padding: 8px 22px; }
 html[data-theme='dark'] .inspector-activity .workspace-info { border-color: #372d44; }
 
+.workspace-info .workspace-restore { align-items: center; gap: 6px; border: 1px solid currentColor; border-radius: 8px; padding: 5px 9px; }
+.delete-path { overflow-wrap: anywhere; }
+.dialog-actions .danger { display: inline-flex; align-items: center; gap: 7px; background: #c93f48; color: #fff; }
+.dialog-actions .danger:hover { background: #b5343d; }
+
 .workspace-field { display: flex; flex-direction: column; gap: 12px; }
 .workspace-toggle { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 .workspace-toggle input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); }

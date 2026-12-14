@@ -1,4 +1,4 @@
-import type { ApiAgent, ApiProject, ApiProvider, ApiRepository, ApiSession, ProjectBootstrap, RepositoryWorktrees } from './contracts';
+import type { ApiAgent, ApiProject, ApiProvider, ApiRepository, ApiSession, ProjectBootstrap, RepositoryWorktrees, WorktreeRemoval } from './contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { AgentWorkspace, WorkspaceMode } from '../types/canvas';
 
@@ -18,11 +18,13 @@ export class AgentangoApi {
   createRepository(projectId: string, input: { name: string; localPath: string }): Promise<ApiRepository> { return this.mutate(`/projects/${projectId}/repositories/`, input); }
   repositoryWorktrees(projectId: string, repositoryId: string): Promise<RepositoryWorktrees> { return this.request(`/projects/${projectId}/repositories/${repositoryId}/worktrees/`); }
   agentWorkspace(projectId: string, agentId: string): Promise<AgentWorkspace> { return this.request(`/projects/${projectId}/agents/${agentId}/workspace/`); }
+  worktreeRemoval(projectId: string, agentId: string): Promise<WorktreeRemoval> { return this.request(`/projects/${projectId}/agents/${agentId}/workspace/removal/`); }
+  restoreWorkspace(projectId: string, agentId: string): Promise<AgentWorkspace> { return this.mutate(`/projects/${projectId}/agents/${agentId}/workspace/restore/`, {}); }
   bootstrap(projectId: string): Promise<ProjectBootstrap> { return this.request(`/projects/${projectId}/bootstrap/`); }
   createAgent(projectId: string, input: { repositoryId: string | null; name: string; provider: string; model: string; reasoningEffort: string; approvalMode: string; workspaceMode: WorkspaceMode; baseBranch?: string; definition: string }): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/`, input); }
   changeAgentPreferences(projectId: string, agentId: string, preferences: AgentPreferences): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/${agentId}/`, preferences, 'PATCH'); }
   archiveAgent(projectId: string, agentId: string): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/${agentId}/`, { status: 'archived' }, 'PATCH'); }
-  deleteAgent(projectId: string, agentId: string): Promise<void> { return this.mutate(`/projects/${projectId}/agents/${agentId}/`, undefined, 'DELETE'); }
+  deleteAgent(projectId: string, agentId: string, deleteWorktree = false): Promise<void> { return this.mutate(`/projects/${projectId}/agents/${agentId}/${deleteWorktree ? '?deleteWorktree=true' : ''}`, undefined, 'DELETE'); }
   startSession(projectId: string, agentId: string, instruction: string, commandId: string): Promise<ApiSession> { return this.mutate(`/projects/${projectId}/sessions/`, { agentId, instruction, commandId }); }
   sendInstruction(projectId: string, sessionId: string, instruction: string, commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/instructions/`, { instruction, commandId }); }
   resumeSession(projectId: string, sessionId: string, instruction: string, commandId: string): Promise<ApiSession> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/resume/`, { instruction, commandId }); }

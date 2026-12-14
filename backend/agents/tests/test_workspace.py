@@ -1,9 +1,11 @@
 """Agents with their own branch and worktree, in real Git repositories that are temporary."""
 
 import os
+import shutil
 import subprocess
 import threading
 import uuid
+from concurrent.futures import Future
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
@@ -14,10 +16,16 @@ from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 
 from agents.models import Agent, Project, Repository, RuntimeStatus, Session
-from agents.runtime.service import send_instruction, start_session
+from agents.runtime.service import restore_workspace, send_instruction, start_session
 from agents.services import workspace
 from agents.services.git import GitError, run_git
-from agents.services.workspace import open_workspace, workspace_status
+from agents.services.workspace import (
+    describe_removal,
+    open_workspace,
+    remove_worktree,
+    restore_worktree,
+    workspace_status,
+)
 
 from .factories import use_database_file
 
@@ -381,6 +389,7 @@ class ExistingWorktreeTests(WorkspaceTestCase):
                 "branch": "agentango/dev",
                 "uncommittedChanges": 0,
                 "problem": None,
+                "canRestore": False,
             },
         )
         git(self.path, "switch", "--quiet", "--create", "feat/cart")
@@ -424,6 +433,190 @@ class ExistingWorktreeTests(WorkspaceTestCase):
 
         self.assert_rejected("The codebase folder does not exist")
         self.assertIn("does not exist", workspace_status(self.agent)["problem"])
+
+
+class RemoveWorktreeTests(WorkspaceTestCase):
+    def setUp(self):
+        super().setUp()
+        commit(self.code, **{".gitignore": ".env\nlocal/\n"})
+        write(self.code, {".env": "SECRET=1"})
+        self.path = self.open()
+        self.agent.refresh_from_db()
+
+    def assert_kept(self, reason):
+        self.assertIn(reason, describe_removal(self.agent)["reason"])
+        with self.assertRaises(ValidationError) as caught:
+            remove_worktree(self.agent)
+        self.assertIn(reason, " ".join(caught.exception.messages))
+        self.assertTrue(self.path.is_dir())
+
+    def branches(self):
+        return git(self.code, "for-each-ref", "--format=%(refname:short)", "refs/heads").split()
+
+    def test_removes_the_folder_and_a_branch_without_commits(self):
+        removal = describe_removal(self.agent)
+        # The copy of .env is the same as the one of the user, so nothing is lost with it.
+        expected = {"available": True, "reason": None, "ignoredFiles": [], "keptBranches": []}
+        self.assertEqual(removal, expected)
+
+        remove_worktree(self.agent)
+
+        self.assertFalse(self.path.exists())
+        self.assertEqual(self.branches(), ["main"])
+        self.assertEqual((self.code / ".env").read_text(), "SECRET=1")
+        # If the agent is not deleted in the end, it can still work.
+        self.assertTrue(self.open().is_dir())
+
+    def test_says_which_ignored_files_are_only_there(self):
+        write(self.path, {".env": "SECRET=2", "local/data": "1"})
+
+        self.assertEqual(describe_removal(self.agent)["ignoredFiles"], [".env", "local/"])
+
+    def test_keeps_what_is_not_committed(self):
+        write(self.path, {"new": "1"})
+        self.assert_kept("changes that are not committed")
+        (self.path / "new").unlink()
+        write(self.path, {"README": "Changed"})
+        self.assert_kept("changes that are not committed")
+
+        # Git only looks at the new files if its settings say so.
+        git(self.path, "checkout", "README")
+        git(self.code, "config", "status.showUntrackedFiles", "no")
+        write(self.path, {"new": "1"})
+        self.assert_kept("changes that are not committed")
+
+    def test_keeps_the_commits_that_are_in_no_branch(self):
+        git(self.path, "switch", "--quiet", "--detach")
+        commit(self.path, work="1")
+
+        self.assert_kept("commits that are not in any branch")
+
+    def test_keeps_the_branches_with_commits(self):
+        commit(self.path, work="1")
+        # It is also in a remote, where it can be deleted later.
+        git(self.code, "update-ref", "refs/remotes/org/agentango/dev", "agentango/dev")
+        self.assertEqual(describe_removal(self.agent)["keptBranches"], ["agentango/dev"])
+
+        remove_worktree(self.agent)
+
+        self.assertFalse(self.path.exists())
+        self.assertEqual(self.branches(), ["agentango/dev", "main"])
+
+    def test_removes_a_branch_that_was_merged(self):
+        commit(self.path, work="1")
+        git(self.code, "merge", "--quiet", "agentango/dev")
+
+        remove_worktree(self.agent)
+
+        self.assertEqual(self.branches(), ["main"])
+
+    def test_keeps_the_branch_that_the_agent_changed_to(self):
+        git(self.path, "switch", "--quiet", "--create", "feat/cart")
+        self.assertEqual(describe_removal(self.agent)["keptBranches"], ["feat/cart"])
+
+        remove_worktree(self.agent)
+
+        self.assertEqual(self.branches(), ["feat/cart", "main"])
+
+    def test_a_branch_that_was_renamed_does_not_stop_it(self):
+        git(self.path, "branch", "--move", "feat/cart")
+
+        remove_worktree(self.agent)
+
+        self.assertEqual(self.branches(), ["feat/cart", "main"])
+
+    def test_never_removes_the_folder_of_the_project(self):
+        Agent.objects.filter(id=self.agent.id).update(workspace_path=str(self.code))
+        self.assert_kept("not a worktree of its project anymore")
+
+        _, shared = self.create_agent(
+            "Shop", self.code, "Shared", self.project, workspace_mode="folder"
+        )
+        with self.assertRaisesMessage(ValidationError, "works in the folder of the project"):
+            remove_worktree(shared)
+        self.assertTrue((self.code / "README").is_file())
+
+
+class RestoreWorktreeTests(WorkspaceTestCase):
+    def setUp(self):
+        super().setUp()
+        commit(self.code, **{".gitignore": ".env\n", "web/index": "1"})
+        write(self.code, {".env": "SECRET=1"})
+        self.path = self.open()
+        self.agent.refresh_from_db()
+
+    def restore(self):
+        restore_worktree(Agent.objects.get(id=self.agent.id))
+
+    def test_creates_the_folder_again_with_its_commits(self):
+        tip = commit(self.path, work="1")
+        shutil.rmtree(self.path)
+        self.assertTrue(workspace_status(self.agent)["canRestore"])
+
+        self.restore()
+
+        self.assertEqual(git(self.path, "rev-parse", "HEAD"), tip)
+        self.assertEqual((self.path / ".env").read_text(), "SECRET=1")
+        self.assertEqual(self.open(), self.path)
+
+    def test_returns_to_the_branch_or_the_commit_where_the_agent_was(self):
+        git(self.path, "switch", "--quiet", "--create", "feat/cart")
+        commit(self.path, work="1")
+        shutil.rmtree(self.path)
+        status = workspace_status(self.agent)
+        self.assertEqual(status["branch"], "feat/cart")
+        self.assertIn("still in the branch feat/cart", status["problem"])
+        self.restore()
+        self.assertEqual(git(self.path, "branch", "--show-current"), "feat/cart")
+
+        git(self.path, "switch", "--quiet", "--detach")
+        tip = commit(self.path, more="1")
+        shutil.rmtree(self.path)
+        self.restore()
+        self.assertEqual(git(self.path, "rev-parse", "HEAD"), tip)
+
+    def test_works_after_git_forgot_the_folder(self):
+        shutil.rmtree(self.path)
+        git(self.code, "worktree", "prune")
+
+        self.restore()
+
+        self.assertEqual(git(self.path, "branch", "--show-current"), "agentango/dev")
+
+    def test_restores_the_whole_repository_of_a_subfolder(self):
+        _, agent = self.create_agent("Web", self.code / "web", "Web")
+        path = self.open(agent)
+        agent.refresh_from_db()
+        path.joinpath("index").unlink()
+        path.rmdir()
+        # The worktree is there, so creating it would lose what it has.
+        self.assertFalse(workspace_status(agent)["canRestore"])
+        shutil.rmtree(path.parent)
+
+        restore_worktree(agent)
+
+        self.assertEqual((path / "index").read_text(), "1")
+
+    def test_does_not_take_a_branch_that_is_in_use(self):
+        shutil.rmtree(self.path)
+        git(self.code, "worktree", "prune")
+        git(self.code, "switch", "--quiet", "agentango/dev")
+
+        with self.assertRaisesMessage(ValidationError, "is in use in"):
+            self.restore()
+
+        self.assertFalse(self.path.exists())
+
+    def test_says_when_nothing_can_be_restored(self):
+        with self.assertRaisesMessage(ValidationError, "already exists"):
+            self.restore()
+        shutil.rmtree(self.path)
+        git(self.code, "worktree", "prune")
+        git(self.code, "branch", "--delete", "--force", "agentango/dev")
+
+        self.assertFalse(workspace_status(self.agent)["canRestore"])
+        with self.assertRaisesMessage(ValidationError, "does not exist either"):
+            self.restore()
 
 
 class WorkspaceSessionTests(WorkspaceTestCase):
@@ -499,6 +692,36 @@ class WorkspaceSessionTests(WorkspaceTestCase):
         with self.assertRaisesMessage(ValidationError, "does not exist"):
             send()
         self.supervisor.connect.assert_not_called()
+
+    def test_restoring_closes_the_process_that_was_in_the_deleted_folder(self):
+        path = self.open()
+        session = Session.objects.create(
+            project=self.project,
+            agent=self.agent,
+            provider="Codex",
+            provider_session_id="thread-1",
+            status=RuntimeStatus.RUNNING,
+            started_at=timezone.now(),
+        )
+        provider = self.supervisor.get.return_value = MagicMock()
+        released = Future()
+        released.set_result(None)
+        self.supervisor.submit.return_value = released
+        shutil.rmtree(path)
+        scope = {"project_id": self.project.id, "agent_id": self.agent.id}
+
+        with self.assertRaisesMessage(ValidationError, "Stop this agent"):
+            restore_workspace(**scope)
+        self.assertFalse(path.exists())
+
+        Session.objects.filter(id=session.id).update(status=RuntimeStatus.WAITING_FOR_INPUT)
+        restore_workspace(**scope)
+
+        provider.release.assert_called_once()
+        self.assertTrue(path.is_dir())
+        # The conversation stays open, for the next message.
+        session.refresh_from_db()
+        self.assertEqual(session.status, RuntimeStatus.WAITING_FOR_INPUT)
 
 
 class WorkspaceApiTests(WorkspaceTestCase):
@@ -607,6 +830,47 @@ class WorkspaceApiTests(WorkspaceTestCase):
             self.assertEqual((path / "pending").read_text(), "1")
             self.assertEqual(git(path, "log", "--format=%s", "main.."), "Change")
 
+    def test_deletes_the_folder_of_an_agent_only_when_it_is_asked(self):
+        path = self.open()
+        url = self.url(f"agents/{self.agent.id}/")
+        write(path, {"new": "1"})
+        session = Session.objects.create(
+            project=self.project,
+            agent=self.agent,
+            provider="Codex",
+            status=RuntimeStatus.WAITING_FOR_INPUT,
+            started_at=timezone.now(),
+        )
+
+        response = self.client.delete(f"{url}?deleteWorktree=true")
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("not committed", response.json()["error"]["message"])
+        # Nothing happened, not even to its conversation.
+        session.refresh_from_db()
+        self.assertEqual(session.status, RuntimeStatus.WAITING_FOR_INPUT)
+        self.assertEqual((path / "new").read_text(), "1")
+
+        (path / "new").unlink()
+        Session.objects.filter(id=session.id).update(status=RuntimeStatus.RUNNING)
+        self.assertEqual(self.client.delete(f"{url}?deleteWorktree=true").status_code, 422)
+        self.assertTrue(path.is_dir())
+
+        Session.objects.filter(id=session.id).update(status=RuntimeStatus.WAITING_FOR_INPUT)
+        self.assertTrue(self.client.get(f"{url}workspace/removal/").json()["available"])
+        self.assertEqual(self.client.delete(f"{url}?deleteWorktree=true").status_code, 204)
+        self.assertFalse(path.exists())
+        self.assertFalse(Agent.objects.filter(id=self.agent.id).exists())
+
+    def test_restores_the_folder_of_an_agent(self):
+        path = self.open()
+        shutil.rmtree(path)
+
+        response = self.send("post", f"agents/{self.agent.id}/workspace/restore/", {})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual((response.json()["path"], response.json()["problem"]), (str(path), None))
+        self.assertTrue(path.is_dir())
+
     def test_the_project_folder_does_not_change_while_agents_have_worktrees_of_it(self):
         other = self.create_repository("other")
         self.open()
@@ -626,9 +890,12 @@ class WorkspaceApiTests(WorkspaceTestCase):
         repository_id = self.project.repositories.get().id
         for path in (
             f"agents/{self.agent.id}/workspace/",
+            f"agents/{self.agent.id}/workspace/removal/",
             f"repositories/{repository_id}/worktrees/",
         ):
             self.assertEqual(self.client.get(self.url(path, other)).status_code, 404)
+        restore = self.url(f"agents/{self.agent.id}/workspace/restore/", other)
+        self.assertEqual(self.client.post(restore).status_code, 404)
 
     def test_reports_the_project_folder_of_an_agent_without_a_worktree(self):
         _, agent = self.create_agent(

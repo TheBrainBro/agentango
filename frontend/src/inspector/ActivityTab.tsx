@@ -12,6 +12,7 @@ type ActivityTabProps = {
   draft: string;
   answerDrafts: Record<string, AnswerDraft[]>;
   models: ModelOption[];
+  onRestoreWorkspace: () => void;
   onDraftChange: (value: string) => void;
   onPreferencesChange: (preferences: AgentPreferences) => void;
   onSubmit: (instruction: string) => void;
@@ -20,12 +21,12 @@ type ActivityTabProps = {
   onResolveQuestion: (questionId: string, reply: QuestionReply) => Promise<boolean>;
 };
 
-export function ActivityTab({ agent, draft, answerDrafts, models, onDraftChange, onPreferencesChange, onSubmit, onResolveApproval, onAnswersChange, onResolveQuestion }: ActivityTabProps) {
+export function ActivityTab({ agent, draft, answerDrafts, models, onRestoreWorkspace, onDraftChange, onPreferencesChange, onSubmit, onResolveApproval, onAnswersChange, onResolveQuestion }: ActivityTabProps) {
   const task = currentTask(agent.data) ?? 'Ready for a new task';
   return (
     <div className="inspector-activity" role="tabpanel" aria-label="Activity">
       <p className="inspector-task" title={task}><span className="sr-only">Current task: </span>{task}</p>
-      <WorkspaceInfo workspace={agent.data.workspace} />
+      <WorkspaceInfo workspace={agent.data.workspace} onRestore={onRestoreWorkspace} />
       <AgentConversation agent={agent} draft={draft} answerDrafts={answerDrafts} models={models} onDraftChange={onDraftChange} onPreferencesChange={onPreferencesChange} onSubmit={onSubmit} onResolveApproval={onResolveApproval} onAnswersChange={onAnswersChange} onResolveQuestion={onResolveQuestion} />
     </div>
   );
