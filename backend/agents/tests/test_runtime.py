@@ -431,6 +431,7 @@ class LiveSessionServiceTests(TransactionTestCase):
         Agent.objects.filter(id=self.agent.id).update(
             model="new-model", reasoning_effort="high", approval_mode="auto_review"
         )
+        supervisor.get.return_value.asleep = False
         command_id = uuid.uuid4()
 
         send_instruction(
