@@ -156,7 +156,8 @@ class ClaudeCodeProviderTests(TransactionTestCase):
         for _ in range(200):
             if await sync_to_async(
                 Session.objects.filter(id=self.session.id, status=status).exists
-            )():
+            )() and (status != RuntimeStatus.RUNNING or self.provider.turn_running):
+                # The status comes a moment before the turn.
                 return
             await asyncio.sleep(0.01)
         self.fail(f"The session never reached {status}.")

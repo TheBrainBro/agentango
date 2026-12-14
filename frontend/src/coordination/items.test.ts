@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+
+import type { CoordinationEvent } from '../runtime/contract';
+import { fixtureItem } from '../test/fixtures';
+import { applyClaimEvent, applyItemEvent, isOpen, itemActions, itemEdges, itemsOf, mergeItem, parseArtifacts } from './items';
+
+const base = { schemaVersion: 1 as const, eventId: 'event-1', projectId: 'Project Alpha', projectSequence: 1, sessionId: null, sequence: null, agentId: 'agent-campaign', origin: 'live' as const };
+const changed = (status: 'pending' | 'delivered', occurredAt: string): CoordinationEvent => (
+  { ...base, type: 'coordination.status_changed', itemId: 'item-1', previousStatus: 'requested', status, by: 'user', note: '', occurredAt }
+);
+
+describe('Coordination items', () => {
+  it('adds an item once and follows its status', () => {
+    const { id, projectId: _project, senderId: _sender, note: _note, createdAt, updatedAt: _updated, ...rest } = fixtureItem;
+    const created: CoordinationEvent = { ...base, ...rest, type: 'coordination.created', itemId: id, occurredAt: createdAt };
+    const items = applyItemEvent(applyItemEvent([], created), created);
+    expect(items).toEqual([fixtureItem]);
+    expect(applyItemEvent(items, changed('pending', '2026-12-14T10:01:00.000Z'))[0].status).toBe('pending');
+  });
+
+  it('keeps the newest state when the answer of a command arrives after a later event', () => {
+    const items = applyItemEvent([fixtureItem], changed('delivered', '2026-12-14T10:02:00.000Z'));
+    expect(mergeItem(items, { ...fixtureItem, status: 'pending', updatedAt: '2026-12-14T10:01:00.000Z' })).toBe(items);
+  });
+
+  it('follows the claims', () => {
+    const claims = applyClaimEvent([], { ...base, type: 'task.claimed', claimId: 'claim-1', repositoryId: 'repository-1', issue: 23, occurredAt: fixtureItem.createdAt });
+    expect(claims).toEqual([expect.objectContaining({ id: 'claim-1', agentId: 'agent-campaign', issue: 23 })]);
+    expect(applyClaimEvent(claims, { ...base, type: 'task.released', claimId: 'claim-1', issue: 23, occurredAt: fixtureItem.createdAt })).toEqual([]);
+  });
+
+  it('draws only what is open between two agents, with the latest of each type', () => {
+    const edges = itemEdges([
+      { ...fixtureItem, id: 'newer', createdAt: '2026-12-14T11:00:00.000Z' },
+      fixtureItem,
+      { ...fixtureItem, id: 'read', kind: 'message', status: 'delivered' },
+      { ...fixtureItem, id: 'done', kind: 'review', status: 'completed' },
+      { ...fixtureItem, id: 'for-user', kind: 'review', recipientId: null },
+    ]);
+    expect(edges.map((edge) => [edge.source, edge.target, edge.data?.itemId, edge.data?.waitsForUser])).toEqual([['agent-campaign', 'agent-review', 'newer', true]]);
+  });
+
+  it('lists what an agent sent and received, first what is open', () => {
+    const done = { ...fixtureItem, id: 'done', status: 'completed' as const, updatedAt: '2026-12-14T12:00:00.000Z' };
+    expect(itemsOf([done, fixtureItem, { ...fixtureItem, id: 'other', senderId: 'a', recipientId: 'b' }], 'agent-review').map((item) => item.id)).toEqual(['item-1', 'done']);
+    expect(isOpen(done)).toBe(false);
+  });
+
+  it('offers only what can be done now', () => {
+    const actions = (change: Partial<typeof fixtureItem>, busy = false) => itemActions({ ...fixtureItem, ...change }, busy).map((option) => option.action);
+    expect(actions({})).toEqual(['decline', 'approve']);
+    expect(actions({ status: 'pending' })).toEqual(['cancel', 'deliver']);
+    expect(actions({ status: 'pending' }, true)).toEqual(['cancel']);
+    expect(actions({ status: 'pending', kind: 'message' })).toEqual(['cancel']);
+    expect(actions({ status: 'delivered' })).toEqual(['cancel', 'resend', 'complete']);
+    expect(actions({ status: 'delivered' }, true)).toEqual(['cancel', 'complete']);
+    expect(actions({ recipientId: null, kind: 'blocker' })).toEqual(['complete']);
+    expect(actions({ status: 'rejected' })).toEqual([]);
+  });
+
+  it('reads a list of artifacts', () => {
+    expect(parseArtifacts('docs/api.md, , https://example.com/1')).toEqual([
+      { kind: 'other', title: '', reference: 'docs/api.md' },
+      { kind: 'url', title: '', reference: 'https://example.com/1' },
+    ]);
+  });
+});

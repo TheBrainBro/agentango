@@ -2,6 +2,7 @@ import type { ApiProvider, ModelOption } from '../api/contracts';
 import type { CommandsApi } from '../conversation/AgentConversation';
 import type { HistoryApi } from '../history/ConversationHistory';
 import type { AgentEdge, AgentNode } from '../types/canvas';
+import type { CoordinationItem } from '../types/coordination';
 
 export const fixtureAgentApi: HistoryApi & CommandsApi = { agentCommands: async () => [], conversations: async () => [], sessionEvents: async () => [] };
 
@@ -117,6 +118,22 @@ export const fixtureAgents: AgentNode[] = [
     },
   },
 ];
+
+export const fixtureItem: CoordinationItem = {
+  id: 'item-1',
+  projectId: 'Project Alpha',
+  kind: 'handoff',
+  senderId: 'agent-campaign',
+  recipientId: 'agent-review',
+  requestedBy: 'agent',
+  content: 'The API is ready. Build the page.',
+  artifacts: [{ kind: 'branch', title: 'Branch', reference: 'feat/orders' }],
+  uncommittedChanges: 2,
+  status: 'requested',
+  note: '',
+  createdAt: '2026-12-14T10:00:00.000Z',
+  updatedAt: '2026-12-14T10:00:00.000Z',
+};
 
 export const fixtureEdges: AgentEdge[] = [
   {

@@ -20,7 +20,7 @@ const base = {
 
 describe('runtime projections', () => {
   it('ignores the events of the coordination between agents, which have no session', () => {
-    const coordination = { ...base, sessionId: null, sequence: null, type: 'coordination.created' } as unknown as RuntimeEvent;
+    const coordination = { ...base, sessionId: null, sequence: null, type: 'artifact.published' as const, artifactId: 'artifact-1' };
 
     expect(applyRuntimeEvent(fixtureAgents, coordination)).toBe(fixtureAgents);
   });
@@ -144,6 +144,14 @@ describe('runtime projections', () => {
 
       expect(shown(data)).toEqual(['Second task']);
       expect(data.historyMissing).toBe(false);
+    });
+
+    it('takes its task from what another agent sent, because the user wrote nothing', () => {
+      const handoff = { ...message('session-1', 2, 'Build the page'), coordination: { itemId: 'item-1', kind: 'handoff', senderName: 'Backend' } } as RuntimeEvent;
+      const data = agentAfter(status('session-1', 1, 'waiting_for_input'), handoff, message('session-1', 3, 'Go on'));
+
+      expect(data.task).toBe('Build the page');
+      expect(data.events[0].received?.senderName).toBe('Backend');
     });
 
     it('is also empty when the new session is known before its events', () => {

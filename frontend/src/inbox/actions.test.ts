@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { fixtureAgents } from '../test/fixtures';
+import { fixtureAgents, fixtureItem } from '../test/fixtures';
 import { getInboxItems } from './actions';
 
 describe('Inbox actions', () => {
@@ -8,6 +8,23 @@ describe('Inbox actions', () => {
     const items = getInboxItems(fixtureAgents.filter((agent) => agent.data.project === 'Project Alpha'));
     expect(items.map((item) => item.kind)).toEqual(['approval', 'decision', 'review']);
     expect(items.every((item) => item.agent.data.project === 'Project Alpha')).toBe(true);
+  });
+
+  it('asks about what waits for the user, and about nothing else', () => {
+    const agents = fixtureAgents.slice(0, 2).map((agent) => ({ ...agent, data: { ...agent.data, actions: [] } }));
+    const items = getInboxItems(agents, [
+      { ...fixtureItem, id: 'ready', kind: 'review', recipientId: null },
+      fixtureItem,
+      { ...fixtureItem, id: 'review', kind: 'review' },
+      { ...fixtureItem, id: 'stuck', kind: 'blocker', recipientId: null },
+      { ...fixtureItem, id: 'sent', status: 'pending' },
+    ]);
+    expect(items.map(({ id, kind, title }) => [id, kind, title])).toEqual([
+      ['stuck', 'blocker', 'Campaign engineer is blocked'],
+      ['item-1', 'handoff', 'Campaign engineer wants to hand off its work to Independent reviewer'],
+      ['review', 'handoff', 'Campaign engineer wants Independent reviewer to review its work'],
+      ['ready', 'review', 'Campaign engineer asks for your review'],
+    ]);
   });
 
   it('lists a failed session with its reason until another session starts', () => {

@@ -14,6 +14,8 @@ function bootstrap(status: RuntimeStatus): ProjectBootstrap {
     approvals: [{ id: 'approval-1', projectId: 'project-1', agentId: 'agent-1', sessionId: 'session-1', title: 'Allow command?', summary: 'Run tests', tool: null, status: 'pending' }],
     questions: [],
     events: [],
+    coordination: [],
+    claims: [],
     cursor: 900,
   };
 }
