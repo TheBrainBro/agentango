@@ -8,14 +8,9 @@ export function isSessionEnded(status: RuntimeStatus): boolean {
   return endedStatuses.has(status);
 }
 
-/** True while the agent works or waits for the user. Meanwhile it cannot be archived or deleted. */
+/** True while the agent works or waits for the user. Only then there is something to stop. */
 export function isBusy({ status, sessionStatus }: Pick<AgentData, 'sessionStatus' | 'status'>): boolean {
   return sessionStatus ? busyStatuses.has(sessionStatus) : status === 'Working';
-}
-
-/** True while there is something to stop: the agent is busy, or its message waits for other agents. */
-export function canStop(agent: Pick<AgentData, 'sessionStatus' | 'status'>): boolean {
-  return agent.sessionStatus === 'queued' || isBusy(agent);
 }
 
 /** True when the next message starts a new conversation. A failed session also

@@ -20,7 +20,6 @@ from .views import (
     RepositoryDetailView,
     RepositoryListView,
     RepositoryWorktreesView,
-    RuntimeSettingsView,
     SessionCancelView,
     SessionDetailView,
     SessionInstructionView,
@@ -33,7 +32,6 @@ from .views import (
 urlpatterns = [
     path("csrf/", CsrfView.as_view()),
     path("providers/", ProviderListView.as_view()),
-    path("settings/", RuntimeSettingsView.as_view()),
     path("events/stream/", event_stream_view),
     path("projects/", ProjectListView.as_view()),
     path("projects/<uuid:project_id>/", ProjectDetailView.as_view()),

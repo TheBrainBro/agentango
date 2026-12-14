@@ -4,7 +4,6 @@ import type { RuntimeEvent, RuntimeSession, RuntimeStatus } from './contract';
 import { isBusy } from './session';
 
 export const agentStatusByRuntimeStatus: Record<RuntimeStatus, AgentStatus> = {
-  queued: 'Idle',
   starting: 'Working',
   running: 'Working',
   waiting_for_input: 'Idle',

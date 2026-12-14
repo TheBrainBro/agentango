@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from agents.models import Agent, Event, ProjectEventCursor, Repository, RuntimeStatus, Session
 from agents.models.session import TERMINAL_RUNTIME_STATUSES
+from agents.runtime.recovery import recover_interrupted_sessions
 from agents.runtime.service import start_session
 
 from .factories import create_domain, end_session, use_database_file
@@ -144,7 +145,7 @@ class SimultaneousStartTests(TransactionTestCase):
         self.assertEqual(counts, [1])
 
 
-class CloseExtraSessionsMigrationTests(TransactionTestCase):
+class MigrationTestCase(TransactionTestCase):
     def migrate(self, name):
         """Return the models of that moment: the current ones have fields that do not exist yet."""
         return MigrationExecutor(connection).migrate([("agents", name)]).apps
@@ -153,6 +154,8 @@ class CloseExtraSessionsMigrationTests(TransactionTestCase):
         executor = MigrationExecutor(connection)
         executor.migrate(executor.loader.graph.leaf_nodes("agents"))
 
+
+class CloseExtraSessionsMigrationTests(MigrationTestCase):
     def test_keeps_the_session_that_started_last_and_closes_the_others(self):
         _, _, agent, shown = create_domain()
         _, _, _, untouched = create_domain("Other")
@@ -187,3 +190,19 @@ class CloseExtraSessionsMigrationTests(TransactionTestCase):
             ],
         )
         self.assertEqual(ProjectEventCursor.objects.get(project=agent.project).next_sequence, 3)
+
+
+class RemoveWorkingLimitMigrationTests(MigrationTestCase):
+    def test_a_queued_session_is_closed_by_the_recovery(self):
+        _, _, agent, session = create_domain()
+        self.addCleanup(self.migrate_to_latest)
+        OldSession = self.migrate("0007_working_limit").get_model("agents", "Session")
+        OldSession.objects.filter(id=session.id).update(status="queued", origin="live")
+
+        self.migrate_to_latest()
+        recover_interrupted_sessions()
+
+        session.refresh_from_db()
+        self.assertEqual(session.status, RuntimeStatus.FAILED)
+        failure = Event.objects.get(session=session, type="session.failed")
+        self.assertIn("Send your message again", failure.payload["message"])

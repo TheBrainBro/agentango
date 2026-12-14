@@ -20,7 +20,6 @@ Paths after `projects/{id}/` only return data of that project.
 | --- | --- |
 | `GET csrf/` | CSRF token |
 | `GET providers/` | Providers, whether they can be used, and their models. Each one has its `reasoningEfforts`, its `approvalModes` and whether it is an `older` one. The first, without `id`, is the default |
-| `GET, PATCH settings/` | `maxWorkingAgents`, from 1 to 20: how many agents work at once, in all the projects |
 | `GET events/stream/` | Live events of the projects in `after` |
 | `GET, POST projects/` | List or create projects. With `localPath`, the folder of its code, it also adds the codebase, or creates nothing if the folder does not exist |
 | `GET, PATCH, DELETE projects/{id}/` | Read, change or delete a project. `PATCH` with `localPath` changes its folder, or adds the first one, and fails while one of its conversations is open or an agent that is not archived has a worktree of the current folder. `DELETE` also removes its agents and their history, fails while one of them works, and never touches the folder or the worktrees |
@@ -134,13 +133,7 @@ The process of an idle session closes after a while, or can end on its own. The 
 by itself, when something that it left in the background ends: the session goes to `running` without a
 new message.
 
-When `maxWorkingAgents` agents are working, a session that gets an instruction is `queued` and begins by
-itself later, in the order of the instructions. It does not count while it is `waiting_for_approval`. A
-`queued` session can be stopped, which takes the instruction back, and its agent can be archived or
-deleted. If the backend restarts, the instruction does not begin: the session is `disconnected`, or
-`failed` if it had no conversation yet, and says it.
-
-Session statuses: `queued`, `starting`, `running`, `waiting_for_input`, `waiting_for_approval`,
+Session statuses: `starting`, `running`, `waiting_for_input`, `waiting_for_approval`,
 `cancelling`, `cancelled`, `completed`, `failed` and `disconnected`. A `disconnected` session lost its
 process, or its last turn failed, but it keeps its conversation and accepts instructions. A `failed`
 one had no conversation to keep.

@@ -8,7 +8,7 @@ import type { QuestionReply } from '../conversation/PendingQuestion';
 import type { AgentInspectorSession, InspectorAction } from '../inspector/state';
 import type { AgentNode } from '../types/canvas';
 import { currentTask } from '../runtime/presentation';
-import { canStop, isBusy, needsNewSession } from '../runtime/session';
+import { isBusy, needsNewSession } from '../runtime/session';
 import { WorkspaceInfo } from '../workspace/WorkspaceInfo';
 
 type FocusViewProps = {
@@ -58,7 +58,6 @@ export function FocusView({
   }
 
   const busy = isBusy(agent.data);
-  const stoppable = canStop(agent.data);
   const task = currentTask(agent.data) ?? 'Ready for a new task';
 
   return (
@@ -75,8 +74,8 @@ export function FocusView({
             <WorkspaceInfo workspace={agent.data.workspace} onRestore={() => onRestoreWorkspace(agent.id)} />
           </div>
           <div className="focus-actions">
-            {stoppable && <button className="danger-ghost" title="Stop the agent and keep the conversation" disabled={agent.data.sessionStatus === 'cancelling'} onClick={() => onStop(agent.id)}><Square size={14} /> Stop</button>}
-            {!stoppable && !needsNewSession(agent.data) && <button title="Close this conversation and start without its context" onClick={() => onNewConversation(agent.id)}><SquarePen size={14} /> New conversation</button>}
+            {busy && <button className="danger-ghost" title="Stop the agent and keep the conversation" disabled={agent.data.sessionStatus === 'cancelling'} onClick={() => onStop(agent.id)}><Square size={14} /> Stop</button>}
+            {!busy && !needsNewSession(agent.data) && <button title="Close this conversation and start without its context" onClick={() => onNewConversation(agent.id)}><SquarePen size={14} /> New conversation</button>}
             <button disabled={busy} title={busy ? 'Stop the agent first' : undefined} onClick={() => onArchive(agent.id)}><Archive size={14} /> Archive</button>
             <button className="danger-ghost" disabled={busy} title={busy ? 'Stop the agent first' : undefined} onClick={() => onDelete(agent.id)}><Trash2 size={14} /> Delete</button>
           </div>

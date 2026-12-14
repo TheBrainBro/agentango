@@ -13,7 +13,6 @@ from agents.models import (
     Repository,
     Session,
 )
-from agents.models.settings import MAX_WORKING_AGENTS
 
 
 class CleanModelSerializer(serializers.ModelSerializer):
@@ -30,12 +29,6 @@ class CleanModelSerializer(serializers.ModelSerializer):
         # Only what changed: another request can be saving the rest, such as a new worktree.
         instance.save(update_fields=[*validated_data, "updated_at"])
         return instance
-
-
-class RuntimeSettingsSerializer(serializers.Serializer):
-    maxWorkingAgents = serializers.IntegerField(
-        source="max_working_agents", min_value=1, max_value=MAX_WORKING_AGENTS
-    )
 
 
 class ProjectSerializer(CleanModelSerializer):
