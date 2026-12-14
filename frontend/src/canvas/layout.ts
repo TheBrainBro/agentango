@@ -1,4 +1,4 @@
-import type { Node } from '@xyflow/react';
+import type { Node, XYPosition } from '@xyflow/react';
 
 import type { AgentNode } from '../types/canvas';
 
@@ -24,7 +24,7 @@ export type ProjectGroupNode = Node<ProjectGroupData, 'projectGroup'>;
 export function syncCanvasNodes<CanvasNode extends Node>(
   current: CanvasNode[],
   next: CanvasNode[],
-  draggingId: string | null,
+  draggingIds: ReadonlySet<string>,
 ): CanvasNode[] {
   const currentById = new Map(current.map((node) => [node.id, node]));
   return next.map((node) => {
@@ -34,9 +34,29 @@ export function syncCanvasNodes<CanvasNode extends Node>(
       ...node,
       measured: previous.measured,
       selected: previous.selected,
-      position: node.id === draggingId ? previous.position : node.position,
+      position: draggingIds.has(node.id) ? previous.position : node.position,
     };
   });
+}
+
+/** Where the agents of a project go when its area moves from one position to another. */
+export function moveProjectAgents(
+  start: Record<string, XYPosition>,
+  from: XYPosition,
+  to: XYPosition,
+): Record<string, XYPosition> {
+  return Object.fromEntries(Object.entries(start).map(([id, position]) => [
+    id,
+    { x: position.x + to.x - from.x, y: position.y + to.y - from.y },
+  ]));
+}
+
+/** The project whose area is under a point. When two overlap, the one drawn on top. */
+export function projectAt(groups: ProjectGroupNode[], point: XYPosition): string | undefined {
+  return groups.filter(({ position, initialWidth = 0, initialHeight = 0 }) =>
+    point.x >= position.x && point.x <= position.x + initialWidth
+    && point.y >= position.y && point.y <= position.y + initialHeight,
+  ).at(-1)?.data.projectId;
 }
 
 export function buildProjectGroups(agents: AgentNode[]): ProjectGroupNode[] {
@@ -75,7 +95,6 @@ export function buildProjectGroups(agents: AgentNode[]): ProjectGroupNode[] {
         repositories,
         agentCount: projectAgents.length,
       },
-      draggable: false,
       selectable: false,
       connectable: false,
       focusable: false,
@@ -86,6 +105,8 @@ export function buildProjectGroups(agents: AgentNode[]): ProjectGroupNode[] {
       style: {
         width,
         height,
+        // Only the header takes the pointer, to drag the project. The rest of the area pans the canvas.
+        pointerEvents: 'none',
       },
     };
   });

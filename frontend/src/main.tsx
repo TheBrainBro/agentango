@@ -613,10 +613,10 @@ function App() {
             edges={filteredEdges}
             theme={theme}
             defaultViewport={viewport ?? defaultViewport}
-            onAgentPositionChange={(agentId, position) => {
+            onAgentPositionsChange={(positions) => {
               setNodes((current) =>
                 current.map((node) =>
-                  node.id === agentId ? { ...node, position } : node,
+                  positions[node.id] ? { ...node, position: positions[node.id] } : node,
                 ),
               );
             }}

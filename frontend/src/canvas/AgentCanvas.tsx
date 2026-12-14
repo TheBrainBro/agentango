@@ -10,12 +10,19 @@ import {
   type Connection,
   type EdgeChangeset,
   type Viewport,
+  type XYPosition,
 } from '@xyflow/react';
 import { useEffect, useMemo, useRef, type MouseEvent, type ReactNode } from 'react';
 
 import type { AgentEdge, AgentNode as AgentNodeType } from '../types/canvas';
 import { AgentNode } from './AgentNode';
-import { buildProjectGroups, syncCanvasNodes, type ProjectGroupNode as ProjectGroupNodeType } from './layout';
+import {
+  buildProjectGroups,
+  moveProjectAgents,
+  projectAt,
+  syncCanvasNodes,
+  type ProjectGroupNode as ProjectGroupNodeType,
+} from './layout';
 import { ProjectGroupNode } from './ProjectGroupNode';
 import { RelationshipEdge } from './RelationshipEdge';
 
@@ -35,7 +42,7 @@ type AgentCanvasProps = {
   edges: AgentEdge[];
   theme: 'dark' | 'light';
   defaultViewport: Viewport;
-  onAgentPositionChange: (agentId: string, position: AgentNodeType['position']) => void;
+  onAgentPositionsChange: (positions: Record<string, XYPosition>) => void;
   onEdgesChange: (changes: EdgeChangeset<AgentEdge>) => void;
   onConnect: (connection: Connection) => void;
   onAgentClick: (agentId: string) => void;
@@ -56,13 +63,14 @@ const edgeTypes = { relationship: RelationshipEdge };
 const arrowColors = { dependency: '#81778f', handoff: '#c57b38', review: '#318169' };
 const messageArrowColors = { dark: '#c4a3f2', light: '#6a2ba8' };
 type CanvasNode = AgentNodeType | ProjectGroupNodeType;
+type ProjectDrag = { from: XYPosition; agents: Record<string, XYPosition> };
 
 export function AgentCanvas({
   agents,
   edges,
   theme,
   defaultViewport,
-  onAgentPositionChange,
+  onAgentPositionsChange,
   onEdgesChange,
   onConnect,
   onAgentClick,
@@ -73,7 +81,8 @@ export function AgentCanvas({
   children,
 }: AgentCanvasProps) {
   const flow = useReactFlow();
-  const draggingAgentId = useRef<string | null>(null);
+  const draggingIds = useRef<ReadonlySet<string>>(new Set());
+  const projectDrag = useRef<ProjectDrag | null>(null);
   const projectGroups = useMemo(() => buildProjectGroups(agents), [agents]);
   const externalNodes = useMemo<CanvasNode[]>(
     () => [...projectGroups, ...agents],
@@ -90,13 +99,13 @@ export function AgentCanvas({
   const [canvasNodes, setCanvasNodes, onCanvasNodesChange] = useNodesState(externalNodes);
 
   useEffect(() => {
-    setCanvasNodes((current) => syncCanvasNodes(current, externalNodes, draggingAgentId.current));
+    setCanvasNodes((current) => syncCanvasNodes(current, externalNodes, draggingIds.current));
   }, [externalNodes, setCanvasNodes]);
 
   const openContextMenu = (event: MouseEvent | globalThis.MouseEvent, projectId?: string) => {
     event.preventDefault();
     const position = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
-    onPaneContextMenu({ clientX: event.clientX, clientY: event.clientY, flowX: position.x, flowY: position.y, projectId });
+    onPaneContextMenu({ clientX: event.clientX, clientY: event.clientY, flowX: position.x, flowY: position.y, projectId: projectId ?? projectAt(projectGroups, position) });
   };
 
   return (
@@ -110,12 +119,32 @@ export function AgentCanvas({
       maxZoom={1.8}
       onNodesChange={onCanvasNodesChange}
       onNodeDragStart={(_, node) => {
-        if (node.type === 'agent') draggingAgentId.current = node.id;
+        if (node.type === 'agent') {
+          draggingIds.current = new Set([node.id]);
+          return;
+        }
+        const projectAgents = agents.filter((agent) => agent.data.project === node.data.projectId);
+        draggingIds.current = new Set([node.id, ...projectAgents.map((agent) => agent.id)]);
+        projectDrag.current = {
+          from: node.position,
+          agents: Object.fromEntries(projectAgents.map((agent) => [agent.id, agent.position])),
+        };
+      }}
+      onNodeDrag={(_, node) => {
+        if (node.type !== 'projectGroup' || !projectDrag.current) return;
+        const positions = moveProjectAgents(projectDrag.current.agents, projectDrag.current.from, node.position);
+        setCanvasNodes((current) => current.map((candidate) =>
+          positions[candidate.id] ? { ...candidate, position: positions[candidate.id] } : candidate,
+        ));
       }}
       onNodeDragStop={(_, node) => {
-        if (node.type !== 'agent') return;
-        draggingAgentId.current = null;
-        onAgentPositionChange(node.id, node.position);
+        draggingIds.current = new Set();
+        if (node.type === 'agent') {
+          onAgentPositionsChange({ [node.id]: node.position });
+        } else if (projectDrag.current) {
+          onAgentPositionsChange(moveProjectAgents(projectDrag.current.agents, projectDrag.current.from, node.position));
+          projectDrag.current = null;
+        }
       }}
       onEdgesChange={onEdgesChange}
       onConnect={onConnect}
@@ -128,7 +157,7 @@ export function AgentCanvas({
       onEdgeClick={(_, edge) => onEdgeClick(edge)}
       onPaneClick={onPaneClick}
       onPaneContextMenu={(event) => openContextMenu(event)}
-      // The area of a project covers the canvas, so a click on it does not reach the pane.
+      // The header of a project takes the pointer, so a click on it does not reach the pane.
       onNodeContextMenu={(event, node) => {
         if (node.type === 'projectGroup') openContextMenu(event, node.data.projectId);
       }}
