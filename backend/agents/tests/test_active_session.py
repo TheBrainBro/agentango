@@ -146,7 +146,8 @@ class SimultaneousStartTests(TransactionTestCase):
 
 class CloseExtraSessionsMigrationTests(TransactionTestCase):
     def migrate(self, name):
-        MigrationExecutor(connection).migrate([("agents", name)])
+        """Return the models of that moment: the current ones have fields that do not exist yet."""
+        return MigrationExecutor(connection).migrate([("agents", name)]).apps
 
     def migrate_to_latest(self):
         executor = MigrationExecutor(connection)
@@ -156,18 +157,24 @@ class CloseExtraSessionsMigrationTests(TransactionTestCase):
         _, _, agent, shown = create_domain()
         _, _, _, untouched = create_domain("Other")
         self.addCleanup(self.migrate_to_latest)
-        self.migrate("0003_question")
+        OldSession = self.migrate("0003_question").get_model("agents", "Session")
         earlier = timezone.now() - timedelta(hours=1)
         # Its last activity does not matter: it is not the one the interface shows.
-        hidden = add_session(agent, started_at=earlier, last_event_at=timezone.now())
-        ended = add_session(agent, status="failed", started_at=earlier, ended_at=earlier)
+        scope = {"project_id": agent.project_id, "agent_id": agent.id, "started_at": earlier}
+        created = OldSession.objects.create(
+            **scope, provider=shown.provider, status=shown.status, last_event_at=timezone.now()
+        )
+        ended = OldSession.objects.create(
+            **scope, provider=shown.provider, status="failed", ended_at=earlier
+        )
         before = {item.id: item.updated_at for item in (shown, untouched, ended)}
 
         self.migrate("0004_one_active_session_per_agent")
+        self.migrate_to_latest()
 
+        hidden = Session.objects.get(id=created.id)
         for session_id, updated_at in before.items():
             self.assertEqual(Session.objects.get(id=session_id).updated_at, updated_at)
-        hidden.refresh_from_db()
         self.assertEqual(hidden.status, RuntimeStatus.CANCELLED)
         self.assertIsNotNone(hidden.ended_at)
         self.assertEqual(hidden.next_event_sequence, 3)

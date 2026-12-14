@@ -168,6 +168,13 @@ for raw_line in sys.stdin:
             complete_turn(active_turn_id, f"{params['effort']} {params['approvalsReviewer']}")
         elif instruction == "wait for cancellation":
             continue
+        elif instruction == "run a long command":
+            item = {"id": "command-2", "type": "commandExecution", "command": "sleep 60"}
+            send({"method": "item/started", "params": {"threadId": "thread-mock", "item": item}})
+        elif instruction == "leave a command running":
+            item = {"id": "command-1", "type": "commandExecution", "command": "npm run dev"}
+            send({"method": "item/started", "params": {"threadId": "thread-mock", "item": item}})
+            complete_turn(active_turn_id)
         elif instruction == "print a large file":
             complete_turn(active_turn_id, "x" * 200_000)
         elif instruction == "take a while":
