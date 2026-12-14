@@ -83,6 +83,52 @@ describe('local onboarding', () => {
     expect(api.createProject).not.toHaveBeenCalled();
   });
 
+  it('notices that a provider is ready after signing in, and keeps what was written', async () => {
+    const signedOut = fixtureProvider({ authenticated: false, reason: 'Run `claude auth login` in your terminal.' });
+    const api = { providers: vi.fn().mockResolvedValueOnce([signedOut]).mockResolvedValue([fixtureProvider()]) };
+    render(<Onboarding api={api as unknown as AgentangoApi} onComplete={vi.fn()} />);
+    expect(await screen.findByRole('radio', { name: /Claude Code/ })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Alpha' } });
+
+    fireEvent.focus(window);
+
+    await waitFor(() => expect(screen.getByRole('radio', { name: /Claude Code/ })).toBeChecked());
+    expect(screen.getByLabelText('Project name')).toHaveValue('Alpha');
+  });
+
+  it('forgets that the provider was not ready once it is', async () => {
+    const signedOut = fixtureProvider({ authenticated: false, reason: 'Run `claude auth login` in your terminal.' });
+    const api = { providers: vi.fn().mockResolvedValueOnce([signedOut]).mockResolvedValue([fixtureProvider()]) };
+    render(<Onboarding api={api as unknown as AgentangoApi} onComplete={vi.fn()} />);
+    expect(await screen.findByRole('radio', { name: /Claude Code/ })).toBeDisabled();
+    for (const label of ['Project name', 'Project location', 'Agent name', 'What should this agent do first?']) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: 'Alpha' } });
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('claude auth login');
+
+    fireEvent.focus(window);
+
+    await waitFor(() => expect(screen.getByRole('radio', { name: /Claude Code/ })).toBeChecked());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('forgets the preferences when a check selects another provider', async () => {
+    const claude = fixtureProvider({ authenticated: false });
+    const codex = fixtureProvider({ id: 'codex', name: 'Codex' });
+    const api = { providers: vi.fn().mockResolvedValueOnce([claude, { ...codex, authenticated: false }]).mockResolvedValue([claude, codex]) };
+    render(<Onboarding api={api as unknown as AgentangoApi} onComplete={vi.fn()} />);
+    expect(await screen.findByRole('radio', { name: /Claude Code/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /^Approvals/ }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Auto review/ }));
+    expect(screen.getByRole('button', { name: 'Approvals: Auto review' })).toBeInTheDocument();
+
+    fireEvent.focus(window);
+
+    await waitFor(() => expect(screen.getByRole('radio', { name: /Codex/ })).toBeChecked());
+    expect(screen.getByRole('button', { name: 'Approvals: Ask every time' })).toBeInTheDocument();
+  });
+
   it('derives the internal repository name from the project location', () => {
     expect(repositoryNameFromPath('/Users/name/Workspace/agentango/')).toBe('agentango');
     expect(repositoryNameFromPath('C:\\Projects\\agentango')).toBe('agentango');

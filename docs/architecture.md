@@ -126,6 +126,10 @@ Code cannot change the effort of an open process, so another one resumes the con
 any message, and remembers them for an hour or until its version changes. The interface only offers
 what each model supports. If the list cannot be read, there is a short fallback.
 
+While New agent or the onboarding is open and a provider is not ready, `agents/useProviders.ts` checks
+them again when the window gets the focus back, because signing in happens in the terminal. New agent
+also checks when it opens.
+
 While the agent works, the timeline ends with a temporary "Thinking…" or "Working…", derived from
 the session status and the last entry, not stored. The internal steps of Claude Code are not stored
 either, and `runtime/presentation.ts` hides the ones that older versions stored. Agent messages are
