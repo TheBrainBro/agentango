@@ -4,6 +4,7 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 
+from .codex_cli import NOT_INSTALLED, find_codex, login_command
 from .model_catalog import claude_models, codex_models
 
 
@@ -88,7 +89,7 @@ def claude_code_availability() -> ProviderAvailability:
 
 
 def codex_availability() -> ProviderAvailability:
-    executable = shutil.which("codex")
+    executable = find_codex()
     if not executable:
         return ProviderAvailability(
             "codex",
@@ -96,7 +97,7 @@ def codex_availability() -> ProviderAvailability:
             False,
             False,
             None,
-            "Codex is not installed.",
+            NOT_INSTALLED,
             CODEX_CAPABILITIES,
         )
     try:
@@ -113,7 +114,7 @@ def codex_availability() -> ProviderAvailability:
             True,
             authenticated,
             version or None,
-            None if authenticated else "Run `codex login` in your terminal.",
+            None if authenticated else f"Run `{login_command(executable)}` in your terminal.",
             CODEX_CAPABILITIES,
         )
     except (OSError, subprocess.SubprocessError):
@@ -135,16 +136,16 @@ def provider_catalog() -> list[dict]:
             pool.map(
                 lambda entry: _with_models(*entry),
                 [
-                    ("claude", claude_code_availability, claude_models),
-                    ("codex", codex_availability, codex_models),
+                    (lambda: shutil.which("claude"), claude_code_availability, claude_models),
+                    (find_codex, codex_availability, codex_models),
                 ],
             )
         )
 
 
-def _with_models(command, availability, catalog):
+def _with_models(find_executable, availability, catalog):
     provider = availability()
-    executable = shutil.which(command)
+    executable = find_executable()
     usable = executable and provider.available and provider.authenticated
     models = catalog.models(executable, provider.version) if usable else []
     return {**asdict(provider), "configuration": {"models": models}}

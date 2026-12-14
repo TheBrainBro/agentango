@@ -1,6 +1,5 @@
 import asyncio
 import json
-import shutil
 import uuid
 
 from asgiref.sync import sync_to_async
@@ -10,6 +9,7 @@ from agents.models import Session
 from agents.services.event_writer import EventInput
 
 from .base import SessionProvider
+from .codex_cli import NOT_INSTALLED, find_codex
 from .questions import question
 from .tools import tool_call
 
@@ -35,7 +35,7 @@ class CodexAppServerProvider(SessionProvider):
 
     def __init__(self, *args, executable=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.executable = executable or shutil.which("codex") or "codex"
+        self.executable = executable or find_codex()
         self.process = None
         self.reader_task = None
         self.thread_id = None
@@ -76,6 +76,8 @@ class CodexAppServerProvider(SessionProvider):
         then. Until that happens they can still be answered, in case the interruption fails."""
 
     async def _open(self, resume_id):
+        if not self.executable:
+            raise RuntimeError(NOT_INSTALLED)
         self.process = await asyncio.create_subprocess_exec(
             self.executable,
             "app-server",
