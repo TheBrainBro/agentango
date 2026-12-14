@@ -1,3 +1,9 @@
+import sqlite3
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from django.db import connection, connections
 from django.utils import timezone
 
 from agents.models import Agent, Project, Repository, Session
@@ -28,3 +34,18 @@ def create_domain(name="Alpha"):
 
 def end_session(session):
     Session.objects.filter(id=session.id).update(status="cancelled", ended_at=timezone.now())
+
+
+def use_database_file(test):
+    """Threads that share a database in memory do not wait for each other, as in real use."""
+    folder = TemporaryDirectory()
+    test.addCleanup(folder.cleanup)
+    path = str(Path(folder.name) / "test.sqlite3")
+    connection.ensure_connection()
+    copy = sqlite3.connect(path)
+    connection.connection.backup(copy)
+    copy.execute("PRAGMA journal_mode=WAL")
+    copy.close()
+    database = patch.dict(connections.settings["default"], NAME=path)
+    database.start()
+    test.addCleanup(database.stop)

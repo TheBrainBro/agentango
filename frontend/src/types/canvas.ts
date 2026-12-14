@@ -51,6 +51,17 @@ export type AgentAction = {
 
 export type SessionFailure = { sessionId: string; message: string; occurredAt: string };
 
+export type WorkspaceMode = 'folder' | 'worktree';
+
+/** Where an agent works. `path` is null until its worktree exists, and `branch` without one. */
+export type AgentWorkspace = {
+  mode: WorkspaceMode;
+  path: string | null;
+  branch: string | null;
+  uncommittedChanges: number | null;
+  problem: string | null;
+};
+
 export type AgentData = {
   name: string;
   provider: AgentProvider;
@@ -63,6 +74,7 @@ export type AgentData = {
   projectName?: string;
   repositoryId?: string | null;
   repository: string;
+  workspace?: AgentWorkspace;
   status: AgentStatus;
   task: string;
   definition: string;

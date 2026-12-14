@@ -22,12 +22,14 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET providers/` | Providers, whether they can be used, and their models. Each one has its `reasoningEfforts`, its `approvalModes` and whether it is an `older` one. The first, without `id`, is the default |
 | `GET events/stream/` | Live events of the projects in `after` |
 | `GET, POST projects/` | List or create projects. With `localPath`, the folder of its code, it also adds the codebase, or creates nothing if the folder does not exist |
-| `GET, PATCH, DELETE projects/{id}/` | Read, change or delete a project. `PATCH` with `localPath` changes its folder, or adds the first one, and fails while one of its conversations is open. `DELETE` also removes its agents and their history, fails while one of them works, and never touches the folder |
+| `GET, PATCH, DELETE projects/{id}/` | Read, change or delete a project. `PATCH` with `localPath` changes its folder, or adds the first one, and fails while one of its conversations is open or an agent that is not archived has a worktree of the current folder. `DELETE` also removes its agents and their history, fails while one of them works, and never touches the folder or the worktrees |
 | `GET projects/{id}/bootstrap/` | Everything needed to draw the project, its last 500 events and the `cursor` |
 | `GET, POST projects/{id}/repositories/` | List or add codebases. Filter: `status` |
 | `GET projects/{id}/repositories/{id}/` | One codebase |
+| `GET projects/{id}/repositories/{id}/worktrees/` | Whether agents can have their own worktree of it: `available`, or the `reason` why not, `currentBranch` (`null` without one), `branches` and the number of `uncommittedChanges` |
 | `GET, POST projects/{id}/agents/` | List or create agents. Filters: `status`, `repositoryId` |
 | `GET, PATCH, DELETE projects/{id}/agents/{id}/` | Read, change, archive (`{"status": "archived"}`) or delete an agent |
+| `GET projects/{id}/agents/{id}/workspace/` | Where the agent works now, read from Git: `mode`, `path`, `branch`, `uncommittedChanges` and `problem`, the reason why its folder cannot be used |
 | `GET, POST projects/{id}/sessions/` | List sessions, or start one with `agentId`, `instruction` and `commandId`. Filters: `agentId`, `status` |
 | `GET projects/{id}/sessions/{id}/` | One session |
 | `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction` and `commandId`. Reconnects the session if its process ended, with the backend or after a failure |
@@ -49,13 +51,22 @@ turn with Codex. If the model changed too, `auto_review` waits for the next inst
 that is already pending still waits for its answer. An empty model or effort leaves the choice to the
 provider.
 
+An agent works in the folder of its codebase (`workspaceMode` `folder`, the default) or in its own
+branch and worktree (`worktree`). Both `workspaceMode` and `baseBranch`, the local or remote branch
+where the worktree begins, are chosen when the agent is created and cannot change. An empty
+`baseBranch` is the commit that the folder is in. Creating an agent returns `422` if its codebase
+cannot have worktrees or the branch does not exist. `branch` and `workspacePath` are only for reading
+and stay empty until the first session creates the worktree. If that fails, or the worktree is gone
+later, starting a session or reopening a conversation returns `422` with the reason.
+
 An agent has at most one active session: one that is not `completed`, `cancelled` or `failed`, also
 when it is idle or `disconnected`. While it has one, starting another or resuming an older one returns
 `422`. Send the instruction to the active session, or cancel it first and wait until it is `cancelled`.
 
 Sending an instruction, resuming, stopping, cancelling and answering an approval or a question return
 `202`: the result arrives as events. An agent that is working cannot be archived or deleted. One that is
-idle can, and its conversation is closed first. Deleting it also deletes its history. When a session ends, is
+idle can, and its conversation is closed first. Deleting it also deletes its history. Its
+worktree and its branch stay. When a session ends, is
 disconnected or finishes a turn, its unanswered approvals and questions become `cancelled`.
 
 ## Event stream

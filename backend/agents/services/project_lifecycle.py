@@ -6,6 +6,7 @@ from django.db import transaction
 
 from agents.models import (
     Agent,
+    AgentStatus,
     Approval,
     Environment,
     EnvironmentGraph,
@@ -50,7 +51,9 @@ def update_project(*, project_id, local_path=None, **fields):
 
 @transaction.atomic
 def delete_project(*, project_id):
-    """Delete a project with its agents and their history. Its folder is never touched."""
+    """Delete a project with its agents and their history. Its folder is never touched.
+
+    The worktrees of its agents and their branches stay too, because they can have work."""
     project = Project.objects.select_for_update().get(id=project_id)
     if _open_sessions(project_id).exists():
         raise ValidationError({"project": "Stop the agents of this project before deleting it."})
@@ -100,6 +103,15 @@ def _change_codebase(project, path):
     if _open_sessions(project.id).exists():
         # The provider keeps each conversation with the folder where it began.
         reason = "Close the conversations of this project before changing its folder."
+        raise ValidationError({"localPath": reason})
+    working = Agent.objects.for_project(project.id).exclude(status=AgentStatus.ARCHIVED)
+    names = working.exclude(workspace_path="").values_list("name", flat=True)
+    if names:
+        # Their worktrees belong to the repository of the current folder.
+        reason = (
+            "These agents have a worktree of the current folder: "
+            f"{', '.join(names)}. Archive or delete them before changing it."
+        )
         raise ValidationError({"localPath": reason})
     _save_codebase(repository, path)
 

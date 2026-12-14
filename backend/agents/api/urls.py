@@ -3,6 +3,7 @@ from django.urls import path
 from .views import (
     AgentDetailView,
     AgentListView,
+    AgentWorkspaceView,
     ApprovalListView,
     ApprovalResolutionView,
     CsrfView,
@@ -16,6 +17,7 @@ from .views import (
     QuestionResolutionView,
     RepositoryDetailView,
     RepositoryListView,
+    RepositoryWorktreesView,
     SessionCancelView,
     SessionDetailView,
     SessionInstructionView,
@@ -37,8 +39,16 @@ urlpatterns = [
         "projects/<uuid:project_id>/repositories/<uuid:repository_id>/",
         RepositoryDetailView.as_view(),
     ),
+    path(
+        "projects/<uuid:project_id>/repositories/<uuid:repository_id>/worktrees/",
+        RepositoryWorktreesView.as_view(),
+    ),
     path("projects/<uuid:project_id>/agents/", AgentListView.as_view()),
     path("projects/<uuid:project_id>/agents/<uuid:agent_id>/", AgentDetailView.as_view()),
+    path(
+        "projects/<uuid:project_id>/agents/<uuid:agent_id>/workspace/",
+        AgentWorkspaceView.as_view(),
+    ),
     path("projects/<uuid:project_id>/sessions/", SessionListView.as_view()),
     path(
         "projects/<uuid:project_id>/sessions/<uuid:session_id>/",

@@ -1,13 +1,11 @@
-import sqlite3
 import threading
 import uuid
 from datetime import timedelta
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
 
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, connection, connections
+from django.db import IntegrityError, connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
@@ -16,7 +14,7 @@ from agents.models import Agent, Event, ProjectEventCursor, Repository, RuntimeS
 from agents.models.session import TERMINAL_RUNTIME_STATUSES
 from agents.runtime.service import start_session
 
-from .factories import create_domain, end_session
+from .factories import create_domain, end_session, use_database_file
 
 REJECTED = "already has an open conversation"
 
@@ -95,22 +93,8 @@ class SimultaneousStartTests(TransactionTestCase):
         Agent.objects.filter(id=self.agent.id).update(provider="Codex")
         Repository.objects.update(local_path=str(Path(__file__).parent))
 
-    def use_database_file(self):
-        """Threads that share a database in memory do not wait for each other, as in real use."""
-        folder = TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        path = str(Path(folder.name) / "test.sqlite3")
-        connection.ensure_connection()
-        copy = sqlite3.connect(path)
-        connection.connection.backup(copy)
-        copy.execute("PRAGMA journal_mode=WAL")
-        copy.close()
-        database = patch.dict(connections.settings["default"], NAME=path)
-        database.start()
-        self.addCleanup(database.stop)
-
     def test_two_requests_at_once_start_one_session(self):
-        self.use_database_file()
+        use_database_file(self)
         # Both pass the first check before any of them creates its session.
         both_checked = threading.Barrier(2, timeout=10)
         results = []
@@ -164,10 +148,14 @@ class CloseExtraSessionsMigrationTests(TransactionTestCase):
     def migrate(self, name):
         MigrationExecutor(connection).migrate([("agents", name)])
 
+    def migrate_to_latest(self):
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes("agents"))
+
     def test_keeps_the_session_that_started_last_and_closes_the_others(self):
         _, _, agent, shown = create_domain()
         _, _, _, untouched = create_domain("Other")
-        self.addCleanup(self.migrate, "0004_one_active_session_per_agent")
+        self.addCleanup(self.migrate_to_latest)
         self.migrate("0003_question")
         earlier = timezone.now() - timedelta(hours=1)
         # Its last activity does not matter: it is not the one the interface shows.

@@ -12,6 +12,7 @@ describe('local onboarding', () => {
       providers: vi.fn(async () => { calls.push('providers'); return [fixtureProvider()]; }),
       createProject: vi.fn(async () => { calls.push('project'); return { id: 'project-1' }; }),
       createRepository: vi.fn(async () => { calls.push('repository'); return { id: 'repository-1' }; }),
+      repositoryWorktrees: vi.fn(async () => ({ available: true })),
       createAgent: vi.fn(async () => { calls.push('agent'); return { id: 'agent-1' }; }),
       startSession: vi.fn(async () => { calls.push('session'); return { id: 'session-1' }; }),
     } as unknown as AgentangoApi;
@@ -32,6 +33,7 @@ describe('local onboarding', () => {
 
     await waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
     expect(calls).toEqual(['providers', 'project', 'repository', 'agent', 'session']);
+    expect(api.createAgent).toHaveBeenCalledWith('project-1', expect.objectContaining({ workspaceMode: 'worktree' }));
   });
 
   it('can be retried with another location after the first task could not start', async () => {
@@ -39,6 +41,7 @@ describe('local onboarding', () => {
       providers: vi.fn(async () => [fixtureProvider({ id: 'codex', name: 'Codex' })]),
       createProject: vi.fn(async () => ({ id: 'project-1' })),
       createRepository: vi.fn(async (_projectId: string, input: { localPath: string }) => ({ id: input.localPath })),
+      repositoryWorktrees: vi.fn(async () => ({ available: false })),
       createAgent: vi.fn(async () => ({ id: 'agent-1' })),
       deleteAgent: vi.fn(async () => undefined),
       startSession: vi.fn().mockRejectedValueOnce(new Error('The codebase folder does not exist.')).mockResolvedValue({ id: 'session-1' }),

@@ -25,9 +25,9 @@ from agents.services.runtime_simulator import (
     start_simulated_session,
     stop_simulated_session,
 )
+from agents.services.workspace import open_workspace
 
 from .availability import claude_code_availability, codex_availability
-from .base import resolve_codebase
 from .claude_code import ClaudeCodeProvider
 from .codex_app_server import CodexAppServerProvider
 from .preferences import Preferences
@@ -59,10 +59,10 @@ def start_session(*, project_id, agent_id, instruction, command_id):
         )
     # Before the slow checks, to answer at once. It counts again when the session is created.
     require_no_other_active_session(agent.id)
-    # These checks run provider CLIs and can take seconds: never inside a transaction, which
+    # These run provider CLIs and Git, and can take seconds: never inside a transaction, which
     # would hold the database write lock and stop every other agent.
     _require_available_provider(agent)
-    _require_codebase(agent)
+    open_workspace(agent)
     with transaction.atomic():
         require_no_other_active_session(agent.id)
         session = Session.objects.create(
@@ -381,20 +381,10 @@ def _require_available_provider(agent):
         raise ValidationError({"provider": reason})
 
 
-def _require_codebase(agent):
-    if not agent.repository or not agent.repository.local_path:
-        reason = f"{agent.provider} requires a local codebase location."
-        raise ValidationError({"repository": reason})
-    try:
-        resolve_codebase(agent.repository.local_path)
-    except ValueError as error:
-        raise ValidationError({"repository": str(error)}) from error
-
-
 def _require_resumable(session):
     if session.provider.lower() not in LIVE_PROVIDERS or not session.provider_session_id:
         raise ValidationError({"session": "This session cannot be resumed."})
-    _require_codebase(session.agent)
+    open_workspace(session.agent)
 
 
 def _accepts_instructions(session):
@@ -419,7 +409,7 @@ def _connect(session, instruction, command_id, resume=False):
             session.id,
             session.project_id,
             agent.id,
-            agent.repository.local_path,
+            agent.working_folder,
             Preferences.of(agent),
         )
 

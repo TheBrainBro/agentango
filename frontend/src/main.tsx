@@ -59,7 +59,7 @@ import { ProjectDialog, type ProjectDraft } from './projects/ProjectDialog';
 import { ALL_PROJECTS, ProjectList } from './projects/ProjectList';
 import { loadProjectOrder, saveProjectOrder, sortProjects } from './projects/order';
 import { normalizeTheme, type Theme } from './theme';
-import type { AgentEdge, AgentNode } from './types/canvas';
+import type { AgentEdge, AgentNode, AgentWorkspace } from './types/canvas';
 import { nodeFromApi, nodesFromBootstrap } from './runtime/bootstrap';
 import { applyRuntimeEvent, applyStartedSession } from './runtime/projection';
 import { PreferenceChanges } from './runtime/PreferenceChanges';
@@ -70,6 +70,9 @@ import { RemoteRuntimeAdapter } from './runtime/RemoteRuntimeAdapter';
 import { isBusy, needsNewSession } from './runtime/session';
 import { AgentangoApi } from './api/client';
 import type { ApiProvider, ProjectBootstrap } from './api/contracts';
+import { useAgentWorkspace } from './workspace/useAgentWorkspace';
+import { useRepositoryWorktrees } from './workspace/useRepositoryWorktrees';
+import { keptWorktree } from './workspace/text';
 import { SettingsDialog } from './settings/SettingsDialog';
 
 const views = ['Inbox', 'Canvas', 'Focus'] as const;
@@ -107,6 +110,9 @@ function App() {
   const [relationshipError, setRelationshipError] = useState<string | null>(null);
   const [relationshipNotice, setRelationshipNotice] = useState<string | null>(null);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [creationError, setCreationError] = useState<string | null>(null);
+  const [submittingAgent, setSubmittingAgent] = useState(false);
   const [providersError, setProvidersError] = useState<string | null>(null);
   const [localBootstraps, setLocalBootstraps] = useState<ProjectBootstrap[]>([]);
   const [localLoaded, setLocalLoaded] = useState(false);
@@ -150,6 +156,11 @@ function App() {
     name: item.name,
     repositories: localBootstraps.find((bootstrap) => bootstrap.project.id === item.id)?.repositories.map((repository) => repository.name) ?? [],
   }));
+  const creationRepository = creating
+    ? localBootstraps.find((item) => item.project.name === creationDraft.project)?.repositories.find((item) => item.name === creationDraft.repository)
+    : undefined;
+  const worktrees = useRepositoryWorktrees(api, creationRepository);
+  const sharedWith = nodes.filter((node) => node.data.repositoryId === creationRepository?.id && node.data.workspace?.mode === 'folder').map((node) => node.data.name);
   const modelsOf = useCallback((node: AgentNode) => providers.find((provider) => provider.name === node.data.provider)?.configuration.models ?? [], [providers]);
   const filteredNodes = useMemo(
     () =>
@@ -172,6 +183,11 @@ function App() {
   const inboxItems = useMemo(() => getInboxItems(nodes), [nodes]);
   useAttentionSound(inboxItems, { enabled: sound, loaded: localLoaded });
   const focusAgent = selectFocusAgent(filteredNodes, selected);
+
+  const showWorkspace = useCallback((agentId: string, workspace: AgentWorkspace) => {
+    setNodes((current) => current.map((node) => node.id === agentId ? { ...node, data: { ...node.data, workspace } } : node));
+  }, []);
+  useAgentWorkspace(api, agent ?? (view === 'Focus' ? focusAgent : undefined), showWorkspace);
 
   const loadLocalData = useCallback(async () => {
       const availableProjects = await api.projects();
@@ -254,15 +270,22 @@ function App() {
     const bootstrap = localBootstraps.find((item) => item.project.name === draft.project);
     const repository = bootstrap?.repositories.find((item) => item.name === draft.repository);
     if (!bootstrap || !repository) {
-      setRuntimeError('Choose an existing local project and codebase.');
+      setCreationError('Choose an existing local project and codebase.');
       return;
     }
     // Holding the keys that submit the dialog, or a second click, must not create it twice.
     if (creatingAgent.current) return;
     creatingAgent.current = true;
+    setCreationError(null);
+    setSubmittingAgent(true);
+    // Without an answer yet, the backend says if there cannot be a worktree.
+    const ownWorktree = draft.ownWorktree && worktrees?.available !== false;
     const position = creationPosition ?? flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
-    void api.createAgent(bootstrap.project.id, { repositoryId: repository.id, name: draft.name.trim(), provider: draft.provider, model: draft.model, reasoningEffort: draft.reasoningEffort, approvalMode: draft.approvalMode, definition: draft.instruction.trim() })
-      .finally(() => { creatingAgent.current = false; })
+    void api.createAgent(bootstrap.project.id, { repositoryId: repository.id, name: draft.name.trim(), provider: draft.provider, model: draft.model, reasoningEffort: draft.reasoningEffort, approvalMode: draft.approvalMode, workspaceMode: ownWorktree ? 'worktree' : 'folder', baseBranch: ownWorktree ? draft.baseBranch || (worktrees?.currentBranch ?? '') : '', definition: draft.instruction.trim() })
+      .finally(() => {
+        creatingAgent.current = false;
+        setSubmittingAgent(false);
+      })
       .then(async (created) => {
         const node = nodeFromApi(created, bootstrap, position);
         setNodes((current) => [...current, node]);
@@ -277,7 +300,8 @@ function App() {
         const session = await runtime.start({ projectId: bootstrap.project.id, agentId: created.id, provider: created.provider, instruction: draft.instruction.trim() })
           .finally(() => startingAgents.current.delete(created.id));
         setNodes((current) => current.map((candidate) => candidate.id === created.id ? { ...candidate, data: applyStartedSession(candidate.data, session, candidate.data.task) } : candidate));
-      }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+      }, (error: unknown) => setCreationError(runtimeErrorMessage(error)))
+      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
   const openCreation = (mode: 'toolbar' | 'canvas', position: XYPosition, projectId = project) => {
@@ -288,6 +312,7 @@ function App() {
       repository: initialProject?.repositories[0]?.name ?? '',
       provider: (providers.find(isReady)?.name ?? 'Claude Code') as AgentDraft['provider'],
     });
+    setCreationError(null);
     setCreationMode(mode);
     setCreationPosition(position);
     setMenu(null);
@@ -344,22 +369,25 @@ function App() {
       ? { ...node, data: { ...node.data, projectName: bootstrap.project.name, repository: repositories.get(node.data.repositoryId ?? '') ?? node.data.repository } }
       : node));
     // New agent waits behind this dialog when it was opened to add the folder.
-    if (creating) setCreationDraft((current) => ({ ...current, project: bootstrap.project.name, repository: bootstrap.repositories[0]?.name ?? '' }));
+    if (creating) setCreationDraft((current) => ({ ...current, project: bootstrap.project.name, repository: bootstrap.repositories[0]?.name ?? '', baseBranch: '' }));
     setEditingProject(null);
   };
 
   const folderLockedReason = (projectId: string): string | undefined => {
     const repositories = localBootstraps.find((item) => item.project.id === projectId)?.repositories ?? [];
     if (repositories.length > 1) return 'This project has more than one codebase, so its folder cannot be changed here.';
+    const isolated = nodes.filter((node) => node.data.project === projectId && node.data.workspace?.mode === 'worktree' && node.data.workspace.path);
+    if (isolated.length > 0) return `To change the folder, archive or delete the agents that have a worktree of it first: ${isolated.map((node) => node.data.name).join(', ')}.`;
     const talking = nodes.some((node) => node.data.project === projectId && !needsNewSession(node.data));
     return talking && repositories.length > 0 ? 'To change the folder, close the conversations of its agents first, with New conversation.' : undefined;
   };
 
-  const deleteProject = (projectId: string) => {
+  const deleteProject = async (projectId: string) => {
     const name = projectLabels.get(projectId);
     const agents = nodes.filter((node) => node.data.project === projectId);
     const loss = agents.length === 0 ? '' : agents.length === 1 ? ', its agent and all of its history' : `, its ${agents.length} agents and all of their history`;
-    if (!window.confirm(`Delete ${name}${loss} permanently? Your folder and your code are not touched. This cannot be undone.`)) return;
+    const kept = (await Promise.all(agents.map(currentWorkspace))).map(keptWorktree).filter((text) => text !== null);
+    if (!window.confirm([`Delete ${name}${loss} permanently? Your folder and your code are not touched. This cannot be undone.`, ...kept].join('\n\n'))) return;
     setRuntimeError(null);
     void api.deleteProject(projectId).then(() => {
       const removed = new Set(agents.map((node) => node.id));
@@ -508,18 +536,32 @@ function App() {
     setInspectorOpen(false);
   };
 
-  const archiveAgent = (agentId: string) => {
+  /** The agent with what Git says now, or with what is known if it does not answer. */
+  const currentWorkspace = async (node: AgentNode): Promise<AgentNode['data']> => {
+    if (node.data.workspace?.mode !== 'worktree') return node.data;
+    const workspace = await api.agentWorkspace(node.data.project, node.id).catch(() => node.data.workspace);
+    return { ...node.data, workspace };
+  };
+
+  const archiveAgent = async (agentId: string) => {
     const target = nodes.find((node) => node.id === agentId);
     if (!target) return;
     setRuntimeError(null);
+    const kept = keptWorktree(await currentWorkspace(target));
     void api.archiveAgent(target.data.project, agentId)
-      .then(() => removeAgentFromView(agentId))
+      .then(() => {
+        removeAgentFromView(agentId);
+        setMessage(kept);
+      })
       .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
-  const deleteAgent = (agentId: string) => {
+  const deleteAgent = async (agentId: string) => {
     const target = nodes.find((node) => node.id === agentId);
-    if (!target || !window.confirm(`Delete ${target.data.name} and all of its history permanently? This cannot be undone.`)) return;
+    if (!target) return;
+    const kept = keptWorktree(await currentWorkspace(target));
+    const question = `Delete ${target.data.name} and all of its history permanently? This cannot be undone.`;
+    if (!window.confirm(kept ? `${question}\n\n${kept}` : question)) return;
     setRuntimeError(null);
     void api.deleteAgent(target.data.project, agentId)
       .then(() => removeAgentFromView(agentId))
@@ -599,6 +641,7 @@ function App() {
       />
       <main>
         {notice && <div className="canvas-notice" role="alert">{notice}<button aria-label="Dismiss runtime error" onClick={() => { setRuntimeError(null); setProvidersError(null); }}><X size={14} /></button></div>}
+        {message && <div className="canvas-notice" role="status">{message}<button aria-label="Dismiss message" onClick={() => setMessage(null)}><X size={14} /></button></div>}
         {relationshipNotice && <div className="canvas-notice" role="alert">{relationshipNotice}<button aria-label="Dismiss relationship warning" onClick={() => setRelationshipNotice(null)}><X size={14} /></button></div>}
         {onboarding ? (
           <Onboarding api={api} onComplete={completeOnboarding} />
@@ -709,6 +752,10 @@ function App() {
           projects={creationProjects}
           creationMode={creationMode}
           providers={providers}
+          worktrees={worktrees}
+          sharedWith={sharedWith}
+          error={creationError}
+          submitting={submittingAgent}
           onChange={setCreationDraft}
           onCancel={closeCreation}
           onCreate={addAgent}

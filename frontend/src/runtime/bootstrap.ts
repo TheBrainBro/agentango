@@ -28,6 +28,14 @@ export function nodeFromApi(agent: ApiAgent, bootstrap: ProjectBootstrap, positi
       projectName: bootstrap.project.name,
       repository: repository?.name ?? 'No repository',
       repositoryId: repository?.id ?? null,
+      // What the database knows. Git says the rest when the agent opens.
+      workspace: {
+        mode: agent.workspaceMode,
+        path: (agent.workspaceMode === 'worktree' ? agent.workspacePath : repository?.localPath) || null,
+        branch: agent.branch || null,
+        uncommittedChanges: null,
+        problem: null,
+      },
       status: session ? agentStatusByRuntimeStatus[session.status] : 'Idle',
       task: firstTask?.type === 'message.created' ? firstTask.content : agent.definition.split('\n')[0] || 'Ready for a new task',
       definition: agent.definition,
