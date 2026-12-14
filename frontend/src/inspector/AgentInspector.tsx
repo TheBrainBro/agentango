@@ -13,6 +13,7 @@ import { MenuButton, type MenuItem } from '../menu/Menu';
 import { isBusy, needsNewSession } from '../runtime/session';
 import { ActivityTab } from './ActivityTab';
 import { EnvironmentsTab } from './EnvironmentsTab';
+import { HandoffTab, type CoordinationProps } from './HandoffTab';
 import {
   inspectorTabs,
   type AgentInspectorSession,
@@ -22,6 +23,7 @@ import {
 type AgentInspectorProps = {
   api: HistoryApi & CommandsApi;
   agent: AgentNode;
+  coordination: CoordinationProps;
   docked: boolean;
   models: ModelOption[];
   session: AgentInspectorSession;
@@ -48,6 +50,7 @@ type AgentScopedAction =
 export function AgentInspector({
   api,
   agent,
+  coordination,
   docked,
   models,
   session,
@@ -174,6 +177,7 @@ export function AgentInspector({
           />
         )}
         {session.activeTab === 'Environments' && <EnvironmentsTab />}
+        {session.activeTab === 'Handoff' && <HandoffTab agentId={agent.id} {...coordination} />}
       </div>
     </section>
   );

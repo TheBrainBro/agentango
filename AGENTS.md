@@ -38,6 +38,7 @@ backend/agents/runtime/     provider processes: Claude Code, Codex and their sup
 backend/agents/tests/       backend tests, with a mock Codex App Server
 frontend/src/api/           HTTP client, API types and event stream
 frontend/src/runtime/       runtime contract and the projection of events into agents
+frontend/src/coordination/  what the agents send to each other and the issues they claim
 frontend/src/canvas/, focus/, inbox/, inspector/, onboarding/, settings/   the views
 docs/                       product context, architecture and API
 ```

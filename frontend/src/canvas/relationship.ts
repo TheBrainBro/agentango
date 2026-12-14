@@ -40,6 +40,13 @@ export function describeRelationship(kind: RelationshipKind, source: string, tar
   }[kind];
 }
 
+/** What happens when the user creates it. */
+export function explainDelivery(kind: RelationshipKind, target: string): string {
+  if (kind === 'dependency') return 'Only a drawing: agents do not receive it.';
+  if (kind === 'message') return `${target} reads it with its next turn. It does not start any work.`;
+  return `${target} starts as soon as it is free.`;
+}
+
 export type RelationshipDraft = {
   kind: RelationshipKind;
   summary: string;

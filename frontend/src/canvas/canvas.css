@@ -478,3 +478,7 @@ html[data-theme='dark'] .canvas-agent:not(.accepts-connection) .react-flow__hand
 
 html:not([data-theme]) .canvas-agent .react-flow__handle.source:not(:hover, .connectingfrom),
 html[data-theme='dark'] .canvas-agent .react-flow__handle.source:not(:hover, .connectingfrom) { border-color: #4e4060; background: #2c223a; color: var(--violet); }
+
+.relationship-label.waits-for-user,
+html:not([data-theme]) .relationship-label.waits-for-user,
+html[data-theme='dark'] .relationship-label.waits-for-user { border-color: #cf9235; }

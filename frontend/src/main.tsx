@@ -30,6 +30,9 @@ import {
   validateRelationship,
   type RelationshipDraft,
 } from './canvas/relationship';
+import { CoordinationDialog } from './coordination/CoordinationDialog';
+import { applyClaimEvent, applyItemEvent, involves, itemEdges, mergeItem, parseArtifacts } from './coordination/items';
+import type { CoordinationItem, ItemAction, TaskClaim } from './types/coordination';
 import { Dancer } from './brand/Dancer';
 import { Logo } from './brand/Logo';
 import { AgentCreationDialog } from './agents/AgentCreationDialog';
@@ -84,6 +87,8 @@ function App() {
   const initialNavigation = useMemo(() => loadNavigationState(), []);
   const [nodes, setNodes] = useState<AgentNode[]>([]);
   const [edges, setEdges] = useState<AgentEdge[]>([]);
+  const [items, setItems] = useState<CoordinationItem[]>([]);
+  const [claims, setClaims] = useState<TaskClaim[]>([]);
   const [viewport, setViewport] = useState(defaultViewport);
   const [selected, setSelected] = useState<string | null>(initialNavigation.selectedAgentId);
   const [selectedAction, setSelectedAction] = useState<string | null>(initialNavigation.selectedActionId);
@@ -111,6 +116,7 @@ function App() {
   const [pendingConnection, setPendingConnection] = useState<Connection | null>(null);
   const [relationshipDraft, setRelationshipDraft] = useState<RelationshipDraft>(emptyRelationshipDraft);
   const [relationshipError, setRelationshipError] = useState<string | null>(null);
+  const [sendingRelationship, setSendingRelationship] = useState(false);
   const [relationshipNotice, setRelationshipNotice] = useState<string | null>(null);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -181,12 +187,13 @@ function App() {
   );
   const filteredEdges = useMemo(() => {
     const visibleIds = new Set(filteredNodes.map((node) => node.id));
-    return edges.filter(
+    return [...edges, ...itemEdges(items)].filter(
       (edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target),
     );
-  }, [edges, filteredNodes]);
+  }, [edges, filteredNodes, items]);
+  const agentSummaries = useMemo(() => new Map(nodes.map((node) => [node.id, { name: node.data.name, busy: isBusy(node.data) }])), [nodes]);
   // From every project, so nothing is missed while another project is selected.
-  const inboxItems = useMemo(() => getInboxItems(nodes), [nodes]);
+  const inboxItems = useMemo(() => getInboxItems(nodes, items), [items, nodes]);
   useAttentionSound(inboxItems, { enabled: sound, loaded: localLoaded });
   const focusAgent = selectFocusAgent(filteredNodes, selected);
 
@@ -205,6 +212,8 @@ function App() {
       setLocalBootstraps(bootstraps);
       setNodes(localCanvas.nodes);
       setEdges(localCanvas.edges);
+      setItems(bootstraps.flatMap((bootstrap) => bootstrap.coordination));
+      setClaims(bootstraps.flatMap((bootstrap) => bootstrap.claims));
       setViewport(localCanvas.viewport);
       setLocalLoaded(true);
       setProject((current) => current === ALL_PROJECTS || availableProjects.some((item) => item.id === current) ? current : ALL_PROJECTS);
@@ -231,6 +240,8 @@ function App() {
     if (!localLoaded || streamedProjects.length === 0) return;
     return runtime.subscribe(streamedProjects, (event) => {
       setNodes((current) => applyRuntimeEvent(current, event));
+      setItems((current) => applyItemEvent(current, event));
+      setClaims((current) => applyClaimEvent(current, event));
     });
   }, [projectSubscriptionKey, runtime]);
 
@@ -345,6 +356,8 @@ function App() {
     }
     runtime.setCursor(created.id, bootstrap.cursor);
     setLocalBootstraps((current) => [...current, bootstrap]);
+    setItems((current) => [...current, ...bootstrap.coordination]);
+    setClaims((current) => [...current, ...bootstrap.claims]);
     setProject(created.id);
     setSelectedAction(null);
     setInspectorOpen(false);
@@ -403,6 +416,8 @@ function App() {
       setLocalBootstraps((current) => current.filter((item) => item.project.id !== projectId));
       setNodes((current) => current.filter((node) => node.data.project !== projectId));
       setEdges((current) => current.filter((edge) => !removed.has(edge.source) && !removed.has(edge.target)));
+      setItems((current) => current.filter((item) => item.projectId !== projectId));
+      setClaims((current) => current.filter((claim) => claim.projectId !== projectId));
       setProject((current) => current === projectId ? ALL_PROJECTS : current);
       setSelected((current) => current && removed.has(current) ? null : current);
     }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
@@ -453,8 +468,49 @@ function App() {
     [nodes],
   );
 
+  const sendRelationship = ({ source, target }: Connection, kind: 'message' | 'handoff' | 'review') => {
+    const sender = nodes.find((node) => node.id === source);
+    if (!sender || !target || sendingRelationship) return;
+    setRelationshipError(null);
+    setSendingRelationship(true);
+    void api.sendItem(sender.data.project, { commandId: crypto.randomUUID(), kind, senderId: source, recipientId: target, content: relationshipDraft.summary.trim(), artifacts: parseArtifacts(relationshipDraft.artifacts) })
+      .then(({ item, problem }) => {
+        setItems((current) => mergeItem(current, item));
+        setPendingConnection(null);
+        setRelationshipDraft(emptyRelationshipDraft);
+        if (problem) setRuntimeError(`It was sent, but the agent could not start. ${problem}`);
+      })
+      .catch((error: unknown) => setRelationshipError(runtimeErrorMessage(error)))
+      .finally(() => setSendingRelationship(false));
+  };
+
+  const changeItem = (itemId: string, action: ItemAction) => {
+    const target = items.find((item) => item.id === itemId);
+    if (!target) return;
+    setRuntimeError(null);
+    void api.changeItem(target.projectId, itemId, action)
+      .then(({ item, problem }) => {
+        setItems((current) => mergeItem(current, item));
+        if (problem) setRuntimeError(`It still waits, because the agent could not start. ${problem}`);
+      })
+      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+  };
+
+  const releaseClaim = (claimId: string) => {
+    const target = claims.find((claim) => claim.id === claimId);
+    if (!target) return;
+    setRuntimeError(null);
+    void api.releaseClaim(target.projectId, claimId)
+      .then(() => setClaims((current) => current.filter((claim) => claim.id !== claimId)))
+      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+  };
+
   const createPendingRelationship = () => {
     if (!pendingConnection) return;
+    if (relationshipDraft.kind !== 'dependency') {
+      sendRelationship(pendingConnection, relationshipDraft.kind);
+      return;
+    }
     const error = validateRelationship(pendingConnection, relationshipDraft.kind, nodes, edges);
     if (error) {
       setRelationshipError(error === 'duplicate' ? 'This relationship already exists.' : 'This relationship is not allowed.');
@@ -554,6 +610,8 @@ function App() {
   const removeAgentFromView = (agentId: string) => {
     setNodes((current) => current.filter((node) => node.id !== agentId));
     setEdges((current) => current.filter((edge) => edge.source !== agentId && edge.target !== agentId));
+    setItems((current) => current.filter((item) => !involves(item, agentId)));
+    setClaims((current) => current.filter((claim) => claim.agentId !== agentId));
     setSelected((current) => current === agentId ? null : current);
     setSelectedAction(null);
     setInspectorOpen(false);
@@ -728,9 +786,16 @@ function App() {
         ) : (
           <InboxView
             agents={filteredNodes}
+            coordination={items}
             projectName={project === ALL_PROJECTS ? null : projectLabels.get(project) ?? project}
             onOpenItem={(agentId, actionId) => {
               setSelected(agentId);
+              if (items.some((item) => item.id === actionId)) {
+                setSelectedAction(null);
+                dispatchInspector({ type: 'set-tab', agentId, tab: 'Handoff' });
+                setInspectorOpen(true);
+                return;
+              }
               setSelectedAction(actionId);
               setView('Focus');
               setInspectorOpen(false);
@@ -757,6 +822,7 @@ function App() {
         <AgentInspector
           api={api}
           agent={agent}
+          coordination={{ items, claims, agents: agentSummaries, onItemAction: changeItem, onReleaseClaim: releaseClaim }}
           docked={inspectorState.docked}
           models={modelsOf(agent)}
           session={inspectorSession}
@@ -823,14 +889,17 @@ function App() {
             target={target}
             draft={relationshipDraft}
             error={relationshipError}
+            submitting={sendingRelationship}
             onChange={(draft) => { setRelationshipDraft(draft); setRelationshipError(null); }}
-            onCancel={cancelRelationship}
+            // Its answer would close the dialog of another connection.
+            onCancel={() => { if (!sendingRelationship) cancelRelationship(); }}
             onCreate={createPendingRelationship}
           />
         ) : null;
       })()}
       {settings && <SettingsDialog theme={theme} sound={sound} onThemeChange={setTheme} onSoundChange={changeSound} onClose={() => setSettings(false)} />}
-      {edgeInfo && <RelationshipDetails edge={edgeInfo} agents={nodes} onDelete={() => deleteRelationship(edgeInfo.id)} onClose={closeRelationship} />}
+      {edgeInfo?.data?.itemId && <CoordinationDialog item={items.find((item) => item.id === edgeInfo.data?.itemId)} agents={agentSummaries} onAction={(itemId, action) => { closeRelationship(); changeItem(itemId, action); }} onClose={closeRelationship} />}
+      {edgeInfo && !edgeInfo.data?.itemId && <RelationshipDetails edge={edgeInfo} agents={nodes} onDelete={() => deleteRelationship(edgeInfo.id)} onClose={closeRelationship} />}
     </div>
   );
 }

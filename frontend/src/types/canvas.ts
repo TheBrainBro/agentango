@@ -1,10 +1,10 @@
 import type { Edge, Node } from '@xyflow/react';
-import type { DataOrigin, RuntimeStatus } from '../runtime/contract';
+import type { DataOrigin, ReceivedItem, RuntimeStatus } from '../runtime/contract';
 
 export type AgentProvider = 'Claude Code' | 'Codex' | 'Simulator';
 export type AgentStatus = 'Working' | 'Blocked' | 'Idle';
 
-export type ActionKind = 'error' | 'approval' | 'question' | 'blocker' | 'decision' | 'review';
+export type ActionKind = 'error' | 'approval' | 'question' | 'blocker' | 'decision' | 'handoff' | 'review';
 
 export type ToolKind = 'command' | 'read' | 'edit' | 'search' | 'web' | 'agent' | 'reasoning' | 'tool';
 
@@ -43,6 +43,8 @@ export type TimelineEntry = {
   callKey?: string;
   result?: ToolResult;
   question?: QuestionRecord;
+  /** Another agent sent this message, not the user. */
+  received?: ReceivedItem;
 };
 
 export type AgentAction = {
@@ -107,6 +109,9 @@ export type RelationshipData = {
   summary: string;
   artifacts: string[];
   createdAt: string;
+  /** Of what is really sent. Without it, the relationship is only a drawing of this browser. */
+  itemId?: string;
+  waitsForUser?: boolean;
 };
 
 export type AgentEdge = Edge<RelationshipData, 'relationship'>;

@@ -4,6 +4,8 @@ from rest_framework import serializers
 from agents.models import (
     Agent,
     Approval,
+    ArtifactKind,
+    CoordinationItem,
     Environment,
     EnvironmentGraph,
     EnvironmentTransition,
@@ -13,6 +15,7 @@ from agents.models import (
     Question,
     Repository,
     Session,
+    TaskClaim,
 )
 
 # Enough to recognize a conversation in a list.
@@ -278,6 +281,50 @@ class QuestionSerializer(serializers.ModelSerializer):
             "requestedAt",
             "resolvedAt",
         )
+
+
+class CoordinationItemSerializer(serializers.ModelSerializer):
+    projectId = serializers.UUIDField(source="project_id")
+    senderId = serializers.UUIDField(source="sender_id")
+    recipientId = serializers.UUIDField(source="recipient_id")
+    requestedBy = serializers.CharField(source="requested_by")
+    uncommittedChanges = serializers.IntegerField(source="uncommitted_changes")
+    createdAt = serializers.DateTimeField(source="created_at")
+    updatedAt = serializers.DateTimeField(source="updated_at")
+
+    class Meta:
+        model = CoordinationItem
+        fields = (
+            "id",
+            "projectId",
+            "kind",
+            "senderId",
+            "recipientId",
+            "requestedBy",
+            "content",
+            "artifacts",
+            "uncommittedChanges",
+            "status",
+            "note",
+            "createdAt",
+            "updatedAt",
+        )
+
+
+class TaskClaimSerializer(serializers.ModelSerializer):
+    projectId = serializers.UUIDField(source="project_id")
+    agentId = serializers.UUIDField(source="agent_id")
+    claimedAt = serializers.DateTimeField(source="claimed_at")
+
+    class Meta:
+        model = TaskClaim
+        fields = ("id", "projectId", "agentId", "issue", "claimedAt")
+
+
+class ArtifactReferenceSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=ArtifactKind.choices)
+    title = serializers.CharField(allow_blank=True, default="", max_length=200)
+    reference = serializers.CharField(max_length=1024)
 
 
 class EnvironmentSerializer(serializers.ModelSerializer):

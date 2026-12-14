@@ -16,6 +16,8 @@ from agents.api.security import validate_local_origin
 from agents.api.serializers import (
     AgentSerializer,
     ApprovalSerializer,
+    ArtifactReferenceSerializer,
+    CoordinationItemSerializer,
     EnvironmentGraphSerializer,
     EventSerializer,
     MessageSerializer,
@@ -24,10 +26,15 @@ from agents.api.serializers import (
     RepositorySerializer,
     SessionSerializer,
     SessionSummarySerializer,
+    TaskClaimSerializer,
 )
 from agents.models import (
     Agent,
     Approval,
+    CoordinationActor,
+    CoordinationItem,
+    CoordinationKind,
+    CoordinationStatus,
     EnvironmentGraph,
     Event,
     Message,
@@ -36,6 +43,7 @@ from agents.models import (
     Question,
     Repository,
     Session,
+    TaskClaim,
     WorkspaceMode,
 )
 from agents.runtime import (
@@ -43,6 +51,7 @@ from agents.runtime import (
     apply_preferences,
     cancel_session,
     close_idle_sessions,
+    deliver_work,
     provider_catalog,
     reopen_session,
     resolve_approval,
@@ -57,6 +66,13 @@ from agents.services.agent_lifecycle import (
     archive_agent,
     delete_agent,
     delete_agent_worktree,
+)
+from agents.services.coordination import (
+    OPEN,
+    change_item,
+    create_item,
+    describe_work,
+    release_issue,
 )
 from agents.services.event_stream import stream_events
 from agents.services.project_lifecycle import (
@@ -73,6 +89,8 @@ from agents.services.workspace import (
 
 # How much of each conversation the interface loads at first.
 BOOTSTRAP_EVENTS = 500
+# How many of the handoffs, messages and others that ended.
+BOOTSTRAP_ENDED_ITEMS = 100
 
 
 def current_sessions(project_id, agents):
@@ -103,6 +121,16 @@ def latest_events(project_id, sessions):
         .filter(later_events__lt=BOOTSTRAP_EVENTS)
         .order_by("project_sequence")
     )
+
+
+def coordination_items(project_id):
+    """Everything that is open, and the last ones that ended."""
+    items = CoordinationItem.objects.for_project(project_id).order_by("-updated_at", "id")
+    # A message that was delivered has nothing left to do.
+    ended = ~Q(status__in=OPEN) | Q(
+        kind=CoordinationKind.MESSAGE, status=CoordinationStatus.DELIVERED
+    )
+    return [*items.exclude(ended), *items.filter(ended)[:BOOTSTRAP_ENDED_ITEMS]]
 
 
 class CommandSerializer(serializers.Serializer):
@@ -226,6 +254,10 @@ class ProjectBootstrapView(APIView):
             project_cursor = ProjectEventCursor.objects.filter(project=project).first()
             cursor = project_cursor.next_sequence - 1 if project_cursor else 0
             events = list(latest_events(project.id, sessions))
+            coordination = coordination_items(project.id)
+            claims = list(
+                TaskClaim.objects.for_project(project.id).filter(released_at__isnull=True)
+            )
         return Response(
             {
                 "project": ProjectSerializer(project).data,
@@ -235,6 +267,8 @@ class ProjectBootstrapView(APIView):
                 "approvals": ApprovalSerializer(approvals, many=True).data,
                 "questions": QuestionSerializer(questions, many=True).data,
                 "events": EventSerializer(events, many=True).data,
+                "coordination": CoordinationItemSerializer(coordination, many=True).data,
+                "claims": TaskClaimSerializer(claims, many=True).data,
                 "cursor": cursor,
             }
         )
@@ -491,6 +525,98 @@ class QuestionResolutionView(APIView):
             **serializer.validated_data,
         )
         return Response(status=status.HTTP_202_ACCEPTED)
+
+
+class NewCoordinationItemSerializer(serializers.Serializer):
+    """What the user sends in the name of an agent."""
+
+    commandId = serializers.UUIDField(source="item_id")
+    kind = serializers.ChoiceField(
+        choices=(CoordinationKind.MESSAGE, CoordinationKind.HANDOFF, CoordinationKind.REVIEW)
+    )
+    senderId = serializers.UUIDField(source="sender_id")
+    recipientId = serializers.UUIDField(source="recipient_id")
+    content = serializers.CharField()
+    artifacts = ArtifactReferenceSerializer(many=True, default=list)
+
+
+# Where each action of the user takes an item. The protocol says when it can.
+ITEM_ACTIONS = {
+    "approve": CoordinationStatus.PENDING,
+    "decline": CoordinationStatus.DECLINED,
+    "cancel": CoordinationStatus.CANCELLED,
+    "complete": CoordinationStatus.COMPLETED,
+    "resend": CoordinationStatus.PENDING,
+    # It already waits, and the user wants to know why.
+    "deliver": None,
+}
+
+
+class ItemActionSerializer(serializers.Serializer):
+    action = serializers.ChoiceField(choices=tuple(ITEM_ACTIONS))
+    note = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+def delivered_response(item, status_code=status.HTTP_200_OK):
+    """Give the item to its agent if it is free. It is already saved, so a problem to start the
+    agent is not an error of the request."""
+    problem = None
+    if item.status == CoordinationStatus.PENDING and item.kind != CoordinationKind.MESSAGE:
+        try:
+            deliver_work(project_id=item.project_id, agent_id=item.recipient_id, by_user=True)
+        except ValidationError as error:
+            problem = " ".join(error.messages)
+        item.refresh_from_db()
+    data = {"item": CoordinationItemSerializer(item).data, "problem": problem}
+    return Response(data, status=status_code)
+
+
+class CoordinationItemListView(APIView):
+    def post(self, request, project_id):
+        project_or_404(project_id)
+        serializer = NewCoordinationItemSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        sender = get_object_or_404(Agent.objects.for_project(project_id), id=data["sender_id"])
+        artifacts, changes = [], None
+        if data["kind"] != CoordinationKind.MESSAGE:
+            artifacts, changes = describe_work(project_id=project_id, agent_id=sender.id)
+        item = create_item(
+            project_id=project_id,
+            requested_by=CoordinationActor.USER,
+            uncommitted_changes=changes,
+            **{**data, "artifacts": [*artifacts, *data["artifacts"]]},
+        )
+        return delivered_response(item, status.HTTP_201_CREATED)
+
+
+class CoordinationItemView(APIView):
+    def post(self, request, project_id, item_id):
+        item = get_object_or_404(CoordinationItem.objects.for_project(project_id), id=item_id)
+        serializer = ItemActionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        new_status = ITEM_ACTIONS[serializer.validated_data["action"]]
+        if new_status is not None:
+            item = change_item(
+                project_id=project_id,
+                item_id=item.id,
+                status=new_status,
+                by=CoordinationActor.USER,
+                note=serializer.validated_data["note"],
+            )
+        return delivered_response(item)
+
+
+class TaskClaimReleaseView(APIView):
+    def post(self, request, project_id, claim_id):
+        claim = get_object_or_404(TaskClaim.objects.for_project(project_id), id=claim_id)
+        release_issue(
+            project_id=project_id,
+            agent_id=claim.agent_id,
+            issue=claim.issue,
+            by=CoordinationActor.USER,
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class EventListView(APIView):

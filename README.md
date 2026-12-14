@@ -30,12 +30,13 @@ development.
 - **Focus and Inbox.** One agent at a time, or everything that needs your attention: approvals
   and sessions that stopped with an error. On the canvas, those agents say
   `Blocked` and have a pulsing red border.
-- **Sounds.** Optional, when an agent needs your approval or stops with an error, while Agentango
+- **Agents that work together.** Connect two agents on the canvas to send a message, a handoff or a
+  review. They can also ask for it themselves: a handoff or a review waits in Inbox until you allow it.
+- **Sounds.** Optional, when an agent needs your approval, is blocked or stops with an error, while Agentango
   is open in the browser.
 
-Not available yet: messages and handoffs between agents, GitHub,
-environments and native notifications. Relationships drawn on the canvas are visual only. The
-[issues](https://github.com/TheBrainBro/agentango/issues) are the roadmap.
+Not available yet: GitHub, environments and native notifications. Dependencies drawn on the canvas are
+visual only. The [issues](https://github.com/TheBrainBro/agentango/issues) are the roadmap.
 
 > Agents that work directly in the project folder share it: the ones created before worktrees, the
 > ones you create without their own branch, and all of them when the folder is not a Git repository.

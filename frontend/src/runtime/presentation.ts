@@ -37,7 +37,10 @@ const toolLabels: Record<ToolKind, string> = {
   tool: 'Tool',
 };
 
+const receivedLabels = { message: 'Message', handoff: 'Handoff', review: 'Review request', blocker: 'Blocker' };
+
 export function entryLabel(entry: TimelineEntry): string {
+  if (entry.received) return `${receivedLabels[entry.received.kind]} from ${entry.received.senderName}`;
   if (entry.type === 'user') return 'Your message';
   if (entry.type === 'assistant') return 'Agent response';
   if (entry.type === 'error') return 'Error';

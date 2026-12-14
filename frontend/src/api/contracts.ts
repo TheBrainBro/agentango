@@ -1,5 +1,6 @@
 import type { DataOrigin, RuntimeEvent, RuntimeStatus } from '../runtime/contract';
 import type { AgentQuestion, ToolCall, WorkspaceMode } from '../types/canvas';
+import type { ArtifactReference, CoordinationItem, CoordinationKind, TaskClaim } from '../types/coordination';
 
 export type ApiProject = { id: string; name: string; slug: string; status: 'active' | 'archived' };
 export type ApiRepository = { id: string; projectId: string; name: string; localPath: string; status: string };
@@ -19,4 +20,7 @@ export type ApiQuestion = { id: string; projectId: string; agentId: string; sess
 export type ApiCommand = { name: string; description: string; argumentHint: string; aliases: string[] };
 /** A conversation in the history of an agent. */
 export type ApiConversation = ApiSession & { providerSessionId: string; startedAt: string; lastEventAt: string | null; firstMessage: string };
-export type ProjectBootstrap = { project: ApiProject; repositories: ApiRepository[]; agents: ApiAgent[]; sessions: ApiSession[]; approvals: ApiApproval[]; questions: ApiQuestion[]; events: RuntimeEvent[]; cursor: number };
+export type ProjectBootstrap = { project: ApiProject; repositories: ApiRepository[]; agents: ApiAgent[]; sessions: ApiSession[]; approvals: ApiApproval[]; questions: ApiQuestion[]; events: RuntimeEvent[]; coordination: CoordinationItem[]; claims: TaskClaim[]; cursor: number };
+/** `problem` says why the agent that receives it could not start. The item is saved anyway. */
+export type ItemResponse = { item: CoordinationItem; problem: string | null };
+export type NewItem = { commandId: string; kind: CoordinationKind; senderId: string; recipientId: string; content: string; artifacts: ArtifactReference[] };

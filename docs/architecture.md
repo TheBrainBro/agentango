@@ -84,6 +84,10 @@ no `session_sequence`. `services/coordination.py` creates them, and
 `services/coordination_projection.py` applies them and has the rules of [the
 protocol](coordination.md).
 
+`runtime/service.py` gives each agent what it has waiting ([delivery](coordination.md#delivery)): after
+the user allows or sends an item, at the end of a turn and when the backend starts. `deliver` marks the
+items and stores the messages in one transaction, just before the turn begins.
+
 Append events in batches. Never write one transaction per streamed token.
 
 ## Runtime
@@ -256,10 +260,14 @@ Markdown (`conversation/Markdown.tsx`): HTML is shown as text, images are only l
 files of the repository are text, and each code block has a button that copies it.
 
 The number on Inbox counts the items of every project, whichever one is selected. With sounds on,
-`notifications/useAttentionSound.ts` plays one when an approval, a question or an
-error enters Inbox.
+`notifications/useAttentionSound.ts` plays one when an approval, a question, an
+error, a blocker or something that an agent wants to send enters Inbox. Work ready for review is silent.
 
-The browser stores the canvas layout, the order of the projects, the visual relationships, the open
+`coordination/items.ts` keeps what the agents send and the issues that they claim, from the bootstrap and
+the stream. It is shown in the Handoff tab, in Inbox while it waits for the user, and as arrows on the
+canvas while it is open. A dependency is only a drawing, and so are the arrows that older versions stored.
+
+The browser stores the canvas layout, the order of the projects, the relationships that are only drawings, the open
 view, the theme and the sound preference. Nothing else.
 
 `projects/ProjectDialog.tsx` creates and edits projects. The folder of a project only changes when
@@ -295,8 +303,6 @@ process inside one.
 - Nothing limits how many agents work at once, and each one uses memory and processor of the computer.
 - If the process of a provider is killed or crashes during a turn, the command that it was running can
   continue. The error says so, but Agentango cannot find that command.
-- Relationships on the canvas do not deliver anything, and the interface says so. In the [coordination
-  protocol](coordination.md) the agents already have its tools, but nothing that they send is
-  delivered or shown until #23.
+- A dependency on the canvas is only a drawing, and the interface says so: it does not stop any agent.
 - Each tab of the browser opens one event stream, so about 6 open tabs use all the connections that
   the browser allows, and the app stops responding. Sharing one between tabs is #79.

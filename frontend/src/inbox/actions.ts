@@ -1,13 +1,28 @@
 import type { AgentAction, AgentNode } from '../types/canvas';
+import type { CoordinationItem } from '../types/coordination';
 
 export type InboxItem = AgentAction & { agent: AgentNode };
 
-const kindPriority = { error: 0, blocker: 1, approval: 2, question: 3, decision: 4, review: 5 } as const;
+const kindPriority = { error: 0, blocker: 1, approval: 2, question: 3, decision: 4, handoff: 5, review: 6 } as const;
 
-export function getInboxItems(agents: AgentNode[]): InboxItem[] {
+export function getInboxItems(agents: AgentNode[], items: CoordinationItem[] = []): InboxItem[] {
   return agents
-    .flatMap((agent) => [...stoppedSessionItems(agent), ...(agent.data.actions ?? [])].map((action) => ({ ...action, agent })))
+    .flatMap((agent) => [
+      ...stoppedSessionItems(agent),
+      ...(agent.data.actions ?? []),
+      ...items.filter((item) => item.senderId === agent.id && item.status === 'requested').map((item) => requestedItem(item, agent, agents)),
+    ].map((action) => ({ ...action, agent })))
     .sort((left, right) => kindPriority[left.kind] - kindPriority[right.kind]);
+}
+
+/** What an agent asks for, which waits for the user. */
+function requestedItem({ id, kind, recipientId, content, createdAt }: CoordinationItem, sender: AgentNode, agents: AgentNode[]): AgentAction {
+  const { name } = sender.data;
+  const recipient = agents.find((agent) => agent.id === recipientId)?.data.name ?? 'another agent';
+  const title = kind === 'blocker' ? `${name} is blocked`
+    : !recipientId ? `${name} asks for your review`
+      : kind === 'review' ? `${name} wants ${recipient} to review its work` : `${name} wants to hand off its work to ${recipient}`;
+  return { id, kind: kind === 'blocker' ? 'blocker' : recipientId ? 'handoff' : 'review', title, summary: content, age: new Date(createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) };
 }
 
 /** A session that stopped on its own also needs the user. The item is not stored: it goes away when

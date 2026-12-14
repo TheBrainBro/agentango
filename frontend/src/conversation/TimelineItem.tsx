@@ -1,4 +1,4 @@
-import { Activity, ChevronRight, CircleAlert, CircleHelp, MessageSquare, type LucideIcon } from 'lucide-react';
+import { Activity, ChevronRight, CircleAlert, CircleHelp, MessageSquare, PackageOpen, type LucideIcon } from 'lucide-react';
 
 import { entryLabel } from '../runtime/presentation';
 import type { QuestionRecord, TimelineEntry, ToolKind, ToolResult } from '../types/canvas';
@@ -13,6 +13,14 @@ function entryIcon({ type, tool }: TimelineEntry): LucideIcon {
 
 export function TimelineItem({ entry }: { entry: TimelineEntry }) {
   const label = entryLabel(entry);
+  if (entry.received) {
+    return (
+      <li className="timeline-entry is-received">
+        <span className="timeline-icon"><PackageOpen size={13} aria-hidden="true" /></span>
+        <div><small>{label}</small><p>{entry.content}</p></div>
+      </li>
+    );
+  }
   if (entry.type === 'user') {
     return <li className="timeline-entry is-user"><span className="sr-only">{label}: </span><p>{entry.content}</p></li>;
   }

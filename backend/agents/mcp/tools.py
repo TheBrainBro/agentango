@@ -28,12 +28,12 @@ from agents.services.coordination import (
     MAX_CONTENT_LENGTH,
     claim_issue,
     create_item,
+    describe_work,
     find_artifacts,
     publish_artifact,
     release_issue,
     respond_to_item,
 )
-from agents.services.workspace import workspace_status
 
 logger = logging.getLogger(__name__)
 
@@ -183,10 +183,7 @@ def _report_blocker(caller, description, artifact_ids=()):
 
 def _send_work(caller, kind, content, agent_id, artifact_ids):
     """Send it with the branch of the agent, and say what nobody else can see."""
-    agents = Agent.objects.for_project(caller.project_id).select_related("repository")
-    workspace = workspace_status(agents.get(id=caller.agent_id))
-    branch, changes = workspace["branch"], workspace["uncommittedChanges"]
-    extra = [{"kind": "branch", "title": "Branch", "reference": branch}] if branch else []
+    extra, changes = describe_work(project_id=caller.project_id, agent_id=caller.agent_id)
     result = _send(caller, kind, content, agent_id, artifact_ids, extra, changes)
     if changes:
         result["warning"] = (

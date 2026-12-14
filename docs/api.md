@@ -25,7 +25,7 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET events/stream/` | Live events of the projects in `after` |
 | `GET, POST projects/` | List or create projects. With `localPath`, the folder of its code, it also adds the codebase, or creates nothing if the folder does not exist |
 | `GET, PATCH, DELETE projects/{id}/` | Read, change or delete a project. `PATCH` with `localPath` changes its folder, or adds the first one, and fails while one of its conversations is open or an agent that is not archived has a worktree of the current folder. `DELETE` also removes its agents and their history, fails while one of them works, and never touches the folder or the worktrees |
-| `GET projects/{id}/bootstrap/` | Everything needed to draw the project, the current session of each agent, which is the open one or the last that ended, the last 500 events of each of those sessions with the results of their tools, and the `cursor` |
+| `GET projects/{id}/bootstrap/` | Everything needed to draw the project, the current session of each agent, which is the open one or the last that ended, the last 500 events of each of those sessions with the results of their tools, the `coordination` items that are open and the last 100 that ended, the `claims`, and the `cursor` |
 | `GET, POST projects/{id}/repositories/` | List or add codebases. Filter: `status` |
 | `GET projects/{id}/repositories/{id}/` | One codebase |
 | `GET projects/{id}/repositories/{id}/worktrees/` | Whether agents can have their own worktree of it: `available`, or the `reason` why not, `currentBranch` (`null` without one), `branches` and the number of `uncommittedChanges` |
@@ -47,7 +47,14 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET projects/{id}/approvals/` | Approvals. Filters: `pending=true`, `agentId`, `sessionId` |
 | `POST projects/{id}/approvals/{id}/resolve/` | Answer with `resolution` (`approved` or `rejected`) and `commandId` |
 | `POST projects/{id}/questions/{id}/resolve/` | Answer with `resolution` (`answered` or `skipped`), `commandId` and, to answer, `answers`: a list of texts for each question, in order |
+| `POST projects/{id}/coordination/` | Send work from one agent to another in the name of the user: `commandId`, `kind` (`message`, `handoff` or `review`), `senderId`, `recipientId`, `content` and `artifacts`, each one with `kind`, `reference` and an optional `title` |
+| `POST projects/{id}/coordination/{id}/` | Change an item with `action`: `approve`, `decline`, `cancel`, `complete`, `resend`, or `deliver` to try again now. `note` is optional |
+| `POST projects/{id}/claims/{id}/release/` | Release an issue that an agent claimed |
 | `GET projects/{id}/environment-graphs/` | Environments and their transitions |
+
+The two commands of [coordination items](coordination.md) return the `item` and a `problem`: the reason
+why its agent could not start, or `null`. The item is saved in both cases, and keeps waiting if there
+was a problem.
 
 A message sent while a question is pending is its answer: the agent receives it and continues.
 
@@ -105,7 +112,7 @@ and `type`, plus the fields of its type:
 | `session.resumed`, `session.completed`, `session.cancelled` | |
 | `session.status_changed` | `status` |
 | `session.failed` | `code`, `message`, `recoverable` |
-| `message.created` | `role`, `content` |
+| `message.created` | `role`, `content`, and `coordination` (`itemId`, `kind`, `senderName`) when another agent sent it |
 | `activity.reported` | `summary`, and `tool` and `callId` when the agent used one. The reasoning has `tool`, `output` and `truncated` |
 | `tool.completed` | `callId`, `status` (`completed`, `failed` or `rejected`), `output`, `truncated` |
 | `approval.requested` | `approvalId`, `title`, `summary`, `tool` |
@@ -114,6 +121,9 @@ and `type`, plus the fields of its type:
 | `question.resolved` | `questionId`, `resolution`, and `answers` or `response` when it is `answered` |
 | `usage.reported` | `usage`, `estimatedCostUsd` |
 | `rate_limit.reported` | `status`, `rateLimitType`, `resetsAt`, `utilization` |
+
+The [events of the coordination](coordination.md#events) between agents also arrive here. They belong to
+no conversation, so their `sessionId` and `sequence` are `null`.
 
 `tool` has `kind` (`command`, `read`, `edit`, `search`, `web`, `agent`, `reasoning` or `tool`),
 `name`, `detail` (the command, file, URL, name of a skill, or pattern and folder of a search) and

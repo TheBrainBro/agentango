@@ -41,9 +41,28 @@ requested --> pending --> delivered --> accepted --> completed
 - `delivered`: the agent has it. A message ends here. The user can send a handoff again, which takes it
   back to `pending`. Nothing is repeated on its own.
 - `accepted`, `rejected` and `completed`: what the agent that received it answers. The last two need a
-  note, and the agent that sent it gets a message with it.
+  note.
 - `declined`: the user did not allow it.
 - `cancelled`: from any open status. Archiving an agent cancels what it has open.
+
+### Delivery
+
+Everything waits in the database, so closing Agentango loses nothing.
+
+- A **message** is read with the next turn of its agent, up to 10 in each turn. It never starts one.
+- A **handoff** or a **review** starts a turn when its agent is free, and opens a conversation if it has
+  none. If the agent works, it waits until the end of the turn. They are delivered one by one, in order.
+- If the agent cannot start, the item keeps waiting and the user can try again. An agent whose session
+  failed does not start again on its own.
+- After a restart, what was not delivered is delivered. What was delivered is not repeated, because the
+  agent could have done a part: the user can send it again.
+
+The agent receives the text inside a block that says who sent it and that it is not from the user. The
+text cannot close that block. An instruction that begins with `/` goes without messages, because the
+provider would not read it as a command. They wait for the next one.
+
+When a handoff or a review is declined, rejected or completed, the agent that asked for it gets a
+message. If the user sent it in its name, it does not.
 
 `services/coordination_projection.py` has the table of changes, and any other one is rejected.
 

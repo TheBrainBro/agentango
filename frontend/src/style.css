@@ -1477,3 +1477,39 @@ html[data-theme='dark'] .inbox-view > header > strong {
   }
 }
 
+
+.coordination-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid #e5e0eb;
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.coordination-card.is-open { border-color: rgb(var(--violet-rgb) / 0.45); }
+.coordination-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; }
+.coordination-title svg { color: var(--violet); }
+.coordination-title time { margin-left: auto; color: #7b7089; font-size: 11px; }
+.coordination-card p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.coordination-status { color: #70677d; font-size: 12px; }
+.coordination-content, .coordination-note { max-height: 260px; overflow: auto; white-space: pre-wrap; }
+.coordination-note { border-left: 2px solid rgb(var(--violet-rgb) / 0.45); padding-left: 10px; }
+.coordination-warning { display: flex; align-items: baseline; gap: 7px; color: #94660f; font-size: 12px; }
+.coordination-warning svg { flex: none; align-self: center; }
+.coordination-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.artifact-list li span { min-width: 0; overflow-wrap: anywhere; }
+
+.claim-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.claim-list li { display: flex; align-items: center; gap: 8px; border: 1px solid #e5e0eb; border-radius: 9px; padding: 4px 4px 4px 11px; }
+
+.activity-timeline li.is-received p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+
+html:not([data-theme]) :is(.coordination-card:not(.is-open), .claim-list li),
+html[data-theme='dark'] :is(.coordination-card:not(.is-open), .claim-list li) { border-color: #372d44; }
+
+html:not([data-theme]) :is(.coordination-status, .coordination-card time),
+html[data-theme='dark'] :is(.coordination-status, .coordination-card time) { color: #a79db5; }
+
+html:not([data-theme]) .coordination-warning,
+html[data-theme='dark'] .coordination-warning { color: #e7bd70; }

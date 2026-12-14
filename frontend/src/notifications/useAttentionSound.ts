@@ -3,9 +3,9 @@ import { useEffect, useRef } from 'react';
 import type { InboxItem } from '../inbox/actions';
 import { playAttentionSound, unlockSound } from './sound';
 
-const urgentKinds: ReadonlySet<InboxItem['kind']> = new Set(['approval', 'question', 'error']);
+const urgentKinds: ReadonlySet<InboxItem['kind']> = new Set(['approval', 'question', 'error', 'blocker', 'handoff']);
 
-/** Plays a sound when an approval, a question or an error enters Inbox. What was already there when the app
+/** Plays a sound when a decision, a blocker or an error enters Inbox. Work ready for review is silent. What was already there when the app
  * loaded stays silent, and so does the same item arriving again. */
 export function useAttentionSound(items: InboxItem[], { enabled, loaded }: { enabled: boolean; loaded: boolean }): void {
   const known = useRef<Set<string> | null>(null);
