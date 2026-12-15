@@ -348,6 +348,9 @@ def _received_event(item):
                 "itemId": str(item.id),
                 "kind": item.kind,
                 "senderName": item.sender.name,
+                "requestedBy": item.requested_by,
+                "senderRequest": item.sender_request,
+                "senderResponse": item.sender_response,
             },
         },
     )

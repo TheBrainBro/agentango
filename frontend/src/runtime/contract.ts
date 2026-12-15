@@ -67,7 +67,8 @@ export type RuntimeEvent =
   | (EventBase & { type: 'rate_limit.reported'; status: string; rateLimitType: string | null; resetsAt: number | null; utilization: number | null });
 
 /** What another agent sent, when its agent receives it. The user did not write that message. */
-export type ReceivedItem = { itemId: string; kind: CoordinationKind; senderName: string };
+/** What another agent sent. The rest of the fields come with the ones sent after relationships. */
+export type ReceivedItem = { itemId: string; kind: CoordinationKind; senderName: string } & Partial<Pick<CoordinationItem, 'requestedBy' | 'senderRequest' | 'senderResponse'>>;
 
 /** The events of the coordination between agents belong to no conversation. */
 type CoordinationEventBase = Omit<EventBase, 'sessionId' | 'sequence'> & { sessionId: null; sequence: null };

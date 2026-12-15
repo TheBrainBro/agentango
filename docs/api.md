@@ -115,7 +115,7 @@ and `type`, plus the fields of its type:
 | `session.resumed`, `session.completed`, `session.cancelled` | |
 | `session.status_changed` | `status` |
 | `session.failed` | `code`, `message`, `recoverable` |
-| `message.created` | `role`, `content`, and `coordination` (`itemId`, `kind`, `senderName`) when another agent sent it |
+| `message.created` | `role`, `content`, and `coordination` (`itemId`, `kind`, `senderName`, `requestedBy`, `senderRequest`, `senderResponse`) when another agent sent it |
 | `activity.reported` | `summary`, and `tool` and `callId` when the agent used one. The reasoning has `tool`, `output` and `truncated` |
 | `tool.completed` | `callId`, `status` (`completed`, `failed` or `rejected`), `output`, `truncated` |
 | `approval.requested` | `approvalId`, `title`, `summary`, `tool` |

@@ -87,7 +87,8 @@ export function itemActions(item: CoordinationItem, recipientBusy: boolean): Ite
 export function itemEdges(items: CoordinationItem[]): AgentEdge[] {
   const latest = new Map<string, AgentEdge>();
   for (const item of [...items].sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))) {
-    if (!item.recipientId || item.kind === 'blocker' || item.relationshipId || !isOpen(item)) continue;
+    // A result that Agentango reports goes back along the arrow that sent the work.
+    if (!item.recipientId || item.kind === 'blocker' || item.relationshipId || item.requestedBy === 'system' || !isOpen(item)) continue;
     latest.set(`${item.senderId}/${item.recipientId}/${item.kind}`, {
       id: `item-${item.id}`,
       type: 'relationship',
@@ -119,6 +120,14 @@ export function itemsOfRelationship(items: CoordinationItem[], relationshipId: s
   return items
     .filter((item) => item.relationshipId === relationshipId)
     .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt));
+}
+
+/** What the user reads of an item. A result that Agentango reports begins with a line for the agent
+ * that gets it, with the id of the item, and then has the result. */
+export function itemText(content: string, requestedBy?: CoordinationItem['requestedBy']): string {
+  if (requestedBy !== 'system') return content;
+  const result = content.indexOf('\n\n');
+  return result === -1 ? content : content.slice(result + 2);
 }
 
 /** What was typed as a list, with the kind of the ones that are clear. */
