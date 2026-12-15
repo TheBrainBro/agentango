@@ -6,7 +6,8 @@ from dataclasses import replace
 from asgiref.sync import sync_to_async
 from django.utils import timezone
 
-from agents.models import Session
+from agents.models import CoordinationItem, CoordinationStatus, Session
+from agents.services.coordination import deliver, next_work
 from agents.services.event_writer import EventInput, append_events
 from agents.services.workspace import resolve_codebase
 
@@ -86,17 +87,21 @@ class SessionProvider:
         self.finished = False
         # What the user can write after `/`, if the provider says it when it opens.
         self.commands = None
+        # Called when a turn ends and another agent left work for this one.
+        self.on_work_waiting = None
 
-    async def start(self, instruction, command_id, resume_id=None):
+    async def start(self, instruction, command_id, resume_id=None, item_id=None):
+        """Open the conversation with an instruction, or with the work of another agent."""
         async with self._turn_slot():
             if self.cancelled:
                 return
-            message = self._message("user", instruction, command_id)
+            # What comes from another agent is recorded when it receives it.
+            message = [] if item_id else [self._message("user", instruction, command_id)]
             self.has_history = bool(resume_id)
             try:
                 if resume_id:
                     # Reopening takes seconds, and the user already sees this conversation.
-                    await self._events(message, self._status("starting"))
+                    await self._events(*message, self._status("starting"))
                 await self._open_in_time(resume_id)
                 if resume_id:
                     await self._events(
@@ -110,25 +115,27 @@ class SessionProvider:
                             occurred_at=timezone.now(),
                             payload={"provider": self.name},
                         ),
-                        message,
+                        *message,
                         self._status("running"),
                     )
                 if self._approvals_must_wait():
                     # Chosen while the provider was opening.
                     await self._events(self._activity(APPROVALS_WAIT))
-                # Nothing can wait between these two, or a change in the middle would be lost.
-                await self._use_preferences()
-                await self._turn(instruction, command_id)
+                await self._run_instruction(instruction, command_id, item_id)
             except Exception as error:
                 await self._fail(error)
 
-    async def send(self, instruction, command_id, preferences):
+    async def send(self, instruction, command_id, preferences, item_id=None):
         """Record the instruction now and run it when the current turn ends.
 
         `preferences` are the ones the agent has when the instruction is sent. The approvals can
-        still change while it waits."""
-        await self._events(self._message("user", instruction, command_id))
+        still change while it waits. The work of another agent, `item_id`, stays pending until its
+        turn begins."""
+        if item_id is None:
+            await self._events(self._message("user", instruction, command_id))
         async with self._turn_slot():
+            if item_id is not None and (self.finished or not await self._still_waits(item_id)):
+                return
             if self.finished:
                 # The turn before this one, or the reconnection, failed and ended the process.
                 await self._events(
@@ -142,7 +149,7 @@ class SessionProvider:
                 if self.asleep:
                     await self._wake(preferences)
                 await self._use_preferences(preferences)
-                await self._turn(instruction, command_id)
+                await self._run_instruction(instruction, command_id, item_id)
             except Exception as error:
                 await self._fail(error)
 
@@ -228,6 +235,22 @@ class SessionProvider:
                 self.turn_active = False
                 self._start_idle_timer()
                 await self._explain_end()
+                await self._look_for_work()
+
+    async def _look_for_work(self):
+        if self.on_work_waiting is None:
+            return
+        try:
+            if await sync_to_async(next_work)(self.agent_id):
+                self.on_work_waiting()
+        except Exception:
+            # The turn already ended well, and the work still waits.
+            logger.exception("Could not look for the work of agent %s", self.agent_id)
+
+    async def _still_waits(self, item_id):
+        return await CoordinationItem.objects.filter(
+            id=item_id, status=CoordinationStatus.PENDING
+        ).aexists()
 
     def _start_idle_timer(self):
         self._stop_idle_timer()
@@ -294,6 +317,28 @@ class SessionProvider:
             await self._events(
                 self._activity(f"{self.name} closed on its own. Your next message opens it again.")
             )
+
+    async def _run_instruction(self, instruction, command_id, item_id):
+        """Run a turn with the instruction and what other agents sent.
+
+        Receiving it is the last thing that takes time, so what the user stops before is still
+        pending."""
+        # A command of the provider only works alone, at the beginning of the message.
+        alone = item_id is None and instruction.startswith("/")
+        if not (alone or self.stopping or self.cancelled):
+            received = await sync_to_async(deliver)(
+                project_id=self.project_id,
+                agent_id=self.agent_id,
+                session_id=self.session_id,
+                item_id=item_id,
+            )
+            if received is None:
+                await self._events(self._status("waiting_for_input"))
+                return
+            instruction = "\n\n".join([*received, *([instruction] if instruction else [])])
+        # Nothing can wait between these two, or a change in the middle would be lost.
+        await self._use_preferences()
+        await self._turn(instruction, command_id)
 
     async def _turn(self, instruction, command_id):
         """Run the turn, unless the user ended it while the provider was getting ready."""

@@ -10,6 +10,7 @@ from agents.models import DataOrigin, RuntimeStatus, Session
 from agents.services.event_writer import EventInput, append_events
 
 from .processes import end_orphan_processes
+from .service import deliver_all_work
 from .supervisor import supervisor
 
 logger = logging.getLogger(__name__)
@@ -104,6 +105,7 @@ class RecoverBeforeFirstRequest:
             await sync_to_async(end_orphan_processes)()
             await sync_to_async(recover_interrupted_sessions)()
             self.recovered = True
+            await sync_to_async(deliver_all_work)()
         except Exception:
             # The next request tries again.
             logger.exception("Could not recover the sessions of the previous run")

@@ -11,6 +11,8 @@ from .views import (
     AgentWorkspaceView,
     ApprovalListView,
     ApprovalResolutionView,
+    CoordinationItemListView,
+    CoordinationItemView,
     CsrfView,
     EnvironmentGraphListView,
     EventListView,
@@ -30,6 +32,7 @@ from .views import (
     SessionReopenView,
     SessionResumeView,
     SessionStopView,
+    TaskClaimReleaseView,
     event_stream_view,
 )
 
@@ -103,6 +106,15 @@ urlpatterns = [
     path(
         "projects/<uuid:project_id>/questions/<uuid:question_id>/resolve/",
         QuestionResolutionView.as_view(),
+    ),
+    path("projects/<uuid:project_id>/coordination/", CoordinationItemListView.as_view()),
+    path(
+        "projects/<uuid:project_id>/coordination/<uuid:item_id>/",
+        CoordinationItemView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/claims/<uuid:claim_id>/release/",
+        TaskClaimReleaseView.as_view(),
     ),
     path(
         "projects/<uuid:project_id>/environment-graphs/",

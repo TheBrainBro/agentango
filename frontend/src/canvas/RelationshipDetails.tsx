@@ -20,7 +20,7 @@ export function RelationshipDetails({ edge, agents, onDelete, onClose }: Relatio
           <div className="relationship-meta"><span>{describeRelationship(data.kind, nameOf(edge.source), nameOf(edge.target))}</span><time dateTime={data.createdAt}>{new Date(data.createdAt).toLocaleString()}</time></div>
           <section><span className="section-eyebrow">Summary</span><p>{data.summary}</p></section>
           <section><span className="section-eyebrow">Artifacts</span>{data.artifacts.length ? <ul className="artifact-list">{data.artifacts.map((artifact) => <li key={artifact}><FileText size={14} />{artifact}</li>)}</ul> : <p className="empty-state">No artifacts attached.</p>}</section>
-          <p className="simulation-note">Only a drawing for now: agents did not receive it.</p>
+          <p className="simulation-note">Only a drawing: agents did not receive it.</p>
           <div className="dialog-actions"><button type="button" className="danger-ghost" onClick={onDelete}><Trash2 size={15} aria-hidden="true" /> Delete relationship</button></div>
         </div>
       </section>

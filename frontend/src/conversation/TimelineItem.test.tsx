@@ -20,6 +20,12 @@ describe('Timeline item', () => {
     expect(screen.queryByText(/Too long/)).not.toBeInTheDocument();
   });
 
+  it('says which agent sent a message, so that it does not look like one of the user', () => {
+    const { container } = render(<ol><TimelineItem entry={{ id: '1', type: 'user', content: 'Build the page.', received: { itemId: 'item-1', kind: 'handoff', senderName: 'Backend' } }} /></ol>);
+    expect(screen.getByText('Handoff from Backend')).toBeInTheDocument();
+    expect(container.querySelector('.is-user')).toBeNull();
+  });
+
   it('says when a call failed or was rejected without opening it', () => {
     show('command', { status: 'failed', output: 'Exit code 1', truncated: false });
     expect(screen.getByText(/Failed/)).toBeVisible();

@@ -1,7 +1,8 @@
-import type { ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ProjectBootstrap, RepositoryWorktrees, WorktreeRemoval } from './contracts';
+import type { ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, ProjectBootstrap, RepositoryWorktrees, WorktreeRemoval } from './contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { RuntimeEvent } from '../runtime/contract';
 import type { AgentWorkspace, WorkspaceMode } from '../types/canvas';
+import type { ItemAction } from '../types/coordination';
 
 const API_BASE = '/api/v1';
 const PAGE_SIZE = 500;
@@ -47,6 +48,9 @@ export class AgentangoApi {
   cancel(projectId: string, sessionId: string, commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/cancel/`, { commandId }); }
   resolveApproval(projectId: string, approvalId: string, resolution: 'approved' | 'rejected', commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/approvals/${approvalId}/resolve/`, { resolution, commandId }); }
   resolveQuestion(projectId: string, questionId: string, reply: { resolution: 'answered'; answers: string[][] } | { resolution: 'skipped' }, commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/questions/${questionId}/resolve/`, { ...reply, commandId }); }
+  sendItem(projectId: string, item: NewItem): Promise<ItemResponse> { return this.mutate(`/projects/${projectId}/coordination/`, item); }
+  changeItem(projectId: string, itemId: string, action: ItemAction): Promise<ItemResponse> { return this.mutate(`/projects/${projectId}/coordination/${itemId}/`, { action }); }
+  releaseClaim(projectId: string, claimId: string): Promise<void> { return this.mutate(`/projects/${projectId}/claims/${claimId}/release/`, {}); }
   streamUrl(cursors: { projectId: string; after: number }[]): string { return `${API_BASE}/events/stream/?${cursors.map(({ projectId, after }) => `after=${projectId}:${after}`).join('&')}`; }
   private async mutate<T>(path: string, body: unknown, method = 'POST'): Promise<T> {
     if (!this.csrfToken) this.csrfToken = (await this.request<{ csrfToken: string }>('/csrf/')).csrfToken;

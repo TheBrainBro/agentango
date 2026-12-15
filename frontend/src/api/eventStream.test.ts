@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { RuntimeEvent } from '../runtime/contract';
+import type { StreamEvent } from '../runtime/contract';
 import { FakeEventSource, runtimeEvent } from '../test/eventSource';
 import { AgentangoApi } from './client';
 import { subscribeToEvents } from './eventStream';
@@ -9,7 +9,7 @@ describe('event stream', () => {
   let received: string[];
   let cursors: Map<string, number>;
   const onError = vi.fn();
-  const onEvent = (event: RuntimeEvent) => { received.push(`${event.projectId}:${event.projectSequence}`); };
+  const onEvent = (event: StreamEvent) => { received.push(`${event.projectId}:${event.projectSequence}`); };
   const subscribe = (...projectIds: string[]) => subscribeToEvents(new AgentangoApi(), projectIds, cursors, onEvent, onError);
 
   beforeEach(() => {

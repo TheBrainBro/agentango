@@ -1,6 +1,6 @@
 import type { ApiApproval, ApiQuestion } from '../api/contracts';
 import type { AgentAction, AgentData, AgentNode, AgentStatus, QuestionRecord, TimelineEntry } from '../types/canvas';
-import type { RuntimeEvent, RuntimeSession, RuntimeStatus } from './contract';
+import type { RuntimeEvent, RuntimeSession, RuntimeStatus, StreamEvent } from './contract';
 import { isBusy } from './session';
 
 export const agentStatusByRuntimeStatus: Record<RuntimeStatus, AgentStatus> = {
@@ -15,9 +15,9 @@ export const agentStatusByRuntimeStatus: Record<RuntimeStatus, AgentStatus> = {
   disconnected: 'Blocked',
 };
 
-export function applyRuntimeEvent(agents: AgentNode[], event: RuntimeEvent): AgentNode[] {
+export function applyRuntimeEvent(agents: AgentNode[], event: StreamEvent): AgentNode[] {
   // The coordination between agents has no session, and is not part of any conversation.
-  if (!event.sessionId) return agents;
+  if (event.sessionId === null) return agents;
   return agents.map((agent) => agent.id === event.agentId && agent.data.project === event.projectId
     ? { ...agent, data: applyEvent(agent.data, event) }
     : agent);
@@ -46,7 +46,9 @@ function applyEvent(current: AgentData, event: RuntimeEvent): AgentData {
         : entry);
     }
   }
-  if (event.type === 'message.created') appendEntry(data, { id: event.eventId, type: event.role === 'user' ? 'user' : 'assistant', content: event.content });
+  // A conversation that another agent began has its task here, because nobody wrote it in this browser.
+  if (event.type === 'message.created' && event.role === 'user' && !data.historyMissing && !data.events.some((entry) => entry.type === 'user')) data.task = event.content;
+  if (event.type === 'message.created') appendEntry(data, { id: event.eventId, type: event.role === 'user' ? 'user' : 'assistant', content: event.content, received: event.coordination });
   if (event.type === 'activity.reported') {
     appendEntry(data, {
       id: event.eventId,

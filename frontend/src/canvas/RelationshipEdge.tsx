@@ -36,11 +36,11 @@ export function RelationshipEdge({
       <BaseEdge id={id} path={path} markerEnd={markerEnd} className={`relationship-path kind-${kind}`} />
       <EdgeLabelRenderer>
         <div
-          className={`relationship-label kind-${kind} ${selected ? 'selected' : ''}`}
+          className={`relationship-label kind-${kind} ${selected ? 'selected' : ''} ${data?.waitsForUser ? 'waits-for-user' : ''}`}
           style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
         >
           <Icon size={12} />
-          {relationshipLabels[kind]}
+          {relationshipLabels[kind]}{data?.waitsForUser && <span className="sr-only">, waiting for you</span>}
         </div>
       </EdgeLabelRenderer>
     </>

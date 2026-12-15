@@ -1,4 +1,5 @@
 import type { AgentQuestion, ToolCall, ToolResult } from '../types/canvas';
+import type { CoordinationItem, CoordinationKind, CoordinationStatus } from '../types/coordination';
 
 export type DataOrigin = 'live' | 'simulated' | 'unavailable';
 
@@ -52,7 +53,7 @@ export type RuntimeEvent =
   | (EventBase & { type: 'session.started'; provider: string })
   | (EventBase & { type: 'session.resumed' })
   | (EventBase & { type: 'session.status_changed'; status: RuntimeStatus })
-  | (EventBase & { type: 'message.created'; role: 'user' | 'assistant' | 'system'; content: string; commandId: string })
+  | (EventBase & { type: 'message.created'; role: 'user' | 'assistant' | 'system'; content: string; commandId: string; coordination?: ReceivedItem })
   | (EventBase & { type: 'activity.reported'; summary: string; tool?: ToolCall; callId?: string; output?: string; truncated?: boolean })
   | (EventBase & { type: 'tool.completed'; callId: string } & ToolResult)
   | (EventBase & { type: 'approval.requested'; approvalId: string; title: string; summary: string; tool?: ToolCall })
@@ -64,6 +65,22 @@ export type RuntimeEvent =
   | (EventBase & { type: 'session.failed'; code: string; message: string; recoverable: boolean })
   | (EventBase & { type: 'usage.reported'; usage: Record<string, number>; estimatedCostUsd: number | null })
   | (EventBase & { type: 'rate_limit.reported'; status: string; rateLimitType: string | null; resetsAt: number | null; utilization: number | null });
+
+/** What another agent sent, when its agent receives it. The user did not write that message. */
+export type ReceivedItem = { itemId: string; kind: CoordinationKind; senderName: string };
+
+/** The events of the coordination between agents belong to no conversation. */
+type CoordinationEventBase = Omit<EventBase, 'sessionId' | 'sequence'> & { sessionId: null; sequence: null };
+
+export type CoordinationEvent =
+  // `agentId` is the agent that sends it.
+  | (CoordinationEventBase & { type: 'coordination.created'; itemId: string } & Pick<CoordinationItem, 'kind' | 'recipientId' | 'requestedBy' | 'content' | 'artifacts' | 'uncommittedChanges' | 'status'>)
+  | (CoordinationEventBase & { type: 'coordination.status_changed'; itemId: string; previousStatus: CoordinationStatus; status: CoordinationStatus; by: 'user' | 'agent' | 'system'; note: string })
+  | (CoordinationEventBase & { type: 'artifact.published'; artifactId: string })
+  | (CoordinationEventBase & { type: 'task.claimed'; claimId: string; repositoryId: string; issue: number })
+  | (CoordinationEventBase & { type: 'task.released'; claimId: string; issue: number });
+
+export type StreamEvent = RuntimeEvent | CoordinationEvent;
 
 export type StartSessionInput = {
   projectId: string;
@@ -91,7 +108,7 @@ export type QuestionResponseInput = SessionCommandInput & { questionId: string }
 );
 
 export type Unsubscribe = () => void;
-export type RuntimeEventListener = (event: RuntimeEvent) => void;
+export type RuntimeEventListener = (event: StreamEvent) => void;
 
 export interface AgentRuntimeAdapter {
   readonly provider: string;

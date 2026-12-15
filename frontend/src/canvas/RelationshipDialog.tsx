@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 
 import { useEscape } from '../menu/useEscape';
 import type { AgentNode, RelationshipKind } from '../types/canvas';
-import { describeRelationship, relationshipIcons, relationshipLabels, relationshipPrompts, type RelationshipDraft } from './relationship';
+import { describeRelationship, explainDelivery, relationshipIcons, relationshipLabels, relationshipPrompts, type RelationshipDraft } from './relationship';
 import { RelationshipScene } from './RelationshipScene';
 
 type RelationshipDialogProps = {
@@ -11,22 +11,23 @@ type RelationshipDialogProps = {
   target: AgentNode;
   draft: RelationshipDraft;
   error: string | null;
+  submitting: boolean;
   onChange: (draft: RelationshipDraft) => void;
   onCancel: () => void;
   onCreate: () => void;
 };
 
-export function RelationshipDialog({ source, target, draft, error, onChange, onCancel, onCreate }: RelationshipDialogProps) {
+export function RelationshipDialog({ source, target, draft, error, submitting, onChange, onCancel, onCreate }: RelationshipDialogProps) {
   useEscape(onCancel);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (draft.summary.trim()) onCreate();
+    if (draft.summary.trim() && !submitting) onCreate();
   };
   return (
     <div className="overlay">
       <section className="dialog relationship-dialog" role="dialog" aria-modal="true" aria-labelledby="relationship-title">
-        <header><div><strong id="relationship-title">Create relationship</strong><small>From {source.data.name} to {target.data.name}</small></div><button type="button" aria-label="Cancel relationship" onClick={onCancel}><X size={18} /></button></header>
+        <header><div><strong id="relationship-title">Connect agents</strong><small>From {source.data.name} to {target.data.name}</small></div><button type="button" aria-label="Cancel relationship" onClick={onCancel}><X size={18} /></button></header>
         <form className="body" onSubmit={submit}>
           <fieldset className="relationship-kinds">
             <legend className="sr-only">Type</legend>
@@ -46,10 +47,10 @@ export function RelationshipDialog({ source, target, draft, error, onChange, onC
             <p aria-live="polite">{describeRelationship(draft.kind, source.data.name, target.data.name)}</p>
           </div>
           <div className="form-field"><label htmlFor="relationship-summary">Summary</label><textarea id="relationship-summary" autoFocus value={draft.summary} onChange={(event) => onChange({ ...draft, summary: event.target.value })} placeholder={relationshipPrompts[draft.kind]} /></div>
-          <div className="form-field"><label htmlFor="relationship-artifacts">Artifact references</label><input id="relationship-artifacts" value={draft.artifacts} onChange={(event) => onChange({ ...draft, artifacts: event.target.value })} placeholder="plan.md, implementation.diff" /><small>Optional, comma-separated local references.</small></div>
-          <p className="simulation-note">Only a drawing for now: agents do not receive it yet.</p>
+          <div className="form-field"><label htmlFor="relationship-artifacts">Artifact references</label><input id="relationship-artifacts" value={draft.artifacts} onChange={(event) => onChange({ ...draft, artifacts: event.target.value })} placeholder="plan.md, implementation.diff" /><small>Optional, separated by commas. The branch of {source.data.name} goes with a handoff or a review.</small></div>
+          <p className="simulation-note">{explainDelivery(draft.kind, target.data.name)}</p>
           {error && <p className="relationship-error" role="alert"><AlertCircle size={15} />{error}</p>}
-          <div className="dialog-actions"><button type="button" onClick={onCancel}>Cancel</button><button className="primary" type="submit" disabled={!draft.summary.trim()}>Add to canvas</button></div>
+          <div className="dialog-actions"><button type="button" onClick={onCancel}>Cancel</button><button className="primary" type="submit" disabled={!draft.summary.trim() || submitting}>{draft.kind === 'dependency' ? 'Add to canvas' : 'Send'}</button></div>
         </form>
       </section>
     </div>

@@ -1,15 +1,20 @@
+import logging
 import threading
 import uuid
-from concurrent.futures import wait
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, wait
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 from agents.models import (
     Agent,
     Approval,
     ApprovalStatus,
+    CoordinationItem,
+    CoordinationKind,
+    CoordinationStatus,
     Question,
     QuestionStatus,
     RuntimeStatus,
@@ -17,6 +22,7 @@ from agents.models import (
 )
 from agents.models.session import TERMINAL_RUNTIME_STATUSES
 from agents.services.active_session import require_no_other_active_session
+from agents.services.coordination import next_work
 from agents.services.event_writer import EventInput, append_events
 from agents.services.runtime_simulator import (
     cancel_simulated_session,
@@ -34,6 +40,8 @@ from .preferences import Preferences
 from .questions import QuestionReply, check_answers, recorded_answers
 from .supervisor import supervisor
 
+logger = logging.getLogger(__name__)
+
 # An idle provider closes in a moment, but it can use all of its own timeouts.
 CLOSE_TIMEOUT_SECONDS = 20
 
@@ -45,10 +53,15 @@ PREFERENCE_FIELDS = ["model", "reasoning_effort", "approval_mode"]
 # Two changes at once reach the provider in the order in which they were saved.
 _preferences_lock = threading.Lock()
 
+# Starting an agent can take seconds, and its provider cannot wait for it.
+_deliveries = ThreadPoolExecutor(max_workers=4, thread_name_prefix="deliveries")
+_delivery_locks = defaultdict(threading.Lock)
+
 LIVE_PROVIDERS = {"claude code": ClaudeCodeProvider, "codex": CodexAppServerProvider}
 
 
-def start_session(*, project_id, agent_id, instruction, command_id):
+def start_session(*, project_id, agent_id, instruction, command_id, item_id=None):
+    """Start a conversation with an instruction, or with the work that another agent sent."""
     agent = Agent.objects.select_related("repository").get(id=agent_id, project_id=project_id)
     if agent.provider.lower() == "simulator":
         return start_simulated_session(
@@ -75,11 +88,11 @@ def start_session(*, project_id, agent_id, instruction, command_id):
         )
     # The folder can change during the checks, but not once the project has an open session.
     agent.repository.refresh_from_db()
-    _connect(session, instruction, command_id)
+    _connect(session, instruction, command_id, item_id=item_id)
     return session
 
 
-def send_instruction(*, project_id, agent_id, session_id, instruction, command_id):
+def send_instruction(*, project_id, agent_id, session_id, instruction, command_id, item_id=None):
     # Before the session: a provider records the final status and then finishes, so without one the
     # status read next is up to date, and a conversation that was just closed does not reopen.
     provider = supervisor.get(session_id)
@@ -97,11 +110,13 @@ def send_instruction(*, project_id, agent_id, session_id, instruction, command_i
     if provider is None and session.status not in TERMINAL_RUNTIME_STATUSES:
         # Its process ended, with a failure or with the backend, but the conversation did not.
         _require_resumable(session)
-        provider, created = _connect(session, instruction, command_id, resume=True)
+        provider, created = _connect(session, instruction, command_id, resume=True, item_id=item_id)
         if created:
             return
     elif (
         session.status == RuntimeStatus.WAITING_FOR_APPROVAL
+        # Only the user answers the questions.
+        and item_id is None
         # A turn that is being stopped no longer listens, and the message would be lost.
         and not provider.stopping
         and _answer_with_message(session, instruction, command_id)
@@ -115,7 +130,62 @@ def send_instruction(*, project_id, agent_id, session_id, instruction, command_i
     # They can change while another request opens the provider, which then already has them.
     session.agent.refresh_from_db(fields=PREFERENCE_FIELDS)
     preferences = Preferences.of(session.agent)
-    supervisor.submit(provider, provider.send(instruction, command_id, preferences))
+    supervisor.submit(
+        provider, provider.send(instruction, command_id, preferences, item_id=item_id)
+    )
+
+
+def deliver_work(*, project_id, agent_id, by_user=False):
+    """Give a free agent the oldest handoff or review that waits for it.
+
+    Does nothing if it is not free: its provider calls again when the turn ends. After a failure it
+    only starts again because of the user, or it could fail for ever."""
+    with _delivery_locks[agent_id]:
+        item = next_work(agent_id)
+        if item is None:
+            return
+        sessions = Session.objects.for_project(project_id).filter(agent_id=agent_id)
+        session = sessions.exclude(status__in=TERMINAL_RUNTIME_STATUSES).first()
+        # The text comes from the item, when its turn begins.
+        command = {
+            "project_id": project_id,
+            "agent_id": agent_id,
+            "instruction": "",
+            "command_id": item.id,
+            "item_id": item.id,
+        }
+        if session is not None:
+            if session.status == RuntimeStatus.WAITING_FOR_INPUT:
+                send_instruction(session_id=session.id, **command)
+            return
+        last = sessions.order_by("-ended_at", "id").first()
+        if by_user or last is None or last.status != RuntimeStatus.FAILED:
+            start_session(**command)
+
+
+def deliver_work_soon(project_id, agent_id):
+    """Like `deliver_work`, without waiting. If it fails, the work still waits."""
+
+    def run():
+        try:
+            deliver_work(project_id=project_id, agent_id=agent_id)
+        except ValidationError as error:
+            logger.warning("Work still waits for agent %s: %s", agent_id, " ".join(error.messages))
+        except Exception:
+            logger.exception("Could not give its work to agent %s", agent_id)
+        finally:
+            connection.close()
+
+    return _deliveries.submit(run)
+
+
+def deliver_all_work():
+    """Give every agent what was waiting when the backend stopped. No agent had received it."""
+    waiting = CoordinationItem.objects.filter(
+        status=CoordinationStatus.PENDING, recipient__isnull=False
+    ).exclude(kind=CoordinationKind.MESSAGE)
+    for project_id, agent_id in set(waiting.values_list("project_id", "recipient_id")):
+        deliver_work_soon(project_id, agent_id)
 
 
 def apply_preferences(agent):
@@ -431,7 +501,7 @@ def _accepts_instructions(session):
     return session.status in {RuntimeStatus.WAITING_FOR_INPUT, RuntimeStatus.RUNNING}
 
 
-def _connect(session, instruction, command_id, resume=False):
+def _connect(session, instruction, command_id, resume=False, item_id=None):
     """Return the provider of the session and whether it is new.
 
     Only a new one takes the instruction."""
@@ -441,16 +511,18 @@ def _connect(session, instruction, command_id, resume=False):
         # They can change during the checks of the provider. From here on, `apply_preferences`
         # waits for this provider and finds it.
         agent.refresh_from_db(fields=PREFERENCE_FIELDS)
-        return LIVE_PROVIDERS[session.provider.lower()](
+        provider = LIVE_PROVIDERS[session.provider.lower()](
             session.id,
             session.project_id,
             agent.id,
             agent.working_folder,
             Preferences.of(agent),
         )
+        provider.on_work_waiting = lambda: deliver_work_soon(session.project_id, agent.id)
+        return provider
 
     def start(provider):
         resume_id = session.provider_session_id if resume else None
-        return provider.start(instruction, command_id, resume_id)
+        return provider.start(instruction, command_id, resume_id, item_id)
 
     return supervisor.connect(session.id, create, start)
