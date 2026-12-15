@@ -168,6 +168,8 @@ for raw_line in sys.stdin:
                 }
             )
             complete_turn(active_turn_id)
+        elif instruction == "say the input":
+            complete_turn(active_turn_id, json.dumps(params["input"]))
         elif instruction == "say the model":
             complete_turn(active_turn_id, f"Model: {params['model']}")
         elif instruction == "say the preferences":

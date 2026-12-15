@@ -15,7 +15,7 @@ describe('Focus view', () => {
       <FocusView
         agent={agent}
         highlightedActionId={null} models={[]} onPreferencesChange={vi.fn()} onRestoreWorkspace={vi.fn()}
-        session={{ activeTab: 'Activity', instructionDraft: '', answerDrafts: {} }}
+        session={{ activeTab: 'Activity', instructionDraft: '', attachmentDraft: [], answerDrafts: {} }}
         onCreateAgent={vi.fn()}
         onAction={vi.fn()}
         onInstruction={vi.fn()}
@@ -39,7 +39,7 @@ describe('Focus view', () => {
       ...fixtureAgents[3],
       data: { ...fixtureAgents[3].data, status: 'Blocked' as const, sessionId: 'session-1', sessionStatus: 'failed' as const },
     };
-    render(<FocusView agent={agent} highlightedActionId={null} models={[]} onPreferencesChange={vi.fn()} onRestoreWorkspace={vi.fn()} session={{ activeTab: 'Activity', instructionDraft: 'Try again', answerDrafts: {} }} onCreateAgent={vi.fn()} onAction={vi.fn()} onInstruction={vi.fn()} onStop={vi.fn()} onNewConversation={vi.fn()} api={agentApi} onContinueConversation={vi.fn()} onArchive={vi.fn()} onDelete={vi.fn()} onResolveApproval={vi.fn()} onResolveQuestion={vi.fn()} />);
+    render(<FocusView agent={agent} highlightedActionId={null} models={[]} onPreferencesChange={vi.fn()} onRestoreWorkspace={vi.fn()} session={{ activeTab: 'Activity', instructionDraft: 'Try again', attachmentDraft: [], answerDrafts: {} }} onCreateAgent={vi.fn()} onAction={vi.fn()} onInstruction={vi.fn()} onStop={vi.fn()} onNewConversation={vi.fn()} api={agentApi} onContinueConversation={vi.fn()} onArchive={vi.fn()} onDelete={vi.fn()} onResolveApproval={vi.fn()} onResolveQuestion={vi.fn()} />);
 
     expect(screen.getByRole('button', { name: /start task/i })).toBeEnabled();
     expect(screen.getByRole('button', { name: /archive/i })).toBeEnabled();
@@ -70,7 +70,7 @@ describe('Focus view', () => {
       ...fixtureAgents[3],
       data: { ...fixtureAgents[3].data, actions: [{ id: 'approval-1', kind: 'approval' as const, title: 'Allow command?', summary: 'Run tests', age: 'Now', resolvable: true }] },
     };
-    render(<FocusView agent={agent} highlightedActionId="approval-1" models={[]} onPreferencesChange={vi.fn()} onRestoreWorkspace={vi.fn()} session={{ activeTab: 'Activity', instructionDraft: '', answerDrafts: {} }} onCreateAgent={vi.fn()} onAction={vi.fn()} onInstruction={vi.fn()} onStop={vi.fn()} onNewConversation={vi.fn()} api={agentApi} onContinueConversation={vi.fn()} onArchive={vi.fn()} onDelete={vi.fn()} onResolveApproval={vi.fn()} onResolveQuestion={vi.fn()} />);
+    render(<FocusView agent={agent} highlightedActionId="approval-1" models={[]} onPreferencesChange={vi.fn()} onRestoreWorkspace={vi.fn()} session={{ activeTab: 'Activity', instructionDraft: '', attachmentDraft: [], answerDrafts: {} }} onCreateAgent={vi.fn()} onAction={vi.fn()} onInstruction={vi.fn()} onStop={vi.fn()} onNewConversation={vi.fn()} api={agentApi} onContinueConversation={vi.fn()} onArchive={vi.fn()} onDelete={vi.fn()} onResolveApproval={vi.fn()} onResolveQuestion={vi.fn()} />);
 
     expect(screen.getByRole('region', { name: 'Approval required' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument();
@@ -84,7 +84,7 @@ describe('Focus view', () => {
     ['cancelled', [], false],
   ] as const)('offers what makes sense when the session is %s', (sessionStatus, actions, busy) => {
     const agent = { ...fixtureAgents[3], data: { ...fixtureAgents[3].data, sessionId: 'session-1', sessionStatus } };
-    render(<FocusView agent={agent} highlightedActionId={null} models={[]} onPreferencesChange={vi.fn()} onRestoreWorkspace={vi.fn()} session={{ activeTab: 'Activity', instructionDraft: '', answerDrafts: {} }} onCreateAgent={vi.fn()} onAction={vi.fn()} onInstruction={vi.fn()} onStop={vi.fn()} onNewConversation={vi.fn()} api={agentApi} onContinueConversation={vi.fn()} onArchive={vi.fn()} onDelete={vi.fn()} onResolveApproval={vi.fn()} onResolveQuestion={vi.fn()} />);
+    render(<FocusView agent={agent} highlightedActionId={null} models={[]} onPreferencesChange={vi.fn()} onRestoreWorkspace={vi.fn()} session={{ activeTab: 'Activity', instructionDraft: '', attachmentDraft: [], answerDrafts: {} }} onCreateAgent={vi.fn()} onAction={vi.fn()} onInstruction={vi.fn()} onStop={vi.fn()} onNewConversation={vi.fn()} api={agentApi} onContinueConversation={vi.fn()} onArchive={vi.fn()} onDelete={vi.fn()} onResolveApproval={vi.fn()} onResolveQuestion={vi.fn()} />);
 
     expect(screen.queryAllByRole('button', { name: /^(stop|new conversation)$/i }).map((button) => button.textContent?.trim())).toEqual(actions);
     expect(screen.getByRole('button', { name: /archive/i }).hasAttribute('disabled')).toBe(busy);

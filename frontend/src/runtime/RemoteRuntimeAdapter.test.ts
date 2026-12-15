@@ -33,3 +33,26 @@ describe('remote runtime subscriptions', () => {
     expect(received).toEqual(['a-3', 'b-8']);
   });
 });
+
+describe('remote runtime messages', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('sends the images of a message as a form, and the text alone as JSON', async () => {
+    const fetch = vi.fn(async (path: string) => new Response(path.endsWith('/csrf/') ? JSON.stringify({ csrfToken: 'token' }) : null, { status: path.endsWith('/csrf/') ? 200 : 202 }));
+    vi.stubGlobal('fetch', fetch);
+    const adapter = new RemoteRuntimeAdapter(new AgentangoApi(), vi.fn());
+    const image = new File(['png'], 'screen.png', { type: 'image/png' });
+
+    await adapter.send({ projectId: 'p', agentId: 'a', sessionId: 's', commandId: 'c1', instruction: 'Look', attachments: [image] });
+    await adapter.send({ projectId: 'p', agentId: 'a', sessionId: 's', commandId: 'c2', instruction: 'Only text' });
+
+    const [, withImages] = fetch.mock.calls[1] as unknown as [string, RequestInit];
+    const form = withImages.body as FormData;
+    expect(form.get('instruction')).toBe('Look');
+    expect(form.get('commandId')).toBe('c1');
+    expect(form.getAll('attachments')).toEqual([image]);
+    expect(withImages.headers).toEqual({ 'X-CSRFToken': 'token' });
+    const [, textOnly] = fetch.mock.calls[2] as unknown as [string, RequestInit];
+    expect(JSON.parse(textOnly.body as string)).toEqual({ instruction: 'Only text', commandId: 'c2' });
+  });
+});
