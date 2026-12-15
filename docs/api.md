@@ -3,6 +3,8 @@
 The API lives under `http://127.0.0.1:8000/api/v1/` and uses JSON. It is meant for the Agentango
 frontend and can still change. `GET /api/health/` says whether the backend is running.
 
+`/api/v1/mcp/` is not for the interface: it has the [tools of the agents](coordination.md#tools).
+
 ## Requests
 
 - Requests with an `Origin` header must come from `AGENTANGO_ALLOWED_ORIGINS`.

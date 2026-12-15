@@ -96,6 +96,8 @@ failures and cancellation.
 - **Claude Code** runs through Anthropic's official Python Agent SDK, with one client per session.
 - **Codex** runs through its App Server, with JSON-RPC over stdio.
 
+Both get the tools of the [coordination protocol](coordination.md#tools) when they open.
+
 Both check that the CLI is installed and signed in with its own status command. Agentango never
 reads credentials.
 
@@ -277,6 +279,8 @@ process inside one.
 - The API has no login, so it listens only on loopback.
 - Requests with an `Origin` header must come from an allowed local origin, and every change needs
   a CSRF token. Other websites open in the same browser cannot use it.
+- The tools of the agents are the exception: `/api/v1/mcp/` needs the token of an open conversation, and
+  rejects every request with an `Origin`.
 - Text from agents and providers is data. It never grants permissions.
 
 ## Known limits
@@ -291,7 +295,8 @@ process inside one.
 - Nothing limits how many agents work at once, and each one uses memory and processor of the computer.
 - If the process of a provider is killed or crashes during a turn, the command that it was running can
   continue. The error says so, but Agentango cannot find that command.
-- Relationships on the canvas do not deliver anything, and the interface says so. The [coordination
-  protocol](coordination.md) is stored, but no agent uses it yet: its tools are #22 and its delivery #23.
+- Relationships on the canvas do not deliver anything, and the interface says so. In the [coordination
+  protocol](coordination.md) the agents already have its tools, but nothing that they send is
+  delivered or shown until #23.
 - Each tab of the browser opens one event stream, so about 6 open tabs use all the connections that
   the browser allows, and the app stops responding. Sharing one between tabs is #79.

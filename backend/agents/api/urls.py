@@ -1,5 +1,7 @@
 from django.urls import path
 
+from agents.mcp.views import mcp_view
+
 from .views import (
     AgentCommandsView,
     AgentDetailView,
@@ -35,6 +37,7 @@ urlpatterns = [
     path("csrf/", CsrfView.as_view()),
     path("providers/", ProviderListView.as_view()),
     path("events/stream/", event_stream_view),
+    path("mcp/", mcp_view),
     path("projects/", ProjectListView.as_view()),
     path("projects/<uuid:project_id>/", ProjectDetailView.as_view()),
     path("projects/<uuid:project_id>/bootstrap/", ProjectBootstrapView.as_view()),

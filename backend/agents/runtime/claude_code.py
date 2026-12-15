@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import uuid
+import warnings
 
 from asgiref.sync import sync_to_async
 from claude_agent_sdk import (
@@ -16,9 +17,17 @@ from claude_agent_sdk import (
     SystemMessage,
     UserMessage,
 )
-from claude_agent_sdk.types import TextBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock
+from claude_agent_sdk.types import (
+    CanUseToolShadowedWarning,
+    TextBlock,
+    ThinkingBlock,
+    ToolResultBlock,
+    ToolUseBlock,
+)
 from django.utils import timezone
 
+from agents.mcp.claude_code import TOOL_NAMES, TOOL_PREFIX, tools_server
+from agents.mcp.connections import SERVER_NAME, Caller
 from agents.models import Session
 from agents.services.event_writer import EventInput
 
@@ -27,6 +36,9 @@ from .questions import SKIPPED_MESSAGE, question
 from .tools import content_text, tool_call
 
 logger = logging.getLogger(__name__)
+
+# Not asking for the tools of Agentango is intended.
+warnings.filterwarnings("ignore", category=CanUseToolShadowedWarning)
 
 QUESTION_TOOL = "AskUserQuestion"
 STOPPED_MESSAGE = "The user stopped the agent."
@@ -110,6 +122,9 @@ class ClaudeCodeProvider(SessionProvider):
                 permission_mode=_permission_mode(self.preferences),
                 can_use_tool=self._can_use_tool,
                 resume=resume_id,
+                mcp_servers={SERVER_NAME: tools_server(Caller(self.project_id, self.agent_id))},
+                # They only write in Agentango, and what matters waits for the user there.
+                allowed_tools=TOOL_NAMES,
                 # Without it, recent models send their reasoning empty. The option `thinking` of
                 # the SDK would also choose how much the model thinks.
                 extra_args={"thinking-display": "summarized"},
@@ -438,7 +453,7 @@ def _tool_call(tool_name, input_data):
         detail = f"{input_data['pattern']} in {input_data['path']}"
     return tool_call(
         TOOL_KINDS.get(tool_name, "tool"),
-        name=tool_name,
+        name=tool_name.removeprefix(TOOL_PREFIX),
         detail=detail,
         description=input_data.get("description"),
     )
@@ -457,4 +472,6 @@ def _approval_summary(tool_name, input_data):
 def _tool_activity(tool_name, input_data):
     detail_keys = ("command", "file_path", "path", "skill")
     detail = next((input_data[key] for key in detail_keys if input_data.get(key)), "")
-    return f"Using {tool_name}" + (f": {str(detail)[:180]}" if detail else "")
+    return f"Using {tool_name.removeprefix(TOOL_PREFIX)}" + (
+        f": {str(detail)[:180]}" if detail else ""
+    )
