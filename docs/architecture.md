@@ -18,7 +18,7 @@ Runtime supervisor ---> at most one provider process per active session
 ## Domain
 
 Everything belongs to a project: repositories, agents, sessions, events, messages, approvals,
-questions and environment graphs. Ids are UUIDs, and references between projects are rejected.
+questions, coordination items, artifacts, claims and environment graphs. Ids are UUIDs, and references between projects are rejected.
 
 An **agent** is a reusable identity: a name, a provider, a codebase and its preferences. A
 **session** is one run of that agent. When a session ends (`completed`, `cancelled` or `failed`),
@@ -78,6 +78,11 @@ change runtime state. In one transaction it:
 
 `project_sequence` never repeats within a project, so a client can always ask for what comes after
 the last one it saw. Deleting an agent deletes its events, so there can be gaps.
+
+The events of the coordination between agents belong to no conversation, so they have no session and
+no `session_sequence`. `services/coordination.py` creates them, and
+`services/coordination_projection.py` applies them and has the rules of [the
+protocol](coordination.md).
 
 Append events in batches. Never write one transaction per streamed token.
 
@@ -286,7 +291,7 @@ process inside one.
 - Nothing limits how many agents work at once, and each one uses memory and processor of the computer.
 - If the process of a provider is killed or crashes during a turn, the command that it was running can
   continue. The error says so, but Agentango cannot find that command.
-- Relationships on the canvas do not deliver anything, and the interface says so. The coordination protocol is #21, and
-  handoffs are #23.
+- Relationships on the canvas do not deliver anything, and the interface says so. The [coordination
+  protocol](coordination.md) is stored, but no agent uses it yet: its tools are #22 and its delivery #23.
 - Each tab of the browser opens one event stream, so about 6 open tabs use all the connections that
   the browser allows, and the app stops responding. Sharing one between tabs is #79.

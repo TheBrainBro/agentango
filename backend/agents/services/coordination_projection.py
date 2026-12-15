@@ -1,0 +1,125 @@
+"""What the coordination events change in the database. Only `append_events` calls it.
+
+The rules of the protocol are here, so no path can skip them. See docs/coordination.md."""
+
+from django.core.exceptions import ValidationError
+
+from agents.models import (
+    Artifact,
+    CoordinationItem,
+    CoordinationKind,
+    CoordinationStatus,
+    TaskClaim,
+)
+
+S = CoordinationStatus
+
+# Where each status can go.
+TRANSITIONS = {
+    S.REQUESTED: {S.PENDING, S.DECLINED, S.CANCELLED},
+    S.PENDING: {S.DELIVERED, S.CANCELLED},
+    # Back to pending only when the user sends it again.
+    S.DELIVERED: {S.ACCEPTED, S.REJECTED, S.COMPLETED, S.CANCELLED, S.PENDING},
+    S.ACCEPTED: {S.COMPLETED, S.CANCELLED},
+}
+# Nobody answers a message.
+MESSAGE_TRANSITIONS = {S.PENDING: {S.DELIVERED, S.CANCELLED}}
+# No agent receives what is for the user.
+USER_TRANSITIONS = {S.REQUESTED: {S.COMPLETED, S.CANCELLED}}
+
+
+def transitions_of(item):
+    if item.kind == CoordinationKind.MESSAGE:
+        return MESSAGE_TRANSITIONS
+    return TRANSITIONS if item.recipient_id else USER_TRANSITIONS
+
+
+def is_open(item):
+    return bool(transitions_of(item).get(item.status))
+
+
+def apply_coordination_event(event):
+    COORDINATION_EVENTS[event.type](event, event.payload)
+
+
+def _item_created(event, payload):
+    item = CoordinationItem(
+        id=payload["itemId"],
+        project=event.project,
+        kind=payload["kind"],
+        sender=event.agent,
+        recipient_id=payload["recipientId"],
+        requested_by=payload["requestedBy"],
+        content=payload["content"],
+        artifacts=payload["artifacts"],
+        uncommitted_changes=payload["uncommittedChanges"],
+        status=payload["status"],
+        created_at=event.occurred_at,
+        updated_at=event.occurred_at,
+    )
+    item.full_clean()
+    item.save(force_insert=True)
+
+
+def _item_changed(event, payload):
+    item = CoordinationItem.objects.select_for_update().get(
+        id=payload["itemId"], project=event.project, sender=event.agent
+    )
+    status = payload["status"]
+    if status not in transitions_of(item).get(item.status, set()):
+        raise ValidationError(
+            {"status": f"This {item.kind} is {item.status}, so it cannot be {status}."}
+        )
+    item.status = status
+    item.note = payload["note"]
+    item.updated_at = event.occurred_at
+    item.full_clean()
+    item.save(update_fields=["status", "note", "updated_at"])
+
+
+def _artifact_published(event, payload):
+    artifact = Artifact(
+        id=payload["artifactId"],
+        project=event.project,
+        agent=event.agent,
+        kind=payload["kind"],
+        title=payload["title"],
+        reference=payload["reference"],
+        created_at=event.occurred_at,
+    )
+    artifact.full_clean()
+    artifact.save(force_insert=True)
+
+
+def _task_claimed(event, payload):
+    claim = TaskClaim(
+        id=payload["claimId"],
+        project=event.project,
+        repository_id=payload["repositoryId"],
+        agent=event.agent,
+        issue=payload["issue"],
+        claimed_at=event.occurred_at,
+    )
+    claim.full_clean()
+    claim.save(force_insert=True)
+
+
+def _task_released(event, payload):
+    claim = (
+        TaskClaim.objects.select_for_update()
+        .filter(id=payload["claimId"], project=event.project, agent=event.agent)
+        .first()
+    )
+    if claim is None or claim.released_at is not None:
+        raise ValidationError({"issue": "This issue is not claimed."})
+    claim.released_at = event.occurred_at
+    claim.save(update_fields=["released_at"])
+
+
+COORDINATION_EVENTS = {
+    "coordination.created": _item_created,
+    "coordination.status_changed": _item_changed,
+    "artifact.published": _artifact_published,
+    "task.claimed": _task_claimed,
+    "task.released": _task_released,
+}

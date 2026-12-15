@@ -1,4 +1,13 @@
 from .agent import Agent, AgentStatus, WorkspaceMode
+from .coordination import (
+    Artifact,
+    ArtifactKind,
+    CoordinationActor,
+    CoordinationItem,
+    CoordinationKind,
+    CoordinationStatus,
+    TaskClaim,
+)
 from .environment import Environment, EnvironmentGraph, EnvironmentTransition
 from .event import (
     Approval,
@@ -19,6 +28,12 @@ __all__ = [
     "AgentStatus",
     "Approval",
     "ApprovalStatus",
+    "Artifact",
+    "ArtifactKind",
+    "CoordinationActor",
+    "CoordinationItem",
+    "CoordinationKind",
+    "CoordinationStatus",
     "DataOrigin",
     "Environment",
     "EnvironmentGraph",
@@ -35,5 +50,6 @@ __all__ = [
     "RepositoryStatus",
     "RuntimeStatus",
     "Session",
+    "TaskClaim",
     "WorkspaceMode",
 ]

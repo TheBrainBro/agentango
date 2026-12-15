@@ -1,10 +1,22 @@
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
-from agents.models import Agent, Approval, Event, Message, Question, Session
+from agents.models import (
+    Agent,
+    Approval,
+    Artifact,
+    CoordinationItem,
+    Event,
+    Message,
+    Question,
+    Session,
+    TaskClaim,
+)
 from agents.models.session import TERMINAL_RUNTIME_STATUSES
 
+from .coordination import close_coordination
 from .workspace import remove_worktree
 
 
@@ -12,6 +24,7 @@ from .workspace import remove_worktree
 def archive_agent(*, project_id, agent_id):
     agent = Agent.objects.select_for_update().get(id=agent_id, project_id=project_id)
     _require_inactive(agent)
+    close_coordination(project_id=project_id, agent_id=agent_id)
     agent.status = "archived"
     agent.archived_at = timezone.now()
     agent.full_clean()
@@ -26,6 +39,12 @@ def delete_agent(*, project_id, agent_id):
     `delete_agent_worktree` deletes them first, when the user asks for it."""
     agent = Agent.objects.select_for_update().get(id=agent_id, project_id=project_id)
     _require_inactive(agent)
+    # Also what it received, because the rows protect the agent.
+    CoordinationItem.objects.for_project(project_id).filter(
+        Q(sender_id=agent_id) | Q(recipient_id=agent_id)
+    ).delete()
+    Artifact.objects.filter(project_id=project_id, agent_id=agent_id).delete()
+    TaskClaim.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     Approval.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     Question.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     Message.objects.filter(project_id=project_id, agent_id=agent_id).delete()

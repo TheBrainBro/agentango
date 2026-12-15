@@ -27,8 +27,11 @@ class Event(models.Model):
     schema_version = models.PositiveSmallIntegerField(default=1)
     project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="events")
     agent = models.ForeignKey(Agent, on_delete=models.PROTECT, related_name="events")
-    session = models.ForeignKey(Session, on_delete=models.PROTECT, related_name="events")
-    session_sequence = models.PositiveBigIntegerField()
+    # The coordination between agents is not part of any conversation, so it has neither.
+    session = models.ForeignKey(
+        Session, on_delete=models.PROTECT, related_name="events", null=True, blank=True
+    )
+    session_sequence = models.PositiveBigIntegerField(null=True, blank=True)
     project_sequence = models.PositiveBigIntegerField()
     type = models.CharField(max_length=100)
     origin = models.CharField(max_length=16, choices=DataOrigin)
@@ -49,6 +52,13 @@ class Event(models.Model):
             ),
             models.CheckConstraint(
                 condition=Q(project_sequence__gte=1), name="event_project_sequence_positive"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(session__isnull=True, session_sequence__isnull=True)
+                    | Q(session__isnull=False, session_sequence__isnull=False)
+                ),
+                name="event_sequence_with_session",
             ),
             models.UniqueConstraint(
                 fields=["session", "session_sequence"], name="event_unique_session_sequence"

@@ -8,6 +8,7 @@ Read before changing code:
 - [docs/PRODUCT_CONTEXT.md](docs/PRODUCT_CONTEXT.md): the product vision, UX decisions and limits
   set by the maintainer.
 - [docs/architecture.md](docs/architecture.md): how sessions, events and providers work today.
+- [docs/coordination.md](docs/coordination.md): how agents send work to each other.
 - [docs/api.md](docs/api.md): the local HTTP API and the event stream.
 - [CONTRIBUTING.md](CONTRIBUTING.md): setup, branches, commits and pull requests.
 - The GitHub issue you are working on.
@@ -31,7 +32,7 @@ One frontend test: `cd frontend && npx vitest run src/runtime/session.test.ts`.
 backend/config/             Django settings, URLs and ASGI entry point
 backend/agents/models/      domain models, all scoped to a project
 backend/agents/api/         REST views, serializers, errors and origin checks
-backend/agents/services/    event writer, event stream, agent lifecycle, simulator
+backend/agents/services/    event writer, event stream, coordination, agent lifecycle, simulator
 backend/agents/runtime/     provider processes: Claude Code, Codex and their supervisor
 backend/agents/tests/       backend tests, with a mock Codex App Server
 frontend/src/api/           HTTP client, API types and event stream
