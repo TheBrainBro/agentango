@@ -138,7 +138,7 @@ class CodexAppServerProvider(SessionProvider):
             provider_session_id=self.thread_id
         )
 
-    async def _run_turn(self, instruction, command_id):
+    async def _run_turn(self, instruction, command_id, attachments=()):
         self.active_command_id = command_id
         earlier_commands = set(self.running_commands)
         self.turn_completed = asyncio.get_running_loop().create_future()
@@ -146,7 +146,7 @@ class CodexAppServerProvider(SessionProvider):
             "turn/start",
             {
                 "threadId": self.thread_id,
-                "input": [{"type": "text", "text": instruction}],
+                "input": _input(instruction, attachments),
                 "approvalPolicy": "on-request",
                 "approvalsReviewer": self._approvals_reviewer,
                 "model": self.turn_model,
@@ -519,3 +519,10 @@ def _item_result(item):
         output = content_text((item.get("result") or {}).get("content"))
         return "failed" if failed else "completed", output
     return "failed" if failed else "completed", ""
+
+
+def _input(instruction, attachments):
+    """The text and then the images, which Codex reads from their files."""
+    images = [{"type": "localImage", "path": str(attachment.path)} for attachment in attachments]
+    text = [{"type": "text", "text": instruction}] if instruction or not images else []
+    return [*text, *images]

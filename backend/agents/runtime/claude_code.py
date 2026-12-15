@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import logging
 import uuid
 import warnings
@@ -143,11 +144,12 @@ class ClaudeCodeProvider(SessionProvider):
         self.commands = (await self.client.get_server_info() or {}).get("commands")
         self.reader_task = asyncio.create_task(self._read_messages(self.client))
 
-    async def _run_turn(self, instruction, command_id):
+    async def _run_turn(self, instruction, command_id, attachments=()):
         self.active_command_id = command_id
         self.prompt_id = str(uuid.uuid4())
         self.turn_result = asyncio.get_running_loop().create_future()
-        await self.client.query(_prompt(instruction, self.prompt_id))
+        content = await _content(instruction, attachments)
+        await self.client.query(_prompt(content, self.prompt_id))
         await self._finish_turn(await self.turn_result)
 
     async def _run_own_turn(self, result):
@@ -406,12 +408,28 @@ class ClaudeCodeProvider(SessionProvider):
         return answer
 
 
-async def _prompt(instruction, prompt_id):
+async def _content(instruction, attachments):
+    """The text alone, or the images and then the text, as content blocks."""
+    if not attachments:
+        return instruction
+    blocks = []
+    for attachment in attachments:
+        content = await asyncio.to_thread(attachment.path.read_bytes)
+        source = {
+            "type": "base64",
+            "media_type": attachment.media_type,
+            "data": base64.b64encode(content).decode(),
+        }
+        blocks.append({"type": "image", "source": source})
+    return [*blocks, *([{"type": "text", "text": instruction}] if instruction else [])]
+
+
+async def _prompt(content, prompt_id):
     """A message with an id, which its result repeats."""
     yield {
         "type": "user",
         "uuid": prompt_id,
-        "message": {"role": "user", "content": instruction},
+        "message": {"role": "user", "content": content},
         "parent_tool_use_id": None,
     }
 

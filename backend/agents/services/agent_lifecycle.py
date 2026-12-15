@@ -17,6 +17,7 @@ from agents.models import (
 )
 from agents.models.session import TERMINAL_RUNTIME_STATUSES
 
+from .attachments import delete_agent_attachments
 from .coordination import close_coordination
 from .workspace import remove_worktree
 
@@ -53,6 +54,7 @@ def delete_agent(*, project_id, agent_id):
     Question.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     Message.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     Event.objects.filter(project_id=project_id, agent_id=agent_id).delete()
+    delete_agent_attachments(project_id=project_id, agent_id=agent_id)
     Session.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     agent.delete()
 

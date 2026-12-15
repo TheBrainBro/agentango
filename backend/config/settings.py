@@ -18,6 +18,10 @@ AGENTANGO_ALLOWED_ORIGINS = {
 AGENTANGO_WORKTREES_DIR = os.path.abspath(
     os.path.expanduser(os.environ.get("AGENTANGO_WORKTREES_DIR") or "~/.agentango/worktrees")
 )
+# The images that the user sends with messages, while their agent exists.
+AGENTANGO_ATTACHMENTS_DIR = os.path.abspath(
+    os.path.expanduser(os.environ.get("AGENTANGO_ATTACHMENTS_DIR") or "~/.agentango/attachments")
+)
 CSRF_TRUSTED_ORIGINS = sorted(AGENTANGO_ALLOWED_ORIGINS)
 ROOT_URLCONF = "config.urls"
 INSTALLED_APPS = [

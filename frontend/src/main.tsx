@@ -595,13 +595,13 @@ function App() {
     }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
-  const submitInstruction = (agentId: string, instruction: string) => {
+  const submitInstruction = (agentId: string, instruction: string, attachments?: File[]) => {
     const target = nodes.find((node) => node.id === agentId);
     if (!target || !instruction) return;
     setRuntimeError(null);
     const handleRejection = (error: unknown) => {
       setRuntimeError(runtimeErrorMessage(error));
-      dispatchInspector({ type: 'restore-instruction', agentId, value: instruction });
+      dispatchInspector({ type: 'restore-instruction', agentId, value: instruction, attachments });
     };
     if (target.data.provider === 'Claude Code' && isClearCommand(instruction)) {
       if (isBusy(target.data)) {
@@ -618,7 +618,7 @@ function App() {
         return;
       }
       startingAgents.current.add(agentId);
-      void preferencesSaved.then(() => runtime.start({ projectId: target.data.project, agentId, provider: target.data.provider, instruction }))
+      void preferencesSaved.then(() => runtime.start({ projectId: target.data.project, agentId, provider: target.data.provider, instruction, attachments }))
         .then((session) => setNodes((current) => current.map((candidate) => candidate.id === agentId ? {
           ...candidate,
           data: applyStartedSession(candidate.data, session, instruction),
@@ -627,7 +627,7 @@ function App() {
         .finally(() => startingAgents.current.delete(agentId));
       return;
     }
-    void preferencesSaved.then(() => runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId!, commandId: crypto.randomUUID(), instruction }))
+    void preferencesSaved.then(() => runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId!, commandId: crypto.randomUUID(), instruction, attachments }))
       .catch(handleRejection);
   };
 

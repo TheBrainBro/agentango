@@ -11,24 +11,26 @@ type ActivityTabProps = {
   api: CommandsApi;
   agent: AgentNode;
   draft: string;
+  attachments: File[];
   answerDrafts: Record<string, AnswerDraft[]>;
   models: ModelOption[];
   onRestoreWorkspace: () => void;
   onDraftChange: (value: string) => void;
+  onAttachmentsChange: (attachments: File[]) => void;
   onPreferencesChange: (preferences: AgentPreferences) => void;
-  onSubmit: (instruction: string) => void;
+  onSubmit: (instruction: string, attachments?: File[]) => void;
   onResolveApproval: (approvalId: string, resolution: 'approved' | 'rejected') => void;
   onAnswersChange: (questionId: string, drafts: AnswerDraft[]) => void;
   onResolveQuestion: (questionId: string, reply: QuestionReply) => Promise<boolean>;
 };
 
-export function ActivityTab({ api, agent, draft, answerDrafts, models, onRestoreWorkspace, onDraftChange, onPreferencesChange, onSubmit, onResolveApproval, onAnswersChange, onResolveQuestion }: ActivityTabProps) {
+export function ActivityTab({ api, agent, draft, attachments, answerDrafts, models, onRestoreWorkspace, onDraftChange, onAttachmentsChange, onPreferencesChange, onSubmit, onResolveApproval, onAnswersChange, onResolveQuestion }: ActivityTabProps) {
   const task = currentTask(agent.data) ?? 'Ready for a new task';
   return (
     <div className="inspector-activity" role="tabpanel" aria-label="Activity">
       <p className="inspector-task" title={task}><span className="sr-only">Current task: </span>{task}</p>
       <WorkspaceInfo workspace={agent.data.workspace} onRestore={onRestoreWorkspace} />
-      <AgentConversation api={api} agent={agent} draft={draft} answerDrafts={answerDrafts} models={models} onDraftChange={onDraftChange} onPreferencesChange={onPreferencesChange} onSubmit={onSubmit} onResolveApproval={onResolveApproval} onAnswersChange={onAnswersChange} onResolveQuestion={onResolveQuestion} />
+      <AgentConversation api={api} agent={agent} draft={draft} attachments={attachments} answerDrafts={answerDrafts} models={models} onDraftChange={onDraftChange} onAttachmentsChange={onAttachmentsChange} onPreferencesChange={onPreferencesChange} onSubmit={onSubmit} onResolveApproval={onResolveApproval} onAnswersChange={onAnswersChange} onResolveQuestion={onResolveQuestion} />
     </div>
   );
 }

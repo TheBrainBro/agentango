@@ -872,6 +872,68 @@ html[data-theme='dark'] .command-list :is(code, small, p) { color: #a199ac; }
 
 .composer-send { width: 34px; height: 34px; flex: none; border-radius: 50%; padding: 0; }
 
+.composer-tools { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.composer-attach { width: 32px; height: 32px; flex: none; padding: 0; color: #6f6480; }
+html[data-theme='dark'] .composer-attach { color: #a199ac; }
+
+.conversation-composer.is-dropping { border-color: var(--accent); border-style: dashed; }
+
+.composer-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 4px 4px;
+  list-style: none;
+}
+
+.composer-attachment {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border: 1px solid #e3ddea;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #f4f1f8;
+}
+
+.composer-attachment img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.composer-attachment-remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(27, 20, 36, 0.72);
+  color: white;
+}
+
+.composer-attachment-remove:hover { background: rgba(27, 20, 36, 0.9); }
+
+.composer-rejected { margin: 0; padding: 0 6px; color: #b3261e; font-size: 12px; line-height: 1.4; }
+html[data-theme='dark'] .composer-rejected { color: #f2b8b5; }
+html[data-theme='dark'] .composer-attachment { border-color: #3f344e; background: #2a2135; }
+
+.message-images {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.message-images a { display: block; border-radius: 10px; overflow: hidden; border: 1px solid #e3ddea; }
+.message-images img { display: block; max-width: 180px; max-height: 140px; object-fit: cover; }
+html[data-theme='dark'] .message-images a { border-color: #3f344e; }
+
+.activity-timeline li.is-user .user-message { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: min(80%, 640px); }
+.activity-timeline li.is-user .user-message p { max-width: 100%; }
+
 .pending-approvals {
   display: flex;
   flex-direction: column;

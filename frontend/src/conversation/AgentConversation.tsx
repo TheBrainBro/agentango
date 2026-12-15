@@ -18,12 +18,14 @@ type AgentConversationProps = {
   api: CommandsApi;
   agent: AgentNode;
   draft: string;
+  attachments: File[];
   answerDrafts: Record<string, AnswerDraft[]>;
   models: ModelOption[];
   highlightedActionId?: string | null;
   onDraftChange: (value: string) => void;
+  onAttachmentsChange: (attachments: File[]) => void;
   onPreferencesChange: (preferences: AgentPreferences) => void;
-  onSubmit: (instruction: string) => void;
+  onSubmit: (instruction: string, attachments?: File[]) => void;
   onResolveApproval: (approvalId: string, resolution: 'approved' | 'rejected') => void;
   onAnswersChange: (questionId: string, drafts: AnswerDraft[]) => void;
   onResolveQuestion: (questionId: string, reply: QuestionReply) => Promise<boolean>;
@@ -36,10 +38,12 @@ export function AgentConversation({
   api,
   agent,
   draft,
+  attachments,
   answerDrafts,
   models,
   highlightedActionId = null,
   onDraftChange,
+  onAttachmentsChange,
   onPreferencesChange,
   onSubmit,
   onResolveApproval,
@@ -82,9 +86,10 @@ export function AgentConversation({
   const { project, provider } = agent.data;
   const loadCommands = useCallback(() => api.agentCommands(project, agent.id), [agent.id, api, project]);
 
-  const submit = (instruction: string) => {
+  const submit = (instruction: string, sent?: File[]) => {
     followsLatest.current = true;
-    onSubmit(instruction);
+    if (sent) onSubmit(instruction, sent);
+    else onSubmit(instruction);
   };
 
   return (
@@ -138,6 +143,8 @@ export function AgentConversation({
             key={agent.id}
             loadCommands={provider === 'Claude Code' ? loadCommands : undefined}
             draft={draft}
+            attachments={attachments}
+            onAttachmentsChange={onAttachmentsChange}
             preferences={preferencesOf(agent.data)}
             models={models}
             provider={provider}
