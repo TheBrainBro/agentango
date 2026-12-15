@@ -107,6 +107,10 @@ class RelationshipTestCase(DeliveryTestCase):
 class FollowTests(RelationshipTestCase):
     def test_each_turn_sends_its_own_answer_to_review(self):
         self.relate()
+        branch = [{"kind": "branch", "title": "Branch", "reference": "feat/sum"}]
+        git = patch("agents.services.relationships.describe_work", return_value=(branch, 2))
+        git.start()
+        self.addCleanup(git.stop)
 
         async def scenario():
             [first] = await self.turn(self.sender, "Write the result of 1 + 1")
@@ -126,7 +130,7 @@ class FollowTests(RelationshipTestCase):
         for item in (first, second):
             self.assertEqual(item.content, "Check that the result is right.")
             self.assertEqual(item.requested_by, "relationship")
-            self.assertEqual([artifact["kind"] for artifact in item.artifacts], ["branch"])
+            self.assertEqual((item.artifacts, item.uncommitted_changes), (branch, 2))
         self.assertNotEqual(first.chain, second.chain)
         self.assertEqual((self.status(first), self.status(second)), ("delivered", "pending"))
         prompt = self.providers[self.recipient.id].client.prompts[-1]
