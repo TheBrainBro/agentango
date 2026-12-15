@@ -103,7 +103,14 @@ class DeliverWorkTests(DeliveryTestCase):
         self.assertEqual(message.content, "Build the page.")
         self.assertEqual(
             message.event.payload["coordination"],
-            {"itemId": str(item.id), "kind": "handoff", "senderName": "Alpha agent"},
+            {
+                "itemId": str(item.id),
+                "kind": "handoff",
+                "senderName": "Alpha agent",
+                "requestedBy": "user",
+                "senderRequest": "",
+                "senderResponse": "",
+            },
         )
         [prompt] = self.prompts()
         for text in (str(item.id), "Build the page.", "feat/orders", "2 files", "respond_handoff"):

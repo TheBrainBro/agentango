@@ -1,5 +1,5 @@
 import type { AgentEdge } from '../types/canvas';
-import type { CoordinationItem, CoordinationStatus, ItemAction, TaskClaim } from '../types/coordination';
+import type { CoordinationItem, CoordinationStatus, ItemAction, Relationship, TaskClaim } from '../types/coordination';
 import type { StreamEvent } from '../runtime/contract';
 import { relationshipIsAnimated, relationshipLabels } from '../canvas/relationship';
 
@@ -14,8 +14,8 @@ export function mergeItem(items: CoordinationItem[], item: CoordinationItem): Co
 export function applyItemEvent(items: CoordinationItem[], event: StreamEvent): CoordinationItem[] {
   if (event.type === 'coordination.created') {
     if (items.some((item) => item.id === event.itemId)) return items;
-    const { itemId: id, projectId, kind, agentId: senderId, recipientId, requestedBy, content, artifacts, uncommittedChanges, status, occurredAt } = event;
-    return [...items, { id, projectId, kind, senderId, recipientId, requestedBy, content, artifacts, uncommittedChanges, status, note: '', createdAt: occurredAt, updatedAt: occurredAt }];
+    const { itemId: id, projectId, kind, agentId: senderId, recipientId, requestedBy, content, artifacts, uncommittedChanges, senderRequest = '', senderResponse = '', relationshipId = null, status, occurredAt } = event;
+    return [...items, { id, projectId, kind, senderId, recipientId, requestedBy, content, artifacts, uncommittedChanges, senderRequest, senderResponse, relationshipId, status, note: '', createdAt: occurredAt, updatedAt: occurredAt }];
   }
   if (event.type === 'coordination.status_changed') {
     const item = items.find((candidate) => candidate.id === event.itemId);
@@ -82,11 +82,13 @@ export function itemActions(item: CoordinationItem, recipientBusy: boolean): Ite
   return status === 'delivered' && !recipientBusy ? [cancel, { action: 'resend', label: 'Send again' }, done] : [cancel, done];
 }
 
-/** The arrows of what is open between agents, only the latest one of each type. */
+/** The arrows of what was sent once and is open, only the latest one of each type. A relationship
+ * that lasts has its own arrow. */
 export function itemEdges(items: CoordinationItem[]): AgentEdge[] {
   const latest = new Map<string, AgentEdge>();
   for (const item of [...items].sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))) {
-    if (!item.recipientId || item.kind === 'blocker' || !isOpen(item)) continue;
+    // A result that Agentango reports goes back along the arrow that sent the work.
+    if (!item.recipientId || item.kind === 'blocker' || item.relationshipId || item.requestedBy === 'system' || !isOpen(item)) continue;
     latest.set(`${item.senderId}/${item.recipientId}/${item.kind}`, {
       id: `item-${item.id}`,
       type: 'relationship',
@@ -98,6 +100,34 @@ export function itemEdges(items: CoordinationItem[]): AgentEdge[] {
     });
   }
   return [...latest.values()];
+}
+
+/** The arrows of the relationships that last. They stay until the user deletes them. */
+export function relationshipEdges(relationships: Relationship[]): AgentEdge[] {
+  return relationships.map((relationship) => ({
+    id: `relationship-${relationship.id}`,
+    type: 'relationship',
+    source: relationship.sourceId,
+    target: relationship.targetId,
+    label: relationshipLabels[relationship.kind],
+    animated: !relationship.paused && relationshipIsAnimated(relationship.kind),
+    data: { kind: relationship.kind, summary: relationship.instructions, artifacts: [], createdAt: relationship.createdAt, relationshipId: relationship.id, paused: relationship.paused },
+  }));
+}
+
+/** What a relationship sent, the latest first. */
+export function itemsOfRelationship(items: CoordinationItem[], relationshipId: string): CoordinationItem[] {
+  return items
+    .filter((item) => item.relationshipId === relationshipId)
+    .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt));
+}
+
+/** What the user reads of an item. A result that Agentango reports begins with a line for the agent
+ * that gets it, with the id of the item, and then has the result. */
+export function itemText(content: string, requestedBy?: CoordinationItem['requestedBy']): string {
+  if (requestedBy !== 'system') return content;
+  const result = content.indexOf('\n\n');
+  return result === -1 ? content : content.slice(result + 2);
 }
 
 /** What was typed as a list, with the kind of the ones that are clear. */

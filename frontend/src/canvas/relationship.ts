@@ -40,23 +40,34 @@ export function describeRelationship(kind: RelationshipKind, source: string, tar
   }[kind];
 }
 
-/** What happens when the user creates it. */
-export function explainDelivery(kind: RelationshipKind, target: string): string {
+/** What happens when the user creates it. With `repeat`, it happens again after each turn of the
+ * source. */
+export function explainDelivery(kind: RelationshipKind, target: string, source = '', repeat = false): string {
   if (kind === 'dependency') return 'Only a drawing: agents do not receive it.';
+  if (repeat && kind === 'message') return `Each time ${source} finishes a turn, ${target} reads what it was asked and what it answered with its next turn. It does not start any work.`;
+  if (repeat) return `Each time ${source} finishes a turn, ${target} gets what it was asked and what it answered, and starts as soon as it is free. The result goes back to ${source}.`;
   if (kind === 'message') return `${target} reads it with its next turn. It does not start any work.`;
-  return `${target} starts as soon as it is free.`;
+  return `${target} starts as soon as it is free, with the last turn of ${source || 'the sender'}.`;
+}
+
+/** Only messages, handoffs and reviews are sent. */
+export function canRepeat(kind: RelationshipKind): kind is 'message' | 'handoff' | 'review' {
+  return kind !== 'dependency';
 }
 
 export type RelationshipDraft = {
   kind: RelationshipKind;
   summary: string;
   artifacts: string;
+  /** It lasts, and sends after each turn of the source. Otherwise it is sent once, now. */
+  repeat: boolean;
 };
 
 export const emptyRelationshipDraft: RelationshipDraft = {
   kind: 'message',
   summary: '',
   artifacts: '',
+  repeat: true,
 };
 
 export type RelationshipValidationError =

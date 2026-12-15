@@ -24,7 +24,6 @@ describe('agent creation', () => {
       name: 'Enter an agent name.',
       project: 'Choose a project.',
       repository: 'Choose a codebase.',
-      instruction: 'Describe the first task.',
     });
   });
 

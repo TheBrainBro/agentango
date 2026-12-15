@@ -112,6 +112,9 @@ export type RelationshipData = {
   /** Of what is really sent. Without it, the relationship is only a drawing of this browser. */
   itemId?: string;
   waitsForUser?: boolean;
+  /** Of a relationship that lasts, which sends each time its source ends a turn. */
+  relationshipId?: string;
+  paused?: boolean;
 };
 
 export type AgentEdge = Edge<RelationshipData, 'relationship'>;

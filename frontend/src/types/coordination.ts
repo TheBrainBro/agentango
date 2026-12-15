@@ -10,15 +10,33 @@ export type CoordinationItem = {
   kind: CoordinationKind;
   senderId: string;
   recipientId: string | null;
-  requestedBy: 'user' | 'agent' | 'system';
+  /** `relationship`: a relationship of the user sent it on its own, when a turn ended. */
+  requestedBy: 'user' | 'agent' | 'system' | 'relationship';
   content: string;
   artifacts: ArtifactReference[];
   uncommittedChanges: number | null;
+  /** What the sender was asked in its last turn, and what it answered: the work to look at. */
+  senderRequest: string;
+  senderResponse: string;
+  /** The relationship that sent it, while it exists. */
+  relationshipId: string | null;
   status: CoordinationStatus;
   /** What the last change of status said: a result, or the reason. */
   note: string;
   createdAt: string;
   updatedAt: string;
+};
+
+/** An arrow that lasts: each time its source ends a turn well, its target gets its last answer. */
+export type Relationship = {
+  id: string;
+  projectId: string;
+  kind: 'message' | 'handoff' | 'review';
+  sourceId: string;
+  targetId: string;
+  instructions: string;
+  paused: boolean;
+  createdAt: string;
 };
 
 /** An issue that only this agent works on. */

@@ -482,3 +482,5 @@ html[data-theme='dark'] .canvas-agent .react-flow__handle.source:not(:hover, .co
 .relationship-label.waits-for-user,
 html:not([data-theme]) .relationship-label.waits-for-user,
 html[data-theme='dark'] .relationship-label.waits-for-user { border-color: #cf9235; }
+.relationship-label.paused { opacity: .55; border-style: dashed; }
+.relationship-path.paused { stroke-dasharray: 5 5; opacity: .55; }

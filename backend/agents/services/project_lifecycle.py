@@ -18,6 +18,7 @@ from agents.models import (
     Project,
     ProjectEventCursor,
     Question,
+    Relationship,
     Repository,
     Session,
     TaskClaim,
@@ -63,6 +64,7 @@ def delete_project(*, project_id):
     # In this order because the rows protect what they point to.
     for model in (
         CoordinationItem,
+        Relationship,
         Artifact,
         TaskClaim,
         Approval,

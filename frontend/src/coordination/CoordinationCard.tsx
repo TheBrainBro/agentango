@@ -1,7 +1,8 @@
 import { AlertTriangle, FileText, GitBranch, MessageCircle, PackageOpen, Search, TriangleAlert, type LucideIcon } from 'lucide-react';
 
 import type { CoordinationItem, CoordinationKind, ItemAction } from '../types/coordination';
-import { describeItemStatus, isOpen, itemActions } from './items';
+import { describeItemStatus, isOpen, itemActions, itemText } from './items';
+import { SenderTurn } from './SenderTurn';
 
 const icons: Record<CoordinationKind, LucideIcon> = { message: MessageCircle, handoff: PackageOpen, review: Search, blocker: TriangleAlert };
 const labels: Record<CoordinationKind, string> = { message: 'Message', handoff: 'Handoff', review: 'Review', blocker: 'Blocker' };
@@ -28,8 +29,9 @@ export function CoordinationCard({ item, agents, onAction }: CoordinationCardPro
         <span>{nameOf(item.senderId)} → {nameOf(item.recipientId)}</span>
         <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</time>
       </div>
-      <p className="coordination-status">{describeItemStatus(item, nameOf(item.recipientId), busy)}{item.requestedBy === 'user' && ' · Sent by you'}</p>
-      <p className="coordination-content">{item.content}</p>
+      <p className="coordination-status">{describeItemStatus(item, nameOf(item.recipientId), busy)}{item.requestedBy === 'user' && ' · Sent by you'}{item.requestedBy === 'relationship' && ' · Sent on its own'}</p>
+      <p className="coordination-content">{itemText(item.content, item.requestedBy)}</p>
+      <SenderTurn sender={nameOf(item.senderId)} request={item.senderRequest} response={item.senderResponse} />
       {item.artifacts.length > 0 && (
         <ul className="artifact-list" aria-label="Artifacts">
           {item.artifacts.map((artifact, index) => {

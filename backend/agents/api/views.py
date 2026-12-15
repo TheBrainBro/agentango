@@ -23,6 +23,7 @@ from agents.api.serializers import (
     MessageSerializer,
     ProjectSerializer,
     QuestionSerializer,
+    RelationshipSerializer,
     RepositorySerializer,
     SessionSerializer,
     SessionSummarySerializer,
@@ -41,6 +42,7 @@ from agents.models import (
     Project,
     ProjectEventCursor,
     Question,
+    Relationship,
     Repository,
     Session,
     TaskClaim,
@@ -72,6 +74,7 @@ from agents.services.coordination import (
     change_item,
     create_item,
     describe_work,
+    last_turn_of,
     release_issue,
 )
 from agents.services.event_stream import stream_events
@@ -79,6 +82,11 @@ from agents.services.project_lifecycle import (
     create_project_with_codebase,
     delete_project,
     update_project,
+)
+from agents.services.relationships import (
+    change_relationship,
+    create_relationship,
+    delete_relationship,
 )
 from agents.services.workspace import (
     describe_removal,
@@ -258,6 +266,7 @@ class ProjectBootstrapView(APIView):
             claims = list(
                 TaskClaim.objects.for_project(project.id).filter(released_at__isnull=True)
             )
+            relationships = list(Relationship.objects.for_project(project.id))
         return Response(
             {
                 "project": ProjectSerializer(project).data,
@@ -269,6 +278,7 @@ class ProjectBootstrapView(APIView):
                 "events": EventSerializer(events, many=True).data,
                 "coordination": CoordinationItemSerializer(coordination, many=True).data,
                 "claims": TaskClaimSerializer(claims, many=True).data,
+                "relationships": RelationshipSerializer(relationships, many=True).data,
                 "cursor": cursor,
             }
         )
@@ -578,13 +588,17 @@ class CoordinationItemListView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         sender = get_object_or_404(Agent.objects.for_project(project_id), id=data["sender_id"])
-        artifacts, changes = [], None
+        artifacts, changes, request, response = [], None, "", ""
         if data["kind"] != CoordinationKind.MESSAGE:
             artifacts, changes = describe_work(project_id=project_id, agent_id=sender.id)
+            # The work can be only in the answer, which the recipient cannot see otherwise.
+            request, response = last_turn_of(sender.id)
         item = create_item(
             project_id=project_id,
             requested_by=CoordinationActor.USER,
             uncommitted_changes=changes,
+            sender_request=request,
+            sender_response=response,
             **{**data, "artifacts": [*artifacts, *data["artifacts"]]},
         )
         return delivered_response(item, status.HTTP_201_CREATED)
@@ -605,6 +619,43 @@ class CoordinationItemView(APIView):
                 note=serializer.validated_data["note"],
             )
         return delivered_response(item)
+
+
+class NewRelationshipSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=Relationship.KINDS)
+    sourceId = serializers.UUIDField(source="source_id")
+    targetId = serializers.UUIDField(source="target_id")
+    instructions = serializers.CharField()
+
+
+class RelationshipChangeSerializer(serializers.Serializer):
+    instructions = serializers.CharField(required=False)
+    paused = serializers.BooleanField(required=False)
+
+
+class RelationshipListView(APIView):
+    def post(self, request, project_id):
+        project_or_404(project_id)
+        serializer = NewRelationshipSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        relationship = create_relationship(project_id=project_id, **serializer.validated_data)
+        return Response(RelationshipSerializer(relationship).data, status=status.HTTP_201_CREATED)
+
+
+class RelationshipDetailView(APIView):
+    def patch(self, request, project_id, relationship_id):
+        get_object_or_404(Relationship.objects.for_project(project_id), id=relationship_id)
+        serializer = RelationshipChangeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        relationship = change_relationship(
+            project_id=project_id, relationship_id=relationship_id, **serializer.validated_data
+        )
+        return Response(RelationshipSerializer(relationship).data)
+
+    def delete(self, request, project_id, relationship_id):
+        get_object_or_404(Relationship.objects.for_project(project_id), id=relationship_id)
+        delete_relationship(project_id=project_id, relationship_id=relationship_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class TaskClaimReleaseView(APIView):

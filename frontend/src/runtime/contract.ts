@@ -67,14 +67,15 @@ export type RuntimeEvent =
   | (EventBase & { type: 'rate_limit.reported'; status: string; rateLimitType: string | null; resetsAt: number | null; utilization: number | null });
 
 /** What another agent sent, when its agent receives it. The user did not write that message. */
-export type ReceivedItem = { itemId: string; kind: CoordinationKind; senderName: string };
+/** What another agent sent. The rest of the fields come with the ones sent after relationships. */
+export type ReceivedItem = { itemId: string; kind: CoordinationKind; senderName: string } & Partial<Pick<CoordinationItem, 'requestedBy' | 'senderRequest' | 'senderResponse'>>;
 
 /** The events of the coordination between agents belong to no conversation. */
 type CoordinationEventBase = Omit<EventBase, 'sessionId' | 'sequence'> & { sessionId: null; sequence: null };
 
 export type CoordinationEvent =
   // `agentId` is the agent that sends it.
-  | (CoordinationEventBase & { type: 'coordination.created'; itemId: string } & Pick<CoordinationItem, 'kind' | 'recipientId' | 'requestedBy' | 'content' | 'artifacts' | 'uncommittedChanges' | 'status'>)
+  | (CoordinationEventBase & { type: 'coordination.created'; itemId: string } & Pick<CoordinationItem, 'kind' | 'recipientId' | 'requestedBy' | 'content' | 'artifacts' | 'uncommittedChanges' | 'status'> & Partial<Pick<CoordinationItem, 'senderRequest' | 'senderResponse' | 'relationshipId'>>)
   | (CoordinationEventBase & { type: 'coordination.status_changed'; itemId: string; previousStatus: CoordinationStatus; status: CoordinationStatus; by: 'user' | 'agent' | 'system'; note: string })
   | (CoordinationEventBase & { type: 'artifact.published'; artifactId: string })
   | (CoordinationEventBase & { type: 'task.claimed'; claimId: string; repositoryId: string; issue: number })

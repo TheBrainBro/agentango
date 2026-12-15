@@ -11,6 +11,7 @@ from agents.models import (
     Event,
     Message,
     Question,
+    Relationship,
     Session,
     TaskClaim,
 )
@@ -25,6 +26,8 @@ def archive_agent(*, project_id, agent_id):
     agent = Agent.objects.select_for_update().get(id=agent_id, project_id=project_id)
     _require_inactive(agent)
     close_coordination(project_id=project_id, agent_id=agent_id)
+    # It will not work again, so nothing can follow from it or go to it.
+    _relationships_of(project_id, agent_id).delete()
     agent.status = "archived"
     agent.archived_at = timezone.now()
     agent.full_clean()
@@ -43,6 +46,7 @@ def delete_agent(*, project_id, agent_id):
     CoordinationItem.objects.for_project(project_id).filter(
         Q(sender_id=agent_id) | Q(recipient_id=agent_id)
     ).delete()
+    _relationships_of(project_id, agent_id).delete()
     Artifact.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     TaskClaim.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     Approval.objects.filter(project_id=project_id, agent_id=agent_id).delete()
@@ -58,6 +62,12 @@ def delete_agent_worktree(*, project_id, agent_id):
     agent = Agent.objects.select_related("repository").get(id=agent_id, project_id=project_id)
     _require_inactive(agent)
     remove_worktree(agent)
+
+
+def _relationships_of(project_id, agent_id):
+    return Relationship.objects.for_project(project_id).filter(
+        Q(source_id=agent_id) | Q(target_id=agent_id)
+    )
 
 
 def _require_inactive(agent):

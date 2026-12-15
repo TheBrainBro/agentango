@@ -16,6 +16,7 @@ function bootstrap(status: RuntimeStatus): ProjectBootstrap {
     events: [],
     coordination: [],
     claims: [],
+    relationships: [],
     cursor: 900,
   };
 }

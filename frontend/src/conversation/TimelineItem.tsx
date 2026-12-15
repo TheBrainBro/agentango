@@ -2,6 +2,8 @@ import { Activity, ChevronRight, CircleAlert, CircleHelp, MessageSquare, Package
 
 import { entryLabel } from '../runtime/presentation';
 import type { QuestionRecord, TimelineEntry, ToolKind, ToolResult } from '../types/canvas';
+import { itemText } from '../coordination/items';
+import { SenderTurn } from '../coordination/SenderTurn';
 import { Markdown } from './Markdown';
 import { toolIcons } from './toolIcons';
 
@@ -17,7 +19,11 @@ export function TimelineItem({ entry }: { entry: TimelineEntry }) {
     return (
       <li className="timeline-entry is-received">
         <span className="timeline-icon"><PackageOpen size={13} aria-hidden="true" /></span>
-        <div><small>{label}</small><p>{entry.content}</p></div>
+        <div>
+          <small>{label}</small>
+          <p>{itemText(entry.content, entry.received.requestedBy)}</p>
+          <SenderTurn sender={entry.received.senderName} request={entry.received.senderRequest} response={entry.received.senderResponse} />
+        </div>
       </li>
     );
   }

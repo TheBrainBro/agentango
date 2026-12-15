@@ -1,9 +1,9 @@
-import { AlertCircle, X } from 'lucide-react';
+import { AlertCircle, Repeat, Send, X } from 'lucide-react';
 import type { FormEvent } from 'react';
 
 import { useEscape } from '../menu/useEscape';
 import type { AgentNode, RelationshipKind } from '../types/canvas';
-import { describeRelationship, explainDelivery, relationshipIcons, relationshipLabels, relationshipPrompts, type RelationshipDraft } from './relationship';
+import { canRepeat, describeRelationship, explainDelivery, relationshipIcons, relationshipLabels, relationshipPrompts, type RelationshipDraft } from './relationship';
 import { RelationshipScene } from './RelationshipScene';
 
 type RelationshipDialogProps = {
@@ -20,6 +20,7 @@ type RelationshipDialogProps = {
 export function RelationshipDialog({ source, target, draft, error, submitting, onChange, onCancel, onCreate }: RelationshipDialogProps) {
   useEscape(onCancel);
 
+  const repeat = canRepeat(draft.kind) && draft.repeat;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (draft.summary.trim() && !submitting) onCreate();
@@ -46,11 +47,26 @@ export function RelationshipDialog({ source, target, draft, error, submitting, o
             <RelationshipScene kind={draft.kind} source={source} target={target} />
             <p aria-live="polite">{describeRelationship(draft.kind, source.data.name, target.data.name)}</p>
           </div>
-          <div className="form-field"><label htmlFor="relationship-summary">Summary</label><textarea id="relationship-summary" autoFocus value={draft.summary} onChange={(event) => onChange({ ...draft, summary: event.target.value })} placeholder={relationshipPrompts[draft.kind]} /></div>
-          <div className="form-field"><label htmlFor="relationship-artifacts">Artifact references</label><input id="relationship-artifacts" value={draft.artifacts} onChange={(event) => onChange({ ...draft, artifacts: event.target.value })} placeholder="plan.md, implementation.diff" /><small>Optional, separated by commas. The branch of {source.data.name} goes with a handoff or a review.</small></div>
-          <p className="simulation-note">{explainDelivery(draft.kind, target.data.name)}</p>
+          {canRepeat(draft.kind) && (
+            <fieldset className="relationship-repeat">
+              <legend className="sr-only">When</legend>
+              <label>
+                <input className="sr-only" type="radio" name="relationship-repeat" checked={draft.repeat} onChange={() => onChange({ ...draft, repeat: true })} aria-label={`Every time ${source.data.name} finishes a turn`} />
+                <Repeat size={17} aria-hidden="true" />
+                <span><strong>Every turn</strong><small>Each time {source.data.name} finishes a turn</small></span>
+              </label>
+              <label>
+                <input className="sr-only" type="radio" name="relationship-repeat" checked={!draft.repeat} onChange={() => onChange({ ...draft, repeat: false })} aria-label="Only once, now" />
+                <Send size={17} aria-hidden="true" />
+                <span><strong>Once</strong><small>Only now, with its last turn</small></span>
+              </label>
+            </fieldset>
+          )}
+          <div className="form-field"><label htmlFor="relationship-summary">{repeat ? 'Instructions' : 'Summary'}</label><textarea id="relationship-summary" autoFocus value={draft.summary} onChange={(event) => onChange({ ...draft, summary: event.target.value })} placeholder={repeat ? `What should ${target.data.name} do each time?` : relationshipPrompts[draft.kind]} /></div>
+          {!repeat && <div className="form-field"><label htmlFor="relationship-artifacts">Artifact references</label><input id="relationship-artifacts" value={draft.artifacts} onChange={(event) => onChange({ ...draft, artifacts: event.target.value })} placeholder="plan.md, implementation.diff" /><small>Optional, separated by commas. The branch and the last turn of {source.data.name} go with a handoff or a review.</small></div>}
+          <p className="simulation-note">{explainDelivery(draft.kind, target.data.name, source.data.name, repeat)}</p>
           {error && <p className="relationship-error" role="alert"><AlertCircle size={15} />{error}</p>}
-          <div className="dialog-actions"><button type="button" onClick={onCancel}>Cancel</button><button className="primary" type="submit" disabled={!draft.summary.trim() || submitting}>{draft.kind === 'dependency' ? 'Add to canvas' : 'Send'}</button></div>
+          <div className="dialog-actions"><button type="button" onClick={onCancel}>Cancel</button><button className="primary" type="submit" disabled={!draft.summary.trim() || submitting}>{draft.kind === 'dependency' ? 'Add to canvas' : repeat ? 'Create' : 'Send'}</button></div>
         </form>
       </section>
     </div>
