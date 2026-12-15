@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { CoordinationEvent } from '../runtime/contract';
 import { fixtureItem } from '../test/fixtures';
-import { applyClaimEvent, applyItemEvent, isOpen, itemActions, itemEdges, itemsOf, mergeItem, parseArtifacts } from './items';
+import { applyClaimEvent, applyItemEvent, isOpen, itemActions, itemEdges, itemsOf, itemsOfRelationship, mergeItem, parseArtifacts, relationshipEdges } from './items';
 
 const base = { schemaVersion: 1 as const, eventId: 'event-1', projectId: 'Project Alpha', projectSequence: 1, sessionId: null, sequence: null, agentId: 'agent-campaign', origin: 'live' as const };
 const changed = (status: 'pending' | 'delivered', occurredAt: string): CoordinationEvent => (
@@ -21,6 +21,20 @@ describe('Coordination items', () => {
   it('keeps the newest state when the answer of a command arrives after a later event', () => {
     const items = applyItemEvent([fixtureItem], changed('delivered', '2026-12-14T10:02:00.000Z'));
     expect(mergeItem(items, { ...fixtureItem, status: 'pending', updatedAt: '2026-12-14T10:01:00.000Z' })).toBe(items);
+  });
+
+  it('keeps the answer and the relationship of what a relationship sent', () => {
+    const created: CoordinationEvent = { ...base, type: 'coordination.created', itemId: 'item-2', kind: 'review', recipientId: 'agent-review', requestedBy: 'relationship', content: 'Check it.', artifacts: [], uncommittedChanges: null, senderRequest: 'Answer 3', senderResponse: '3', relationshipId: 'relationship-1', status: 'pending', occurredAt: fixtureItem.createdAt };
+    const [item] = applyItemEvent([], created);
+    expect(item).toMatchObject({ senderRequest: 'Answer 3', senderResponse: '3', relationshipId: 'relationship-1' });
+    expect(itemsOfRelationship([fixtureItem, item], 'relationship-1')).toEqual([item]);
+  });
+
+  it('draws a relationship that lasts once, also when it ended or is paused', () => {
+    const relationship = { id: 'relationship-1', projectId: 'Project Alpha', kind: 'review' as const, sourceId: 'agent-campaign', targetId: 'agent-review', instructions: 'Check it.', paused: true, createdAt: fixtureItem.createdAt };
+    const sent = { ...fixtureItem, kind: 'review' as const, status: 'pending' as const, relationshipId: relationship.id };
+    expect(itemEdges([sent])).toEqual([]);
+    expect(relationshipEdges([relationship]).map((edge) => [edge.source, edge.target, edge.animated, edge.data?.relationshipId, edge.data?.paused])).toEqual([['agent-campaign', 'agent-review', false, 'relationship-1', true]]);
   });
 
   it('follows the claims', () => {
