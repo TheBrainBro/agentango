@@ -26,6 +26,17 @@ describe('Timeline item', () => {
     expect(container.querySelector('.is-user')).toBeNull();
   });
 
+  it('shows what the sender was asked and answered, and only the result of a notice', () => {
+    render(<ol>
+      <TimelineItem entry={{ id: '1', type: 'user', content: 'Check the result.', received: { itemId: 'item-1', kind: 'review', senderName: 'Test', requestedBy: 'relationship', senderRequest: 'Now answer 3', senderResponse: '3' } }} />
+      <TimelineItem entry={{ id: '2', type: 'user', content: 'Review completed the review item-1 of your last turn.\n\n3 is right.', received: { itemId: 'item-2', kind: 'message', senderName: 'Review', requestedBy: 'system', senderRequest: '', senderResponse: '' } }} />
+    </ol>);
+    expect(screen.getByText('Last turn of Test')).toBeInTheDocument();
+    expect(screen.getByText('Now answer 3')).toBeInTheDocument();
+    expect(screen.getByText('3 is right.')).toBeInTheDocument();
+    expect(screen.queryByText(/item-1 of your last turn/)).not.toBeInTheDocument();
+  });
+
   it('says when a call failed or was rejected without opening it', () => {
     show('command', { status: 'failed', output: 'Exit code 1', truncated: false });
     expect(screen.getByText(/Failed/)).toBeVisible();

@@ -10,6 +10,7 @@ from django.core.exceptions import ValidationError
 from agents.models import (
     Agent,
     CoordinationItem,
+    Message,
     Relationship,
     RuntimeStatus,
     Session,
@@ -133,6 +134,18 @@ class FollowTests(RelationshipTestCase):
             self.assertEqual((item.artifacts, item.uncommitted_changes), (branch, 2))
         self.assertNotEqual(first.chain, second.chain)
         self.assertEqual((self.status(first), self.status(second)), ("delivered", "pending"))
+        received = Message.objects.get(session__agent=self.recipient, role="user")
+        self.assertEqual(
+            received.event.payload["coordination"],
+            {
+                "itemId": str(first.id),
+                "kind": "review",
+                "senderName": "Alpha agent",
+                "requestedBy": "relationship",
+                "senderRequest": "Write the result of 1 + 1",
+                "senderResponse": "Done: Write the result of 1 + 1",
+            },
+        )
         prompt = self.providers[self.recipient.id].client.prompts[-1]
         self.assertIn("Alpha agent was asked:\nWrite the result of 1 + 1", prompt)
         self.assertIn("Done: Write the result of 1 + 1", prompt)

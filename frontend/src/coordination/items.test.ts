@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { CoordinationEvent } from '../runtime/contract';
 import { fixtureItem } from '../test/fixtures';
-import { applyClaimEvent, applyItemEvent, isOpen, itemActions, itemEdges, itemsOf, itemsOfRelationship, mergeItem, parseArtifacts, relationshipEdges } from './items';
+import { applyClaimEvent, applyItemEvent, isOpen, itemActions, itemEdges, itemsOf, itemsOfRelationship, itemText, mergeItem, parseArtifacts, relationshipEdges } from './items';
 
 const base = { schemaVersion: 1 as const, eventId: 'event-1', projectId: 'Project Alpha', projectSequence: 1, sessionId: null, sequence: null, agentId: 'agent-campaign', origin: 'live' as const };
 const changed = (status: 'pending' | 'delivered', occurredAt: string): CoordinationEvent => (
@@ -35,6 +35,14 @@ describe('Coordination items', () => {
     const sent = { ...fixtureItem, kind: 'review' as const, status: 'pending' as const, relationshipId: relationship.id };
     expect(itemEdges([sent])).toEqual([]);
     expect(relationshipEdges([relationship]).map((edge) => [edge.source, edge.target, edge.animated, edge.data?.relationshipId, edge.data?.paused])).toEqual([['agent-campaign', 'agent-review', false, 'relationship-1', true]]);
+  });
+
+  it('does not draw the results that Agentango reports, and shows only the result', () => {
+    const notice = { ...fixtureItem, kind: 'message' as const, status: 'pending' as const, requestedBy: 'system' as const, content: 'Review completed your review item-1.\n\nIt is right.' };
+    expect(itemEdges([notice])).toEqual([]);
+    expect(itemText(notice.content, 'system')).toBe('It is right.');
+    expect(itemText('The user did not allow your review item-1.', 'system')).toBe('The user did not allow your review item-1.');
+    expect(itemText('Line\n\nLine', 'user')).toBe('Line\n\nLine');
   });
 
   it('follows the claims', () => {
