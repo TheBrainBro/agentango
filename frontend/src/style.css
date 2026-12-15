@@ -1208,17 +1208,33 @@ html[data-theme='light'] .onboarding-form label {
 .relationship-kinds label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .relationship-repeat {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 18px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
   margin: 0;
   border: 0;
   padding: 0;
-  font-size: 13px;
 }
 
-.relationship-repeat label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
-.relationship-repeat input { accent-color: var(--accent); margin: 0; }
+.relationship-repeat label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  border: 1px solid #e3ddea;
+  border-radius: 11px;
+  padding: 11px 13px;
+  cursor: pointer;
+}
+
+.relationship-repeat label > svg { flex: none; }
+.relationship-repeat label span { display: grid; gap: 2px; min-width: 0; }
+.relationship-repeat label strong { font-size: 13px; }
+.relationship-repeat label small { font-weight: 400; line-height: 1.35; }
+.relationship-repeat label:hover { background: #f5f2f8; }
+.relationship-repeat label:has(:checked) { border-color: var(--accent); background: var(--violet-soft); color: var(--violet); }
+.relationship-repeat label:has(:checked) small { color: inherit; opacity: .8; }
+.relationship-repeat label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .relationship-runs { display: grid; gap: 10px; }
 .relationship-instructions { white-space: pre-wrap; }
@@ -1334,14 +1350,14 @@ html[data-theme='dark'] .canvas-notice {
   color: #e7bd70;
 }
 
-html:not([data-theme]) .relationship-kinds label,
-html[data-theme='dark'] .relationship-kinds label { border-color: #3b3149; }
+html:not([data-theme]) :is(.relationship-kinds, .relationship-repeat) label,
+html[data-theme='dark'] :is(.relationship-kinds, .relationship-repeat) label { border-color: #3b3149; }
 
-html:not([data-theme]) .relationship-kinds label:hover,
-html[data-theme='dark'] .relationship-kinds label:hover { background: #291f36; }
+html:not([data-theme]) :is(.relationship-kinds, .relationship-repeat) label:hover,
+html[data-theme='dark'] :is(.relationship-kinds, .relationship-repeat) label:hover { background: #291f36; }
 
-html:not([data-theme]) .relationship-kinds label:has(:checked),
-html[data-theme='dark'] .relationship-kinds label:has(:checked) { border-color: var(--accent); background: var(--violet-soft); color: var(--violet); }
+html:not([data-theme]) :is(.relationship-kinds, .relationship-repeat) label:has(:checked),
+html[data-theme='dark'] :is(.relationship-kinds, .relationship-repeat) label:has(:checked) { border-color: var(--accent); background: var(--violet-soft); color: var(--violet); }
 
 html:not([data-theme]) .relationship-explanation,
 html[data-theme='dark'] .relationship-explanation { background: #17111f; }

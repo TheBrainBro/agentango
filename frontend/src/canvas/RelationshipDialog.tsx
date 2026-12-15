@@ -1,4 +1,4 @@
-import { AlertCircle, X } from 'lucide-react';
+import { AlertCircle, Repeat, Send, X } from 'lucide-react';
 import type { FormEvent } from 'react';
 
 import { useEscape } from '../menu/useEscape';
@@ -50,8 +50,16 @@ export function RelationshipDialog({ source, target, draft, error, submitting, o
           {canRepeat(draft.kind) && (
             <fieldset className="relationship-repeat">
               <legend className="sr-only">When</legend>
-              <label><input type="radio" name="relationship-repeat" checked={draft.repeat} onChange={() => onChange({ ...draft, repeat: true })} />Every time {source.data.name} finishes a turn</label>
-              <label><input type="radio" name="relationship-repeat" checked={!draft.repeat} onChange={() => onChange({ ...draft, repeat: false })} />Only once, now</label>
+              <label>
+                <input className="sr-only" type="radio" name="relationship-repeat" checked={draft.repeat} onChange={() => onChange({ ...draft, repeat: true })} aria-label={`Every time ${source.data.name} finishes a turn`} />
+                <Repeat size={17} aria-hidden="true" />
+                <span><strong>Every turn</strong><small>Each time {source.data.name} finishes a turn</small></span>
+              </label>
+              <label>
+                <input className="sr-only" type="radio" name="relationship-repeat" checked={!draft.repeat} onChange={() => onChange({ ...draft, repeat: false })} aria-label="Only once, now" />
+                <Send size={17} aria-hidden="true" />
+                <span><strong>Once</strong><small>Only now, with its last turn</small></span>
+              </label>
             </fieldset>
           )}
           <div className="form-field"><label htmlFor="relationship-summary">{repeat ? 'Instructions' : 'Summary'}</label><textarea id="relationship-summary" autoFocus value={draft.summary} onChange={(event) => onChange({ ...draft, summary: event.target.value })} placeholder={repeat ? `What should ${target.data.name} do each time?` : relationshipPrompts[draft.kind]} /></div>
