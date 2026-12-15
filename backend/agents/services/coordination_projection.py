@@ -53,6 +53,11 @@ def _item_created(event, payload):
         content=payload["content"],
         artifacts=payload["artifacts"],
         uncommitted_changes=payload["uncommittedChanges"],
+        # Events of version 1 before relationships do not have them.
+        sender_request=payload.get("senderRequest", ""),
+        sender_response=payload.get("senderResponse", ""),
+        relationship_id=payload.get("relationshipId"),
+        chain=payload.get("chain"),
         status=payload["status"],
         created_at=event.occurred_at,
         updated_at=event.occurred_at,

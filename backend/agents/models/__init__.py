@@ -6,6 +6,7 @@ from .coordination import (
     CoordinationItem,
     CoordinationKind,
     CoordinationStatus,
+    Relationship,
     TaskClaim,
 )
 from .environment import Environment, EnvironmentGraph, EnvironmentTransition
@@ -46,6 +47,7 @@ __all__ = [
     "ProjectStatus",
     "Question",
     "QuestionStatus",
+    "Relationship",
     "Repository",
     "RepositoryStatus",
     "RuntimeStatus",

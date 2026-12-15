@@ -136,11 +136,11 @@ export function AgentCreationDialog({
               />
               <PreferencePicker preferences={draft} models={selectedProvider?.configuration.models ?? []} onChange={({ model, reasoningEffort, approvalMode }) => onChange({ ...draft, model, reasoningEffort, approvalMode })} />
             </div>
-            {errors.instruction && (
+            {errors.instruction ? (
               <span id="agent-instruction-error" className="field-error" role="alert">
                 {errors.instruction}
               </span>
-            )}
+            ) : <small>Optional. Without it, the agent waits for you or for work from other agents.</small>}
           </div>
           <div className="form-pair">
             <div className="form-field">

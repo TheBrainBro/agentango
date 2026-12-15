@@ -13,6 +13,7 @@ from agents.models import (
     Message,
     Project,
     Question,
+    Relationship,
     Repository,
     Session,
     TaskClaim,
@@ -289,6 +290,9 @@ class CoordinationItemSerializer(serializers.ModelSerializer):
     recipientId = serializers.UUIDField(source="recipient_id")
     requestedBy = serializers.CharField(source="requested_by")
     uncommittedChanges = serializers.IntegerField(source="uncommitted_changes")
+    senderRequest = serializers.CharField(source="sender_request")
+    senderResponse = serializers.CharField(source="sender_response")
+    relationshipId = serializers.UUIDField(source="relationship_id")
     createdAt = serializers.DateTimeField(source="created_at")
     updatedAt = serializers.DateTimeField(source="updated_at")
 
@@ -304,10 +308,33 @@ class CoordinationItemSerializer(serializers.ModelSerializer):
             "content",
             "artifacts",
             "uncommittedChanges",
+            "senderRequest",
+            "senderResponse",
+            "relationshipId",
             "status",
             "note",
             "createdAt",
             "updatedAt",
+        )
+
+
+class RelationshipSerializer(serializers.ModelSerializer):
+    projectId = serializers.UUIDField(source="project_id")
+    sourceId = serializers.UUIDField(source="source_id")
+    targetId = serializers.UUIDField(source="target_id")
+    createdAt = serializers.DateTimeField(source="created_at")
+
+    class Meta:
+        model = Relationship
+        fields = (
+            "id",
+            "projectId",
+            "kind",
+            "sourceId",
+            "targetId",
+            "instructions",
+            "paused",
+            "createdAt",
         )
 
 

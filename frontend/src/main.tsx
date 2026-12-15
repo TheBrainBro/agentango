@@ -21,18 +21,20 @@ import '@xyflow/react/dist/style.css';
 import './style.css';
 
 import { AgentCanvas, type CanvasContextMenu as ContextMenu } from './canvas/AgentCanvas';
+import { LastingRelationshipDetails } from './canvas/LastingRelationshipDetails';
 import { RelationshipDetails } from './canvas/RelationshipDetails';
 import { defaultViewport, loadLocalCanvas, saveLocalCanvas } from './canvas/localStorage';
 import { RelationshipDialog } from './canvas/RelationshipDialog';
 import {
+  canRepeat,
   createRelationshipEdge,
   emptyRelationshipDraft,
   validateRelationship,
   type RelationshipDraft,
 } from './canvas/relationship';
 import { CoordinationDialog } from './coordination/CoordinationDialog';
-import { applyClaimEvent, applyItemEvent, involves, itemEdges, mergeItem, parseArtifacts } from './coordination/items';
-import type { CoordinationItem, ItemAction, TaskClaim } from './types/coordination';
+import { applyClaimEvent, applyItemEvent, involves, itemEdges, itemsOfRelationship, mergeItem, parseArtifacts, relationshipEdges } from './coordination/items';
+import type { CoordinationItem, ItemAction, Relationship, TaskClaim } from './types/coordination';
 import { Dancer } from './brand/Dancer';
 import { Logo } from './brand/Logo';
 import { AgentCreationDialog } from './agents/AgentCreationDialog';
@@ -89,6 +91,8 @@ function App() {
   const [edges, setEdges] = useState<AgentEdge[]>([]);
   const [items, setItems] = useState<CoordinationItem[]>([]);
   const [claims, setClaims] = useState<TaskClaim[]>([]);
+  const [relationships, setRelationships] = useState<Relationship[]>([]);
+  const [changingRelationship, setChangingRelationship] = useState(false);
   const [viewport, setViewport] = useState(defaultViewport);
   const [selected, setSelected] = useState<string | null>(initialNavigation.selectedAgentId);
   const [selectedAction, setSelectedAction] = useState<string | null>(initialNavigation.selectedActionId);
@@ -187,10 +191,10 @@ function App() {
   );
   const filteredEdges = useMemo(() => {
     const visibleIds = new Set(filteredNodes.map((node) => node.id));
-    return [...edges, ...itemEdges(items)].filter(
+    return [...edges, ...relationshipEdges(relationships), ...itemEdges(items)].filter(
       (edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target),
     );
-  }, [edges, filteredNodes, items]);
+  }, [edges, filteredNodes, items, relationships]);
   const agentSummaries = useMemo(() => new Map(nodes.map((node) => [node.id, { name: node.data.name, busy: isBusy(node.data) }])), [nodes]);
   // From every project, so nothing is missed while another project is selected.
   const inboxItems = useMemo(() => getInboxItems(nodes, items), [items, nodes]);
@@ -214,6 +218,7 @@ function App() {
       setEdges(localCanvas.edges);
       setItems(bootstraps.flatMap((bootstrap) => bootstrap.coordination));
       setClaims(bootstraps.flatMap((bootstrap) => bootstrap.claims));
+      setRelationships(bootstraps.flatMap((bootstrap) => bootstrap.relationships ?? []));
       setViewport(localCanvas.viewport);
       setLocalLoaded(true);
       setProject((current) => current === ALL_PROJECTS || availableProjects.some((item) => item.id === current) ? current : ALL_PROJECTS);
@@ -315,6 +320,8 @@ function App() {
         // Stay in the project on screen when the agent belongs to it.
         setProject((current) => current === bootstrap.project.id ? current : ALL_PROJECTS);
         openAgent(created.id);
+        // Without a first task it waits, for the user or for the work of another agent.
+        if (!draft.instruction.trim()) return;
         startingAgents.current.add(created.id);
         const session = await runtime.start({ projectId: bootstrap.project.id, agentId: created.id, provider: created.provider, instruction: draft.instruction.trim() })
           .finally(() => startingAgents.current.delete(created.id));
@@ -418,6 +425,7 @@ function App() {
       setEdges((current) => current.filter((edge) => !removed.has(edge.source) && !removed.has(edge.target)));
       setItems((current) => current.filter((item) => item.projectId !== projectId));
       setClaims((current) => current.filter((claim) => claim.projectId !== projectId));
+      setRelationships((current) => current.filter((relationship) => relationship.projectId !== projectId));
       setProject((current) => current === projectId ? ALL_PROJECTS : current);
       setSelected((current) => current && removed.has(current) ? null : current);
     }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
@@ -484,6 +492,44 @@ function App() {
       .finally(() => setSendingRelationship(false));
   };
 
+  const createLastingRelationship = ({ source, target }: Connection, kind: Relationship['kind']) => {
+    const sender = nodes.find((node) => node.id === source);
+    if (!sender || !target || sendingRelationship) return;
+    setRelationshipError(null);
+    setSendingRelationship(true);
+    void api.createRelationship(sender.data.project, { kind, sourceId: sender.id, targetId: target, instructions: relationshipDraft.summary.trim() })
+      .then((created) => {
+        setRelationships((current) => [...current, created]);
+        setPendingConnection(null);
+        setRelationshipDraft(emptyRelationshipDraft);
+      })
+      .catch((error: unknown) => setRelationshipError(runtimeErrorMessage(error)))
+      .finally(() => setSendingRelationship(false));
+  };
+
+  const pauseRelationship = (relationship: Relationship, paused: boolean) => {
+    setRuntimeError(null);
+    setChangingRelationship(true);
+    void api.changeRelationship(relationship.projectId, relationship.id, { paused })
+      .then((changed) => setRelationships((current) => current.map((candidate) => candidate.id === changed.id ? changed : candidate)))
+      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)))
+      .finally(() => setChangingRelationship(false));
+  };
+
+  const deleteLastingRelationship = (relationship: Relationship) => {
+    setRuntimeError(null);
+    setChangingRelationship(true);
+    void api.deleteRelationship(relationship.projectId, relationship.id)
+      .then(() => {
+        setRelationships((current) => current.filter((candidate) => candidate.id !== relationship.id));
+        // What it sent stays, without it.
+        setItems((current) => current.map((item) => item.relationshipId === relationship.id ? { ...item, relationshipId: null } : item));
+        setEdgeInfo(null);
+      })
+      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)))
+      .finally(() => setChangingRelationship(false));
+  };
+
   const changeItem = (itemId: string, action: ItemAction) => {
     const target = items.find((item) => item.id === itemId);
     if (!target) return;
@@ -507,8 +553,9 @@ function App() {
 
   const createPendingRelationship = () => {
     if (!pendingConnection) return;
-    if (relationshipDraft.kind !== 'dependency') {
-      sendRelationship(pendingConnection, relationshipDraft.kind);
+    if (canRepeat(relationshipDraft.kind)) {
+      if (relationshipDraft.repeat) createLastingRelationship(pendingConnection, relationshipDraft.kind);
+      else sendRelationship(pendingConnection, relationshipDraft.kind);
       return;
     }
     const error = validateRelationship(pendingConnection, relationshipDraft.kind, nodes, edges);
@@ -612,6 +659,7 @@ function App() {
     setEdges((current) => current.filter((edge) => edge.source !== agentId && edge.target !== agentId));
     setItems((current) => current.filter((item) => !involves(item, agentId)));
     setClaims((current) => current.filter((claim) => claim.agentId !== agentId));
+    setRelationships((current) => current.filter((relationship) => relationship.sourceId !== agentId && relationship.targetId !== agentId));
     setSelected((current) => current === agentId ? null : current);
     setSelectedAction(null);
     setInspectorOpen(false);
@@ -899,7 +947,22 @@ function App() {
       })()}
       {settings && <SettingsDialog theme={theme} sound={sound} onThemeChange={setTheme} onSoundChange={changeSound} onClose={() => setSettings(false)} />}
       {edgeInfo?.data?.itemId && <CoordinationDialog item={items.find((item) => item.id === edgeInfo.data?.itemId)} agents={agentSummaries} onAction={(itemId, action) => { closeRelationship(); changeItem(itemId, action); }} onClose={closeRelationship} />}
-      {edgeInfo && !edgeInfo.data?.itemId && <RelationshipDetails edge={edgeInfo} agents={nodes} onDelete={() => deleteRelationship(edgeInfo.id)} onClose={closeRelationship} />}
+      {edgeInfo?.data?.relationshipId && (() => {
+        const relationship = relationships.find((candidate) => candidate.id === edgeInfo.data?.relationshipId);
+        return relationship ? (
+          <LastingRelationshipDetails
+            relationship={relationship}
+            runs={itemsOfRelationship(items, relationship.id)}
+            agents={agentSummaries}
+            busy={changingRelationship}
+            onPause={(paused) => pauseRelationship(relationship, paused)}
+            onDelete={() => deleteLastingRelationship(relationship)}
+            onAction={changeItem}
+            onClose={closeRelationship}
+          />
+        ) : null;
+      })()}
+      {edgeInfo && !edgeInfo.data?.itemId && !edgeInfo.data?.relationshipId && <RelationshipDetails edge={edgeInfo} agents={nodes} onDelete={() => deleteRelationship(edgeInfo.id)} onClose={closeRelationship} />}
     </div>
   );
 }

@@ -33,14 +33,14 @@ export function RelationshipEdge({
 
   return (
     <>
-      <BaseEdge id={id} path={path} markerEnd={markerEnd} className={`relationship-path kind-${kind}`} />
+      <BaseEdge id={id} path={path} markerEnd={markerEnd} className={`relationship-path kind-${kind} ${data?.paused ? 'paused' : ''}`} />
       <EdgeLabelRenderer>
         <div
-          className={`relationship-label kind-${kind} ${selected ? 'selected' : ''} ${data?.waitsForUser ? 'waits-for-user' : ''}`}
+          className={`relationship-label kind-${kind} ${selected ? 'selected' : ''} ${data?.waitsForUser ? 'waits-for-user' : ''} ${data?.paused ? 'paused' : ''}`}
           style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
         >
           <Icon size={12} />
-          {relationshipLabels[kind]}{data?.waitsForUser && <span className="sr-only">, waiting for you</span>}
+          {relationshipLabels[kind]}{data?.waitsForUser && <span className="sr-only">, waiting for you</span>}{data?.paused && <span className="sr-only">, paused</span>}
         </div>
       </EdgeLabelRenderer>
     </>

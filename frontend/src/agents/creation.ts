@@ -37,7 +37,6 @@ export function validateAgentDraft(draft: AgentDraft): AgentDraftErrors {
   if (!draft.provider.trim()) errors.provider = 'Choose an available provider.';
   if (!draft.project.trim()) errors.project = 'Choose a project.';
   if (!draft.repository.trim()) errors.repository = 'Choose a codebase.';
-  if (!draft.instruction.trim()) errors.instruction = 'Describe the first task.';
 
   return errors;
 }

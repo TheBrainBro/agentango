@@ -36,6 +36,8 @@ class CoordinationActor(models.TextChoices):
     USER = "user", "User"
     AGENT = "agent", "Agent"
     SYSTEM = "system", "System"
+    # A relationship that the user created sends it on its own when a turn ends.
+    RELATIONSHIP = "relationship", "Relationship"
 
 
 class ArtifactKind(models.TextChoices):
@@ -67,9 +69,24 @@ class CoordinationItem(models.Model):
     artifacts = models.JSONField(default=list, blank=True)
     # What was not committed in the folder of the sender, if it is known.
     uncommitted_changes = models.PositiveIntegerField(null=True, blank=True)
+    # What the sender was asked in its last turn, and what it answered, so the recipient sees the
+    # work and can judge it.
+    sender_request = models.TextField(blank=True)
+    sender_response = models.TextField(blank=True)
     status = models.CharField(max_length=16, choices=CoordinationStatus)
     # What the last change of status said: a result, or the reason.
     note = models.TextField(blank=True)
+    # The relationship that sent it, while it exists.
+    relationship = models.ForeignKey(
+        "Relationship",
+        on_delete=models.SET_NULL,
+        related_name="items",
+        null=True,
+        blank=True,
+    )
+    # The work that began with one message of the user. Each relationship sends one item in it at
+    # most, so a cycle of relationships ends.
+    chain = models.UUIDField(null=True, blank=True)
     created_at = models.DateTimeField()
     updated_at = models.DateTimeField()
     objects = ProjectScopedManager()
@@ -77,6 +94,7 @@ class CoordinationItem(models.Model):
     class Meta:
         ordering = ["project_id", "created_at", "id"]
         indexes = [
+            models.Index(fields=["relationship", "chain"], name="coordination_chain_idx"),
             models.Index(
                 fields=["recipient", "created_at"],
                 condition=Q(status="pending"),
@@ -98,6 +116,49 @@ class CoordinationItem(models.Model):
             raise ValidationError({"recipient": "Choose the agent that receives this."})
         if self.recipient_id and self.kind == CoordinationKind.BLOCKER:
             raise ValidationError({"recipient": "A blocker is for the user."})
+
+
+class Relationship(models.Model):
+    """An arrow of the canvas that lasts: each time its source ends a turn well, its target gets
+    a message, a handoff or a review with the last answer of the source.
+
+    It is a setting of the user, like an agent, so it changes without events. What it sends is
+    recorded as any other item."""
+
+    KINDS = (CoordinationKind.MESSAGE, CoordinationKind.HANDOFF, CoordinationKind.REVIEW)
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="relationships")
+    kind = models.CharField(max_length=16, choices=CoordinationKind)
+    source = models.ForeignKey(Agent, on_delete=models.CASCADE, related_name="outgoing")
+    target = models.ForeignKey(Agent, on_delete=models.CASCADE, related_name="incoming")
+    # What the user asks the target to do each time.
+    instructions = models.TextField()
+    paused = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    objects = ProjectScopedManager()
+
+    class Meta:
+        ordering = ["project_id", "created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["source", "target", "kind"],
+                name="relationship_unique_kind",
+                violation_error_message="This relationship already exists.",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.kind not in self.KINDS:
+            raise ValidationError({"kind": "Choose message, handoff or review."})
+        if self.source_id and self.source.project_id != self.project_id:
+            raise ValidationError({"source": "The agent must belong to this project."})
+        if self.target_id and self.target.project_id != self.project_id:
+            raise ValidationError({"target": "The agent must belong to this project."})
+        if self.source_id and self.source_id == self.target_id:
+            raise ValidationError({"target": "An agent cannot relate to itself."})
 
 
 class Artifact(models.Model):

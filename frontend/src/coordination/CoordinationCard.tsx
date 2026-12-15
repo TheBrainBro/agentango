@@ -28,8 +28,15 @@ export function CoordinationCard({ item, agents, onAction }: CoordinationCardPro
         <span>{nameOf(item.senderId)} → {nameOf(item.recipientId)}</span>
         <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</time>
       </div>
-      <p className="coordination-status">{describeItemStatus(item, nameOf(item.recipientId), busy)}{item.requestedBy === 'user' && ' · Sent by you'}</p>
+      <p className="coordination-status">{describeItemStatus(item, nameOf(item.recipientId), busy)}{item.requestedBy === 'user' && ' · Sent by you'}{item.requestedBy === 'relationship' && ' · Sent on its own'}</p>
       <p className="coordination-content">{item.content}</p>
+      {(item.senderRequest || item.senderResponse) && (
+        <details className="sender-response">
+          <summary>Last turn of {nameOf(item.senderId)}</summary>
+          {item.senderRequest && <p><strong>Asked:</strong> {item.senderRequest}</p>}
+          {item.senderResponse && <p><strong>Answered:</strong> {item.senderResponse}</p>}
+        </details>
+      )}
       {item.artifacts.length > 0 && (
         <ul className="artifact-list" aria-label="Artifacts">
           {item.artifacts.map((artifact, index) => {

@@ -24,6 +24,7 @@ from agents.models.session import TERMINAL_RUNTIME_STATUSES
 from agents.services.active_session import require_no_other_active_session
 from agents.services.coordination import next_work
 from agents.services.event_writer import EventInput, append_events
+from agents.services.relationships import follow_relationships
 from agents.services.runtime_simulator import (
     cancel_simulated_session,
     resolve_simulated_approval,
@@ -173,6 +174,30 @@ def deliver_work_soon(project_id, agent_id):
             logger.warning("Work still waits for agent %s: %s", agent_id, " ".join(error.messages))
         except Exception:
             logger.exception("Could not give its work to agent %s", agent_id)
+        finally:
+            connection.close()
+
+    return _deliveries.submit(run)
+
+
+def follow_relationships_soon(*, project_id, agent_id, session_id, item_id, command_id):
+    """Send what the relationships of an agent ask for after its turn, without waiting: it runs
+    Git. The agents that get a handoff or a review start when they are free."""
+
+    def run():
+        try:
+            sent = follow_relationships(
+                project_id=project_id,
+                agent_id=agent_id,
+                session_id=session_id,
+                command_id=command_id,
+                item_id=item_id,
+            )
+            work = [item for item in sent if item.kind != CoordinationKind.MESSAGE]
+            for recipient_id in {item.recipient_id for item in work}:
+                deliver_work_soon(project_id, recipient_id)
+        except Exception:
+            logger.exception("Could not follow the relationships of agent %s", agent_id)
         finally:
             connection.close()
 
@@ -519,6 +544,13 @@ def _connect(session, instruction, command_id, resume=False, item_id=None):
             Preferences.of(agent),
         )
         provider.on_work_waiting = lambda: deliver_work_soon(session.project_id, agent.id)
+        provider.on_turn_completed = lambda item_id, command_id: follow_relationships_soon(
+            project_id=session.project_id,
+            agent_id=agent.id,
+            session_id=session.id,
+            item_id=item_id,
+            command_id=command_id,
+        )
         return provider
 
     def start(provider):

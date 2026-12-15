@@ -22,6 +22,8 @@ from .views import (
     ProjectListView,
     ProviderListView,
     QuestionResolutionView,
+    RelationshipDetailView,
+    RelationshipListView,
     RepositoryDetailView,
     RepositoryListView,
     RepositoryWorktreesView,
@@ -111,6 +113,11 @@ urlpatterns = [
     path(
         "projects/<uuid:project_id>/coordination/<uuid:item_id>/",
         CoordinationItemView.as_view(),
+    ),
+    path("projects/<uuid:project_id>/relationships/", RelationshipListView.as_view()),
+    path(
+        "projects/<uuid:project_id>/relationships/<uuid:relationship_id>/",
+        RelationshipDetailView.as_view(),
     ),
     path(
         "projects/<uuid:project_id>/claims/<uuid:claim_id>/release/",

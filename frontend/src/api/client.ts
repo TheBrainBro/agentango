@@ -1,8 +1,8 @@
-import type { ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, ProjectBootstrap, RepositoryWorktrees, WorktreeRemoval } from './contracts';
+import type { ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, ProjectBootstrap, RepositoryWorktrees, WorktreeRemoval } from './contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { RuntimeEvent } from '../runtime/contract';
 import type { AgentWorkspace, WorkspaceMode } from '../types/canvas';
-import type { ItemAction } from '../types/coordination';
+import type { ItemAction, Relationship } from '../types/coordination';
 
 const API_BASE = '/api/v1';
 const PAGE_SIZE = 500;
@@ -50,6 +50,9 @@ export class AgentangoApi {
   resolveQuestion(projectId: string, questionId: string, reply: { resolution: 'answered'; answers: string[][] } | { resolution: 'skipped' }, commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/questions/${questionId}/resolve/`, { ...reply, commandId }); }
   sendItem(projectId: string, item: NewItem): Promise<ItemResponse> { return this.mutate(`/projects/${projectId}/coordination/`, item); }
   changeItem(projectId: string, itemId: string, action: ItemAction): Promise<ItemResponse> { return this.mutate(`/projects/${projectId}/coordination/${itemId}/`, { action }); }
+  createRelationship(projectId: string, relationship: NewRelationship): Promise<Relationship> { return this.mutate(`/projects/${projectId}/relationships/`, relationship); }
+  changeRelationship(projectId: string, relationshipId: string, change: { paused?: boolean; instructions?: string }): Promise<Relationship> { return this.mutate(`/projects/${projectId}/relationships/${relationshipId}/`, change, 'PATCH'); }
+  deleteRelationship(projectId: string, relationshipId: string): Promise<void> { return this.mutate(`/projects/${projectId}/relationships/${relationshipId}/`, undefined, 'DELETE'); }
   releaseClaim(projectId: string, claimId: string): Promise<void> { return this.mutate(`/projects/${projectId}/claims/${claimId}/release/`, {}); }
   streamUrl(cursors: { projectId: string; after: number }[]): string { return `${API_BASE}/events/stream/?${cursors.map(({ projectId, after }) => `after=${projectId}:${after}`).join('&')}`; }
   private async mutate<T>(path: string, body: unknown, method = 'POST'): Promise<T> {

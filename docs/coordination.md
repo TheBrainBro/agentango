@@ -24,7 +24,13 @@ references to artifacts.
 | `blocker` | the user | To unblock the agent that sends it |
 
 The user can also send messages, handoffs and reviews in the name of an agent. `requestedBy` says who
-did it: `user`, `agent`, or `system` for the results that Agentango reports.
+did it: `user`, `agent`, `relationship` for what a [relationship](#relationships) sends on its own, or
+`system` for the results that Agentango reports.
+
+A handoff or a review that the user or a relationship sends carries the last turn of the agent that
+sends it: `senderRequest`, what it was asked, and `senderResponse`, what it answered. The recipient
+never sees the conversation of the other agent, the work can be only in that answer, with nothing in
+the branch, and an answer cannot be judged without its question.
 
 ### Status
 
@@ -36,8 +42,8 @@ requested --> pending --> delivered --> accepted --> completed
 
 - `requested`: it waits for the user. An agent cannot put another one to work on its own, so this is
   where its handoffs and reviews begin. Blockers and reviews for the user go from here to `completed`.
-- `pending`: it waits until its agent can receive it. What the user sends, and every message, begins
-  here.
+- `pending`: it waits until its agent can receive it. What the user or a relationship sends, and every
+  message, begins here.
 - `delivered`: the agent has it. A message ends here. The user can send a handoff again, which takes it
   back to `pending`. Nothing is repeated on its own.
 - `accepted`, `rejected` and `completed`: what the agent that received it answers. The last two need a
@@ -65,6 +71,29 @@ When a handoff or a review is declined, rejected or completed, the agent that as
 message. If the user sent it in its name, it does not.
 
 `services/coordination_projection.py` has the table of changes, and any other one is rejected.
+
+## Relationships
+
+A `Relationship` is an arrow of the canvas that lasts, until the user deletes it. It has a kind
+(`message`, `handoff` or `review`), a source, a target and the instructions of the user. Each time its
+source ends a turn well, Agentango sends an item to the target, with the instructions as its content,
+that turn as `senderRequest` and `senderResponse` and, except in a message, the branch. The user created
+it, so the item does not wait for the user: it begins `pending`, and a handoff or a review starts the
+target when it is free.
+
+- A turn that fails, that the user stops, or that ends the conversation sends nothing. Neither do the
+  turns that Claude Code begins on its own, after a task in the background.
+- The result of a handoff or a review goes back to the source as a message, which says that the user
+  set it up and the source did not ask for it. It starts no turn.
+- Each item has a `chain`: the work that began with one message of the user. A turn that a handoff or a
+  review began belongs to the chain of that item, so A to B and B to C run one after the other. Each
+  relationship sends once in a chain at most, so a cycle like A to B and B to A ends.
+- A paused relationship sends nothing until the user resumes it.
+- Deleting it does not cancel what it already sent: the agent that received it finishes. Archiving or
+  deleting one of its agents deletes it.
+
+A relationship is a setting of the user, like an agent, so it changes without events. What it sends is
+recorded as any other item. A dependency is still only a drawing of the browser.
 
 ## Artifacts
 
@@ -112,7 +141,7 @@ agent waits for the user anyway.
 
 | Event | When |
 | --- | --- |
-| `coordination.created` | An item is sent, with all of its fields |
+| `coordination.created` | An item is sent, with all of its fields, also `senderRequest`, `senderResponse`, `relationshipId` and `chain` |
 | `coordination.status_changed` | With `previousStatus`, `status`, `by` and `note` |
 | `artifact.published` | An agent shares an artifact |
 | `task.claimed`, `task.released` | An issue is reserved or released |

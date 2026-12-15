@@ -25,7 +25,7 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET events/stream/` | Live events of the projects in `after` |
 | `GET, POST projects/` | List or create projects. With `localPath`, the folder of its code, it also adds the codebase, or creates nothing if the folder does not exist |
 | `GET, PATCH, DELETE projects/{id}/` | Read, change or delete a project. `PATCH` with `localPath` changes its folder, or adds the first one, and fails while one of its conversations is open or an agent that is not archived has a worktree of the current folder. `DELETE` also removes its agents and their history, fails while one of them works, and never touches the folder or the worktrees |
-| `GET projects/{id}/bootstrap/` | Everything needed to draw the project, the current session of each agent, which is the open one or the last that ended, the last 500 events of each of those sessions with the results of their tools, the `coordination` items that are open and the last 100 that ended, the `claims`, and the `cursor` |
+| `GET projects/{id}/bootstrap/` | Everything needed to draw the project, the current session of each agent, which is the open one or the last that ended, the last 500 events of each of those sessions with the results of their tools, the `coordination` items that are open and the last 100 that ended, the `claims`, the `relationships`, and the `cursor` |
 | `GET, POST projects/{id}/repositories/` | List or add codebases. Filter: `status` |
 | `GET projects/{id}/repositories/{id}/` | One codebase |
 | `GET projects/{id}/repositories/{id}/worktrees/` | Whether agents can have their own worktree of it: `available`, or the `reason` why not, `currentBranch` (`null` without one), `branches` and the number of `uncommittedChanges` |
@@ -47,9 +47,12 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET projects/{id}/approvals/` | Approvals. Filters: `pending=true`, `agentId`, `sessionId` |
 | `POST projects/{id}/approvals/{id}/resolve/` | Answer with `resolution` (`approved` or `rejected`) and `commandId` |
 | `POST projects/{id}/questions/{id}/resolve/` | Answer with `resolution` (`answered` or `skipped`), `commandId` and, to answer, `answers`: a list of texts for each question, in order |
-| `POST projects/{id}/coordination/` | Send work from one agent to another in the name of the user: `commandId`, `kind` (`message`, `handoff` or `review`), `senderId`, `recipientId`, `content` and `artifacts`, each one with `kind`, `reference` and an optional `title` |
+| `POST projects/{id}/coordination/` | Send work from one agent to another in the name of the user: `commandId`, `kind` (`message`, `handoff` or `review`), `senderId`, `recipientId`, `content` and `artifacts`, each one with `kind`, `reference` and an optional `title`. A handoff or a review also carries the branch and the last turn of the sender, as `senderRequest` and `senderResponse` |
 | `POST projects/{id}/coordination/{id}/` | Change an item with `action`: `approve`, `decline`, `cancel`, `complete`, `resend`, or `deliver` to try again now. `note` is optional |
 | `POST projects/{id}/claims/{id}/release/` | Release an issue that an agent claimed |
+| `POST projects/{id}/relationships/` | Create a [relationship that lasts](coordination.md#relationships): `kind` (`message`, `handoff` or `review`), `sourceId`, `targetId` and `instructions` |
+| `PATCH projects/{id}/relationships/{id}/` | Change its `instructions`, or pause it and resume it with `paused` |
+| `DELETE projects/{id}/relationships/{id}/` | Delete it. What it already sent goes on |
 | `GET projects/{id}/environment-graphs/` | Environments and their transitions |
 
 The two commands of [coordination items](coordination.md) return the `item` and a `problem`: the reason

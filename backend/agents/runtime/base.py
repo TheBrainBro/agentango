@@ -89,6 +89,8 @@ class SessionProvider:
         self.commands = None
         # Called when a turn ends and another agent left work for this one.
         self.on_work_waiting = None
+        # Called with the item that began a turn, if any, and its command, after it ended well.
+        self.on_turn_completed = None
 
     async def start(self, instruction, command_id, resume_id=None, item_id=None):
         """Open the conversation with an instruction, or with the work of another agent."""
@@ -338,9 +340,9 @@ class SessionProvider:
             instruction = "\n\n".join([*received, *([instruction] if instruction else [])])
         # Nothing can wait between these two, or a change in the middle would be lost.
         await self._use_preferences()
-        await self._turn(instruction, command_id)
+        await self._turn(instruction, command_id, item_id)
 
-    async def _turn(self, instruction, command_id):
+    async def _turn(self, instruction, command_id, item_id=None):
         """Run the turn, unless the user ended it while the provider was getting ready."""
         if self.cancelled:
             return
@@ -353,6 +355,18 @@ class SessionProvider:
             await self._run_turn(instruction, command_id)
         finally:
             self.turn_running = False
+        # A turn that failed raised. One that the user stopped or ended gives nobody work.
+        if not (self.stopping or self.cancelled or self.finished):
+            self._turn_completed(item_id, command_id)
+
+    def _turn_completed(self, item_id, command_id):
+        if self.on_turn_completed is None:
+            return
+        try:
+            self.on_turn_completed(item_id, command_id)
+        except Exception:
+            # The turn ended well anyway.
+            logger.exception("Could not follow the relationships of agent %s", self.agent_id)
 
     async def stop(self):
         """End the current turn and keep the conversation. The turn reports that it ended.
