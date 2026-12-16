@@ -243,6 +243,26 @@ class SuggestionsTests(TestCase):
         self.assertIsNone(results["repository"]["graph"])
         self.assertIn("not valid", results["repository"]["problem"])
 
+    def test_says_whether_the_file_matches_the_saved_graph(self):
+        project, repository, _, _ = create_domain()
+        with TemporaryDirectory() as folder:
+            (Path(folder) / ".agentango").mkdir()
+            graph = save_graph(project.id, draft("develop", "staging", "main"))
+            # The file lists the transitions in another order: it is the same graph.
+            document = {"version": 1, **graph_draft(graph)}
+            document["transitions"].reverse()
+            (Path(folder) / ".agentango" / "environments.yml").write_text(json.dumps(document))
+            Repository.objects.filter(id=repository.id).update(local_path=folder)
+
+            def found():
+                return next(
+                    item for item in suggestions(project.id) if item["source"] == "repository"
+                )
+
+            self.assertTrue(found()["matchesSaved"])
+            save_graph(project.id, draft("develop", "main"))
+            self.assertFalse(found()["matchesSaved"])
+
     def test_a_folder_without_files_only_has_templates(self):
         project, _, _, _ = create_domain()
         sources = {item["source"] for item in suggestions(project.id)}
