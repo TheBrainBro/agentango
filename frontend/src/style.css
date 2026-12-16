@@ -213,6 +213,27 @@ html[data-theme='dark'] .field-notice { border-color: #5a3238; color: #f2868a; }
   gap: 8px;
 }
 
+.environments-dialog { width: min(680px, 94vw); }
+.environments-form { gap: 18px; }
+.environments-section { display: flex; flex-direction: column; gap: 8px; }
+.environment-suggestions { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.environment-suggestion { flex-direction: column; align-items: flex-start; gap: 2px; border: 1px solid #e3ddea; padding: 9px 11px; text-align: left; }
+.environment-suggestion small { line-height: 1.4; }
+.environment-rows { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.environment-row { display: flex; align-items: center; gap: 8px; }
+.environment-row input:not([type=checkbox]), .environment-row select { min-width: 0; flex: 1; padding: 7px 9px; }
+.environment-branch { font-family: ui-monospace, monospace; font-size: 13px; }
+.environment-row .icon-button { flex: none; padding: 7px; }
+.body .environment-approval { display: inline-flex; flex: none; align-items: center; gap: 6px; font-weight: 500; white-space: nowrap; }
+.environments-add { align-self: flex-start; padding: 6px 8px; }
+.environments-yaml-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.environments-yaml-actions button { border: 1px solid #e3ddea; padding: 6px 10px; }
+.environments-section textarea { font-family: ui-monospace, monospace; font-size: 12px; }
+.environment-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; color: #70677d; font-size: 12px; }
+.environment-flow li { display: inline-flex; align-items: center; gap: 6px; }
+html[data-theme='dark'] .environment-suggestion,
+html[data-theme='dark'] .environments-yaml-actions button { border-color: #3f344e; }
+
 .settings-dialog { width: min(520px, 94vw); }
 .settings-dialog header > span small { display: block; margin-top: 4px; }
 .settings-body { gap: 14px; }

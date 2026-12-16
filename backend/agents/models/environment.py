@@ -38,10 +38,15 @@ class Environment(models.Model):
     )
     key = models.SlugField(max_length=100)
     name = models.CharField(max_length=200)
+    # The Git branch that holds what is in this environment, the same in every codebase.
+    branch = models.CharField(max_length=255, blank=True)
+    # Where it goes in the list, from the first environment that receives the work.
+    position = models.PositiveIntegerField(default=0)
     metadata = models.JSONField(default=dict, blank=True)
     objects = ProjectScopedManager()
 
     class Meta:
+        ordering = ["graph_id", "position", "key"]
         constraints = [
             models.UniqueConstraint(fields=["graph", "key"], name="environment_unique_key_graph")
         ]

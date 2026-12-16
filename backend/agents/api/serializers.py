@@ -363,7 +363,7 @@ class ArtifactReferenceSerializer(serializers.Serializer):
 class EnvironmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Environment
-        fields = ("id", "key", "name", "metadata")
+        fields = ("id", "key", "name", "branch", "position", "metadata")
 
 
 class EnvironmentTransitionSerializer(serializers.ModelSerializer):

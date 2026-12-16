@@ -3,6 +3,8 @@ from django.urls import path
 from agents.mcp.views import mcp_view
 
 from .views import (
+    ActiveEnvironmentGraphView,
+    ActiveEnvironmentGraphYamlView,
     AgentChangesView,
     AgentClaimListView,
     AgentCommandsView,
@@ -19,7 +21,9 @@ from .views import (
     CoordinationItemListView,
     CoordinationItemView,
     CsrfView,
+    EnvironmentGraphImportView,
     EnvironmentGraphListView,
+    EnvironmentGraphSuggestionsView,
     EventListView,
     MessageListView,
     ProjectBootstrapView,
@@ -158,5 +162,21 @@ urlpatterns = [
     path(
         "projects/<uuid:project_id>/environment-graphs/",
         EnvironmentGraphListView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/environment-graphs/active/",
+        ActiveEnvironmentGraphView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/environment-graphs/active/yaml/",
+        ActiveEnvironmentGraphYamlView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/environment-graphs/import/",
+        EnvironmentGraphImportView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/environment-graphs/suggestions/",
+        EnvironmentGraphSuggestionsView.as_view(),
     ),
 ]
