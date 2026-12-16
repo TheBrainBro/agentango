@@ -6,7 +6,7 @@ import { ProjectList } from './ProjectList';
 const projects = ['Alpha', 'Beta', 'Gamma'].map((name) => ({ id: name.toLowerCase(), name, slug: name.toLowerCase(), status: 'active' as const }));
 
 function renderList(busy: string[] = []) {
-  const handlers = { onSelect: vi.fn(), onCreate: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onReorder: vi.fn() };
+  const handlers = { onSelect: vi.fn(), onCreate: vi.fn(), onEdit: vi.fn(), onEnvironments: vi.fn(), onDelete: vi.fn(), onReorder: vi.fn() };
   render(<ProjectList projects={projects} selected="beta" busyProjects={new Set(busy)} {...handlers} />);
   return handlers;
 }
