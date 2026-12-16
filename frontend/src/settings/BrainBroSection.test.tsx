@@ -40,7 +40,7 @@ describe('BrainBro in Settings', () => {
 
     fireEvent.change(await screen.findByLabelText('MCP address'), { target: { value: ' https://brain.example/api/mcp ' } });
     expect(screen.queryByLabelText('Personal token')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Connect with BrainBro' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
 
     await waitFor(() => expect(tab.location.href).toBe(AUTHORIZATION_URL));
     expect(api.signInBrainbro).toHaveBeenCalledWith('https://brain.example/api/mcp');
@@ -58,14 +58,30 @@ describe('BrainBro in Settings', () => {
     expect(screen.getByRole('button', { name: 'Connect again' })).toBeInTheDocument();
   });
 
+  it('offers both ways side by side, also when a personal token is saved', async () => {
+    const api = makeApi(connected);
+    fakeTab();
+    render(<BrainBroSection api={api} />);
+
+    const token = await screen.findByRole('button', { name: 'Personal token' });
+    const signIn = screen.getByRole('button', { name: 'Sign in' });
+    expect(token).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(signIn);
+
+    expect(signIn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByLabelText('Personal token')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    await waitFor(() => expect(api.signInBrainbro).toHaveBeenCalledWith(connected.url));
+  });
+
   it('says why the sign-in could not start', async () => {
     const api = makeApi(disconnected);
-    api.signInBrainbro.mockRejectedValue(new ApiError('brainbro_unavailable', 'This BrainBro does not offer sign-in for apps. Use a personal token instead.', 502));
+    api.signInBrainbro.mockRejectedValue(new ApiError('brainbro_unavailable', 'This BrainBro does not offer sign-in for apps. Use a personal token.', 502));
     const { tab } = fakeTab();
     render(<BrainBroSection api={api} />);
 
     fireEvent.change(await screen.findByLabelText('MCP address'), { target: { value: 'https://brain.example/api/mcp' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Connect with BrainBro' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('does not offer sign-in for apps');
     expect(tab.close).toHaveBeenCalled();
@@ -104,7 +120,7 @@ describe('BrainBro in Settings', () => {
     render(<BrainBroSection api={api} />);
 
     fireEvent.change(await screen.findByLabelText('MCP address'), { target: { value: ' https://brain.example/api/mcp ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Use a personal token instead' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Personal token' }));
     fireEvent.change(screen.getByLabelText('Personal token'), { target: { value: 'brainbro_secret' } });
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
 
@@ -132,7 +148,7 @@ describe('BrainBro in Settings', () => {
     render(<BrainBroSection api={api} />);
 
     fireEvent.change(await screen.findByLabelText('MCP address'), { target: { value: 'http://brain.example/api/mcp' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Use a personal token instead' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Personal token' }));
     fireEvent.change(screen.getByLabelText('Personal token'), { target: { value: 'x' } });
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
 
@@ -165,7 +181,7 @@ describe('BrainBro in Settings', () => {
     render(<BrainBroSection api={makeApi(disconnected)} />);
 
     fireEvent.change(await screen.findByLabelText('MCP address'), { target: { value: 'https://brain.example/api/mcp' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Use a personal token instead' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Personal token' }));
 
     expect(screen.getByRole('button', { name: 'Test connection' })).toBeDisabled();
   });
