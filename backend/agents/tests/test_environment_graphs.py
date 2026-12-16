@@ -209,6 +209,18 @@ class BranchFlowTests(TestCase):
             ["develop", "staging", "release/1.0", "main"],
         )
 
+    def test_stops_at_a_note_after_the_flow(self):
+        self.assertEqual(
+            branch_flow(
+                "- **Branch flow:** `develop` -> `main` (git flow: `feature/<issue>-<slug>` into "
+                "`develop`, `release/x.y.z` and `hotfix/*` into `main`). Releases are published."
+            ),
+            ["develop", "main"],
+        )
+        self.assertEqual(
+            branch_flow("Branch flow: develop -> main; hotfixes go to main"), ["develop", "main"]
+        )
+
     def test_ignores_what_is_not_a_flow(self):
         self.assertIsNone(branch_flow("We like a clean branch flow."))
         self.assertIsNone(branch_flow("Branch flow: develop, then main"))

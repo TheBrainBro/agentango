@@ -18,7 +18,7 @@ const staged: EnvironmentGraphDraft = {
   transitions: [{ from: 'develop', to: 'staging', requiresApproval: true }, { from: 'staging', to: 'production', requiresApproval: true }],
 };
 const fileOf = (graph: EnvironmentGraphDraft | null, extra: Partial<EnvironmentGraphSuggestion> = {}): EnvironmentGraphSuggestion => ({
-  id: 'repository-1', source: 'repository', label: '.agentango/environments.yml of shop', description: '', problem: null, graph, ...extra,
+  id: 'repository-1', source: 'repository', label: 'Environments file', description: '.agentango/environments.yml in shop', problem: null, graph, ...extra,
 });
 const savedDevelopMain: ActiveEnvironmentGraph = {
   graph: {
@@ -65,7 +65,7 @@ describe('environments of a project', () => {
     onSave.mockImplementation(async () => { order.push('project'); });
 
     openEnvironments();
-    expect(await screen.findByRole('status')).toHaveTextContent('Loaded from .agentango/environments.yml of shop. Save to use it.');
+    expect(await screen.findByRole('status')).toHaveTextContent('Loaded from .agentango/environments.yml in shop. Save to use it.');
     expect(screen.getByLabelText('Branch of environment 2')).toHaveValue('staging');
     save();
 
@@ -91,7 +91,8 @@ describe('environments of a project', () => {
     openEnvironments();
 
     expect(await screen.findByText('Version 3')).toBeInTheDocument();
-    expect(screen.getByText(/Saving a change creates version 4/)).toBeInTheDocument();
+    expect(screen.getByText('Version 3')).toHaveAttribute('title', 'Saving a change creates version 4.');
+    expect(screen.getByRole('status')).toHaveTextContent('.agentango/environments.yml in shop differs from the saved version.');
     expect(screen.getByLabelText('Branch of environment 2')).toHaveValue('main');
     fireEvent.click(screen.getByRole('button', { name: 'Load it' }));
     expect(screen.getByLabelText('Branch of environment 2')).toHaveValue('staging');
@@ -132,7 +133,7 @@ describe('environments of a project', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Develop and main/ }));
 
     expect(screen.getByRole('checkbox', { name: 'Needs approval' })).toBeDisabled();
-    expect(screen.getByRole('list', { name: 'Flow' })).toHaveTextContent('Develop develop');
+    expect(screen.getByRole('list', { name: 'Flow' })).toHaveTextContent(/Develop.*develop.*Production.*main/);
   });
 
   it('imports a YAML file without pasting it, and copies the saved one', async () => {
