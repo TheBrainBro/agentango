@@ -6,9 +6,10 @@ from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
-from agents.runtime.availability import codex_availability, provider_catalog
+from agents.runtime.availability import codex_availability
 from agents.runtime.codex_app_server import CodexAppServerProvider
 from agents.runtime.codex_cli import find_codex
+from agents.runtime.registry import provider_catalog
 
 IN_PATH = "/usr/local/bin/codex"
 BUNDLED = "Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
@@ -76,7 +77,7 @@ class CodexCliTests(SimpleTestCase):
                 self.assertFalse(availability.authenticated)
                 self.assertEqual(availability.reason, f"Run `{command}` in your terminal.")
 
-    @patch("agents.runtime.availability.codex_models")
+    @patch("agents.runtime.registry.codex_models")
     @patch("agents.runtime.availability.subprocess.run")
     def test_availability_models_and_sessions_use_the_same_one(self, run, models):
         run.return_value = CompletedProcess([], 0, stdout="codex-cli 0.177.4\n", stderr="")

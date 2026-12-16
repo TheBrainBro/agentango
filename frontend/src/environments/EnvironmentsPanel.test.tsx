@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
 import type { ActiveEnvironmentGraph, EnvironmentGraphDraft, EnvironmentGraphSuggestion } from '../api/contracts';
 import { ProjectEditDialog } from '../projects/ProjectDialog';
+import type { MemoryApi } from '../memory/useMemoryEditor';
 import type { EnvironmentsApi } from './useEnvironmentEditor';
 
 const developMain: EnvironmentGraphDraft = {
@@ -40,10 +41,14 @@ function makeApi(active: ActiveEnvironmentGraph, suggestions: EnvironmentGraphSu
     saveEnvironmentGraph: vi.fn().mockResolvedValue(savedDevelopMain),
     environmentGraphYaml: vi.fn().mockResolvedValue('version: 1\n'),
     importEnvironmentGraph: vi.fn(),
-  } satisfies EnvironmentsApi;
+    brainbro: vi.fn().mockResolvedValue({ connected: false, url: '', hasToken: false, updatedAt: null }),
+    saveBrainbro: vi.fn(),
+    deleteBrainbro: vi.fn(),
+    checkBrainbro: vi.fn(),
+  } satisfies EnvironmentsApi & MemoryApi;
 }
 
-function renderDialog(api: EnvironmentsApi, localPath = '/code/shop') {
+function renderDialog(api: EnvironmentsApi & MemoryApi, localPath = '/code/shop') {
   const onSave = vi.fn().mockResolvedValue(undefined);
   render(
     <ProjectEditDialog api={api} projectId="p" project={{ name: 'Shop', slug: 'shop', localPath }} existingProjects={[]} onSave={onSave} onCancel={vi.fn()} />,

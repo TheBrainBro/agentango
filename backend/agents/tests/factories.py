@@ -1,4 +1,5 @@
 import sqlite3
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -7,6 +8,7 @@ from django.db import connection, connections
 from django.utils import timezone
 
 from agents.models import Agent, Project, Repository, Session
+from agents.runtime import registry
 
 
 def create_domain(name="Alpha"):
@@ -49,3 +51,9 @@ def use_database_file(test):
     database = patch.dict(connections.settings["default"], NAME=path)
     database.start()
     test.addCleanup(database.stop)
+
+
+def replaced_provider(name, **changes):
+    """Patch the registered provider `name` with `changes`, for a test."""
+    adapter = registry.provider_adapter(name)
+    return patch.dict(registry._providers, {adapter.key: replace(adapter, **changes)})

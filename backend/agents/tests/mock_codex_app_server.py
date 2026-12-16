@@ -88,6 +88,7 @@ def report_token_usage(turn_id, instruction):
 
 approval_request_id = None
 question_request_id = None
+tool_approval_request_id = None
 active_turn_id = None
 tools = None
 for raw_line in sys.stdin:
@@ -242,6 +243,46 @@ for raw_line in sys.stdin:
             complete_turn(active_turn_id, f"Model: {params['model']}")
         elif instruction == "say the preferences":
             complete_turn(active_turn_id, f"{params['effort']} {params['approvalsReviewer']}")
+        elif instruction == "request tool approval":
+            tool_approval_request_id = 902
+            meta = {
+                "codex_approval_kind": "mcp_tool_call",
+                "tool_name": "capture",
+                "tool_description": "Save a note.",
+                "tool_params": {"title": "Decision"},
+            }
+            send(
+                {
+                    "id": tool_approval_request_id,
+                    "method": "mcpServer/elicitation/request",
+                    "params": {
+                        "threadId": "thread-mock",
+                        "turnId": active_turn_id,
+                        "serverName": "brainbro",
+                        "mode": "form",
+                        "message": "Allow the brainbro MCP server to run tool capture?",
+                        "requestedSchema": {"type": "object", "properties": {}},
+                        "_meta": meta,
+                    },
+                }
+            )
+        elif instruction == "request another elicitation":
+            send(
+                {
+                    "id": 903,
+                    "method": "mcpServer/elicitation/request",
+                    "params": {
+                        "threadId": "thread-mock",
+                        "serverName": "brainbro",
+                        "mode": "form",
+                        "message": "Pick a color",
+                        "requestedSchema": {"type": "object", "properties": {}},
+                    },
+                }
+            )
+        elif instruction == "say the memory":
+            memory_token = os.environ.get("AGENTANGO_BRAINBRO_TOKEN")
+            complete_turn(active_turn_id, json.dumps([tools, memory_token]))
         elif instruction == "say the tools":
             complete_turn(active_turn_id, json.dumps([tools, os.environ["AGENTANGO_MCP_TOKEN"]]))
         elif instruction == "wait for cancellation":
@@ -262,6 +303,10 @@ for raw_line in sys.stdin:
             complete_turn(active_turn_id)
     elif request_id == approval_request_id:
         complete_turn(active_turn_id, f"Approval decision: {message['result']['decision']}")
+    elif request_id == tool_approval_request_id:
+        complete_turn(active_turn_id, f"Tool approval: {json.dumps(message['result'])}")
+    elif request_id == 903:
+        complete_turn(active_turn_id, f"Elicitation: {json.dumps(message)}")
     elif request_id == question_request_id:
         complete_turn(active_turn_id, f"Answers: {json.dumps(message['result']['answers'])}")
     elif method == "turn/interrupt":
