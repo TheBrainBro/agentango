@@ -195,8 +195,10 @@ def suggestions(project_id):
             suggestion = {
                 "id": f"dotclaude-{repository.id}",
                 "source": "dotclaude",
-                "label": f"Branch flow of {repository.name}",
-                "description": f"From {DOTCLAUDE_PATH}: {' -> '.join(branches)}.",
+                "label": "dotclaude branch flow",
+                "description": (
+                    f"{' -> '.join(branches)}, from {DOTCLAUDE_PATH} in {repository.name}."
+                ),
                 "graph": None,
                 "problem": None,
             }
@@ -215,8 +217,11 @@ def branch_flow(text):
         label, separator, rest = line.partition(":")
         if not separator or "branch flow" not in label.lower():
             continue
-        # The flow is the first sentence. A dot inside a branch name has no space after it.
-        flow = rest.replace("*", "").replace("`", "").split(". ")[0].strip().rstrip(".")
+        # The flow ends with its sentence, or where a note in brackets or after a semicolon
+        # begins. A dot inside a branch name has no space after it.
+        flow = (
+            re.split(r"\.\s|\s\(|;", rest.replace("*", "").replace("`", ""))[0].strip().rstrip(".")
+        )
         branches = ARROW.split(flow)
         if len(branches) < 2 or not all(_branch_problem(branch) is None for branch in branches):
             continue
@@ -395,8 +400,8 @@ def _from_config(repository, text, project_id, saved):
     suggestion = {
         "id": f"repository-{repository.id}",
         "source": "repository",
-        "label": f"{CONFIG_PATH} of {repository.name}",
-        "description": "The environments file in the codebase.",
+        "label": "Environments file",
+        "description": f"{CONFIG_PATH} in {repository.name}",
         "graph": None,
         "problem": None,
         "matchesSaved": None,

@@ -1,6 +1,7 @@
-import { ArrowRight, Check, Copy, ExternalLink, FileUp, FolderOpen, GitBranch, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, Check, ChevronRight, Copy, ExternalLink, FileCode2, FileUp, FolderOpen, GitBranch, LayoutTemplate, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+import type { EnvironmentGraphSuggestion } from '../api/contracts';
 import { addEnvironment, addTransition, isProtected, line, removeEnvironment, type EditorGraph, type EditorTransition } from './draft';
 import type { EnvironmentEditor } from './useEnvironmentEditor';
 
@@ -13,6 +14,8 @@ environments:
   - {key: production, name: Production, branch: main}
 transitions:
   - {from: develop, to: production, requiresApproval: true}`;
+
+const SOURCE_ICON = { template: LayoutTemplate, repository: FileCode2, dotclaude: GitBranch } as const;
 
 type EnvironmentsPanelProps = {
   editor: EnvironmentEditor;
@@ -33,13 +36,11 @@ export function EnvironmentsPanel({ editor, folder, onOpenGeneral }: Environment
   if (loadError) return <p className="field-error" role="alert">{loadError}</p>;
   if (!graph) return <p className="environments-hint">Loading the environments…</p>;
 
+  const empty = graph.environments.length === 0;
+
   return (
     <div className="environments-panel">
-      <p className="environments-status">
-        {version === null
-          ? <><span className="environments-badge">Not saved</span> Pick a flow, or describe your own below.</>
-          : <><span className="environments-badge is-saved">Version {version}</span> Saving a change creates version {version + 1}.</>}
-      </p>
+      <FlowSummary graph={graph} version={version} />
 
       {folder && (
         <div className="environments-notice is-neutral">
@@ -50,40 +51,23 @@ export function EnvironmentsPanel({ editor, folder, onOpenGeneral }: Environment
       )}
       {notice?.kind === 'loaded' && (
         <div className="environments-notice" role="status">
-          <FileUp size={15} aria-hidden="true" />
-          <span>Loaded from {notice.suggestion.label}. Save to use it.</span>
+          <FileCode2 size={15} aria-hidden="true" />
+          <span>Loaded from {notice.suggestion.description}. Save to use it.</span>
         </div>
       )}
       {notice?.kind === 'differs' && (
         <div className="environments-notice" role="status">
-          <FileUp size={15} aria-hidden="true" />
-          <span>{notice.suggestion.label} differs from the saved version.</span>
+          <FileCode2 size={15} aria-hidden="true" />
+          <span>{notice.suggestion.description} differs from the saved version.</span>
           <button type="button" onClick={() => applySuggestion(notice.suggestion)}>Load it</button>
         </div>
       )}
 
-      <section className="environments-section" aria-labelledby="environments-start">
-        <h3 id="environments-start" className="section-eyebrow">Start from</h3>
-        <div className="environment-suggestions">
-          {suggestions.map((suggestion) => (
-            <button
-              key={suggestion.id}
-              type="button"
-              className="environment-suggestion"
-              disabled={!suggestion.graph}
-              title={suggestion.problem ?? suggestion.description}
-              onClick={() => applySuggestion(suggestion)}
-            >
-              <strong>{suggestion.label}</strong>
-              <small>{suggestion.problem ?? suggestion.description}</small>
-            </button>
-          ))}
-        </div>
-      </section>
+      <StartFrom key={empty ? 'empty' : 'filled'} suggestions={suggestions} open={empty} onApply={applySuggestion} />
 
       <section className="environments-section" aria-labelledby="environments-list">
         <h3 id="environments-list" className="section-eyebrow">Environments</h3>
-        {graph.environments.length === 0 ? (
+        {empty ? (
           <div className="environments-empty">
             <GitBranch size={16} aria-hidden="true" />
             <span><strong>No environments yet</strong> Each one is a branch that holds a stage of your work, like develop or main.</span>
@@ -91,6 +75,7 @@ export function EnvironmentsPanel({ editor, folder, onOpenGeneral }: Environment
           </div>
         ) : (
           <>
+            <div className="environment-columns" aria-hidden="true"><span>Name</span><span>Branch</span></div>
             <ul className="environment-rows">
               {graph.environments.map((environment, index) => (
                 <li key={environment.id} className="environment-row">
@@ -100,14 +85,16 @@ export function EnvironmentsPanel({ editor, folder, onOpenGeneral }: Environment
                     placeholder="Staging"
                     onChange={(event) => change({ ...graph, environments: graph.environments.map((item) => item.id === environment.id ? { ...item, name: event.target.value } : item) })}
                   />
-                  <input
-                    aria-label={`Branch of environment ${index + 1}`}
-                    className="environment-branch"
-                    value={environment.branch}
-                    placeholder="staging"
-                    spellCheck={false}
-                    onChange={(event) => change({ ...graph, environments: graph.environments.map((item) => item.id === environment.id ? { ...item, branch: event.target.value } : item) })}
-                  />
+                  <span className="branch-input">
+                    <GitBranch size={13} aria-hidden="true" />
+                    <input
+                      aria-label={`Branch of environment ${index + 1}`}
+                      value={environment.branch}
+                      placeholder="staging"
+                      spellCheck={false}
+                      onChange={(event) => change({ ...graph, environments: graph.environments.map((item) => item.id === environment.id ? { ...item, branch: event.target.value } : item) })}
+                    />
+                  </span>
                   <button type="button" className="icon-button" aria-label={`Remove ${environment.name || `environment ${index + 1}`}`} title="Remove it and its promotions" onClick={() => change(removeEnvironment(graph, environment.id))}>
                     <Trash2 size={14} />
                   </button>
@@ -129,6 +116,7 @@ export function EnvironmentsPanel({ editor, folder, onOpenGeneral }: Environment
           </div>
         ) : (
           <>
+            <div className="environment-columns is-promotion" aria-hidden="true"><span>From</span><span /><span>To</span></div>
             <ul className="environment-rows">
               {graph.transitions.map((transition, index) => (
                 <TransitionRow
@@ -143,7 +131,6 @@ export function EnvironmentsPanel({ editor, folder, onOpenGeneral }: Environment
               ))}
             </ul>
             <button type="button" className="environments-add" onClick={() => change(addTransition(graph))}><Plus size={14} /> Add promotion</button>
-            <FlowPreview graph={graph} />
           </>
         )}
       </section>
@@ -155,7 +142,7 @@ export function EnvironmentsPanel({ editor, folder, onOpenGeneral }: Environment
           environments with Git, next to your code. You can also import any YAML file.
         </p>
         <details className="environments-format">
-          <summary>File format</summary>
+          <summary><ChevronRight size={14} aria-hidden="true" /> File format</summary>
           <pre>{EXAMPLE}</pre>
           <ul>
             <li><code>key</code> is optional and comes from the name. Transitions name environments by their key.</li>
@@ -189,6 +176,61 @@ export function EnvironmentsPanel({ editor, folder, onOpenGeneral }: Environment
   );
 }
 
+/** The flow at a glance, and whether it is saved. */
+function FlowSummary({ graph, version }: { graph: EditorGraph; version: number | null }) {
+  const ordered = line(graph);
+  const environments = ordered ?? graph.environments;
+  return (
+    <div className="flow-summary">
+      {environments.length === 0 ? (
+        <span className="flow-summary-empty">No flow yet. Start from a template or your environments file.</span>
+      ) : (
+        <ol className="promotion-flow" aria-label="Flow">
+          {environments.map((environment, index) => (
+            <li key={environment.id}>
+              {index > 0 && (ordered ? <ArrowRight size={13} aria-hidden="true" /> : <span aria-hidden="true">·</span>)}
+              <span className="flow-step"><strong>{environment.name || '…'}</strong><code>{environment.branch || '…'}</code></span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <span className={`environments-badge ${version === null ? '' : 'is-saved'}`} title={version === null ? undefined : `Saving a change creates version ${version + 1}.`}>
+        {version === null ? 'Not saved' : `Version ${version}`}
+      </span>
+    </div>
+  );
+}
+
+/** The templates and the files of the codebase. Folded once there are environments, since applying one replaces them. */
+function StartFrom({ suggestions, open, onApply }: { suggestions: EnvironmentGraphSuggestion[]; open: boolean; onApply: (suggestion: EnvironmentGraphSuggestion) => void }) {
+  return (
+    <details className="start-from" open={open}>
+      <summary>
+        <ChevronRight size={14} aria-hidden="true" />
+        <span className="section-eyebrow">{open ? 'Start from' : 'Replace with a template or a file'}</span>
+      </summary>
+      <div className="environment-suggestions">
+        {suggestions.map((suggestion) => {
+          const Icon = SOURCE_ICON[suggestion.source];
+          return (
+            <button
+              key={suggestion.id}
+              type="button"
+              className="environment-suggestion"
+              disabled={!suggestion.graph}
+              title={suggestion.problem ?? suggestion.description}
+              onClick={() => onApply(suggestion)}
+            >
+              <strong><Icon size={14} aria-hidden="true" /> {suggestion.label}</strong>
+              <small>{suggestion.problem ?? suggestion.description}</small>
+            </button>
+          );
+        })}
+      </div>
+    </details>
+  );
+}
+
 function emptyPromotions(graph: EditorGraph) {
   if (graph.environments.length === 0) return 'Promotions move work from one environment to the next. Add environments first.';
   if (graph.environments.length === 1) {
@@ -213,7 +255,7 @@ function TransitionRow({ index, graph, transition, locked, onChange, onRemove }:
     <option key={environment.id} value={environment.id}>{environment.name || `Environment ${position + 1}`}</option>
   ));
   return (
-    <li className="environment-row">
+    <li className="environment-row is-promotion">
       <select aria-label={`Promotion ${index + 1} from`} value={transition.from} onChange={(event) => onChange({ ...transition, from: event.target.value })}>{options}</select>
       <ArrowRight size={14} aria-hidden="true" />
       <select aria-label={`Promotion ${index + 1} to`} value={transition.to} onChange={(event) => onChange({ ...transition, to: event.target.value })}>{options}</select>
@@ -223,20 +265,5 @@ function TransitionRow({ index, graph, transition, locked, onChange, onRemove }:
       </label>
       <button type="button" className="icon-button" aria-label={`Remove promotion ${index + 1}`} onClick={onRemove}><Trash2 size={14} /></button>
     </li>
-  );
-}
-
-function FlowPreview({ graph }: { graph: EditorGraph }) {
-  const ordered = line(graph);
-  if (!ordered || ordered.length < 2) return null;
-  return (
-    <ol className="promotion-flow" aria-label="Flow">
-      {ordered.map((environment, index) => (
-        <li key={environment.id}>
-          {index > 0 && <ArrowRight size={12} aria-hidden="true" />}
-          <span>{environment.name || '…'}</span> <code>{environment.branch || '…'}</code>
-        </li>
-      ))}
-    </ol>
   );
 }
