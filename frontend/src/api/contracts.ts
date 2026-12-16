@@ -81,4 +81,6 @@ export type EnvironmentGraphSuggestion = {
   graph: EnvironmentGraphDraft | null;
   /** Why the file of the codebase cannot be used. */
   problem: string | null;
+  /** For the file of the codebase: whether it is the saved graph, or null when there is none to compare. */
+  matchesSaved?: boolean | null;
 };

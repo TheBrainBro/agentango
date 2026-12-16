@@ -165,6 +165,8 @@ def parse_yaml(text, project_id):
 def suggestions(project_id):
     """Graphs to start from: the templates, and what the codebases of the project describe."""
     protected = protected_branches(project_id)
+    active = active_graph(project_id)
+    saved = graph_draft(active) if active else None
     results = [
         {
             "id": template["id"],
@@ -186,7 +188,7 @@ def suggestions(project_id):
         folder = Path(repository.local_path)
         config = _read(folder / CONFIG_PATH)
         if config is not None:
-            results.append(_from_config(repository, config, project_id))
+            results.append(_from_config(repository, config, project_id, saved))
         workflow = _read(folder / DOTCLAUDE_PATH)
         branches = branch_flow(workflow) if workflow is not None else None
         if branches:
@@ -389,7 +391,7 @@ def _draft_from_branches(branches):
     }
 
 
-def _from_config(repository, text, project_id):
+def _from_config(repository, text, project_id, saved):
     suggestion = {
         "id": f"repository-{repository.id}",
         "source": "repository",
@@ -397,12 +399,30 @@ def _from_config(repository, text, project_id):
         "description": "The environments file in the codebase.",
         "graph": None,
         "problem": None,
+        "matchesSaved": None,
     }
     try:
         suggestion["graph"] = parse_yaml(text, project_id)
     except ValidationError as error:
         suggestion["problem"] = " ".join(error.messages)
+    if suggestion["graph"] and saved:
+        suggestion["matchesSaved"] = same_graph(suggestion["graph"], saved)
     return suggestion
+
+
+def same_graph(first, second):
+    """Whether two drafts describe the same graph, whatever the order of their transitions."""
+
+    def transitions(draft):
+        return sorted(
+            (item["from"], item["to"], item["requiresApproval"]) for item in draft["transitions"]
+        )
+
+    return (
+        first["name"] == second["name"]
+        and first["environments"] == second["environments"]
+        and transitions(first) == transitions(second)
+    )
 
 
 def _read(path):

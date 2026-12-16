@@ -216,6 +216,9 @@ html[data-theme='dark'] .field-notice { border-color: #5a3238; color: #f2868a; }
 .environments-dialog { width: min(680px, 94vw); }
 .environments-form { gap: 18px; }
 .environments-section { display: flex; flex-direction: column; gap: 8px; }
+.environments-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; border-radius: 9px; background: rgb(var(--violet-rgb) / 0.08); padding: 8px 8px 8px 12px; color: var(--violet); font-size: 12px; }
+.environments-notice button { flex: none; border: 1px solid currentColor; padding: 5px 10px; }
+.environments-dialog .tabs { display: flex; gap: 4px; }
 .environment-suggestions { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
 .environment-suggestion { flex-direction: column; align-items: flex-start; gap: 2px; border: 1px solid #e3ddea; padding: 9px 11px; text-align: left; }
 .environment-suggestion small { line-height: 1.4; }

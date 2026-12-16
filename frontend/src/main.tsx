@@ -65,8 +65,7 @@ import { useAttentionSound } from './notifications/useAttentionSound';
 import { loadStoredValue } from './storage';
 import { loadNavigationState, saveNavigationState } from './navigation/storage';
 import { MenuButton, type MenuItem } from './menu/Menu';
-import { ProjectDialog, type ProjectDraft } from './projects/ProjectDialog';
-import { EnvironmentsDialog } from './environments/EnvironmentsDialog';
+import { ProjectDialog, ProjectEditDialog, type ProjectDraft } from './projects/ProjectDialog';
 import { ALL_PROJECTS, ProjectList } from './projects/ProjectList';
 import { loadProjectOrder, saveProjectOrder, sortProjects } from './projects/order';
 import { normalizeTheme, type Theme } from './theme';
@@ -115,7 +114,6 @@ function App() {
   const [creating, setCreating] = useState(false);
   const [creatingProject, setCreatingProject] = useState(false);
   const [editingProject, setEditingProject] = useState<string | null>(null);
-  const [environmentsProject, setEnvironmentsProject] = useState<string | null>(null);
   const [projectOrder, setProjectOrder] = useState(loadProjectOrder);
   const [creationDraft, setCreationDraft] = useState<AgentDraft>(emptyAgentDraft);
   const [creationPosition, setCreationPosition] = useState<XYPosition | null>(null);
@@ -814,7 +812,6 @@ function App() {
         }}
         onCreate={() => setCreatingProject(true)}
         onEdit={setEditingProject}
-        onEnvironments={setEnvironmentsProject}
         onDelete={deleteProject}
         onReorder={reorderProjects}
       />
@@ -974,8 +971,10 @@ function App() {
         />
       )}
       {editedProject && (
-        <ProjectDialog
+        <ProjectEditDialog
           key={editedProject.project.id}
+          api={api}
+          projectId={editedProject.project.id}
           project={{ ...editedProject.project, localPath: editedProject.repositories[0]?.localPath ?? '' }}
           folderLockedReason={folderLockedReason(editedProject.project.id)}
           existingProjects={projects.filter((item) => item.id !== editedProject.project.id)}
@@ -983,10 +982,6 @@ function App() {
           onCancel={closeProjectEdition}
         />
       )}
-      {environmentsProject && (() => {
-        const chosen = projects.find((item) => item.id === environmentsProject);
-        return chosen ? <EnvironmentsDialog key={chosen.id} api={api} projectId={chosen.id} projectName={chosen.name} onClose={() => setEnvironmentsProject(null)} /> : null;
-      })()}
       {pendingConnection && (() => {
         const source = nodes.find((node) => node.id === pendingConnection.source);
         const target = nodes.find((node) => node.id === pendingConnection.target);
