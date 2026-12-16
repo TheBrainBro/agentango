@@ -181,7 +181,7 @@ class ToolTests(ToolTestCase):
 
     def test_an_unexpected_failure_does_not_show_its_details(self):
         with (
-            patch("agents.mcp.tools.claim_issue", side_effect=RuntimeError("/secret/path")),
+            patch("agents.mcp.tools.reserve_issue", side_effect=RuntimeError("/secret/path")),
             self.assertLogs("agents.mcp.tools", "ERROR"),
         ):
             self.assertNotIn("secret", self.reject("claim_issue", issue=7))

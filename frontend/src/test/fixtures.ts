@@ -1,10 +1,18 @@
 import type { ApiProvider, ModelOption } from '../api/contracts';
 import type { CommandsApi } from '../conversation/AgentConversation';
 import type { HistoryApi } from '../history/ConversationHistory';
+import type { ChangesApi } from '../inspector/EnvironmentsTab';
 import type { AgentEdge, AgentNode } from '../types/canvas';
 import type { CoordinationItem } from '../types/coordination';
 
-export const fixtureAgentApi: HistoryApi & CommandsApi = { agentCommands: async () => [], conversations: async () => [], sessionEvents: async () => [] };
+export const fixtureAgentApi: HistoryApi & CommandsApi & ChangesApi = {
+  agentCommands: async () => [],
+  conversations: async () => [],
+  sessionEvents: async () => [],
+  agentGitHub: async () => ({ repository: null, branch: null, pullRequest: null, checks: null, problem: { code: 'no_remote', message: 'This codebase has no remote on GitHub.' }, checkedAt: '2026-12-16T10:00:00Z' }),
+  agentChanges: async () => ({ base: null, files: [], truncated: false, problem: 'The agent has not started to work yet.' }),
+  agentFileDiff: async (_projectId, _agentId, path) => ({ path, patch: '', truncated: false, binary: false }),
+};
 
 export function fixtureModel(model: Partial<ModelOption> = {}): ModelOption {
   return { id: '', name: 'Default', description: '', reasoningEfforts: [{ id: 'high', description: '' }], approvalModes: ['ask', 'auto_review'], older: false, ...model };
