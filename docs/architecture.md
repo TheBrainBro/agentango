@@ -139,7 +139,8 @@ Django keeps the graph. YAML is how it is versioned with Git: the user copies it
 `.agentango/environments.yml` in the folder of the project. When nothing is saved, the editor opens
 with that file loaded, and it is saved only if the user opened the tab and pressed Save. When the file
 differs from the saved version, the editor says so and loads it on request. Any other YAML file can be
-imported from the disk. Agentango never writes to the codebase. The `Branch flow:` line of `.claude/workflow.md`, as
+imported from the disk. Agentango never writes to the codebase. The format is in
+[environments.md](environments.md). The `Branch flow:` line of `.claude/workflow.md`, as
 [dotclaude](https://github.com/CarlosLugones/dotclaude) writes it, is offered as one more starting
 point. Neither file is needed.
 

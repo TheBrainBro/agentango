@@ -261,25 +261,11 @@ reported, so a reading can be old. Usage is never added up across projects.
 
 ### Environments
 
-A graph has a `name`, its `environments`, each one with a `key`, a `name` and the `branch` that holds it,
-and its `transitions`, the promotions from one environment to another. `PUT active/` and `import/` take
-it in the same format as the YAML file, where transitions name environments by their key:
-
-```yaml
-version: 1
-name: Delivery
-environments:
-  - {key: develop, name: Develop, branch: develop}
-  - {key: production, name: Production, branch: main}
-transitions:
-  - {from: develop, to: production, requiresApproval: true}
-```
-
-`key` is optional and comes from the name. `requiresApproval` is `true` unless it says otherwise, and
-cannot be `false` for a transition to one of the `protectedBranches`: `main`, `master` and the default
-branch of each codebase. A graph is rejected when two environments share a key or a branch, a branch
-name is not valid, a transition points to an environment that does not exist, repeats another one or
-goes back to an environment it came from. The error names the field, as in `transitions.0.requiresApproval`.
+`PUT active/` and `import/` take a graph in the format of the [environments file](environments.md):
+a `name`, its `environments`, each one with a `key`, a `name` and the `branch` that holds it, and its
+`transitions`, which name environments by their key. `protectedBranches` are `main`, `master` and the
+default branch of each codebase. A graph that breaks a [rule](environments.md#rules) is rejected with
+422, and the error names the field, as in `transitions.0.requiresApproval`.
 
 Each suggestion has an `id`, its `source` (`template`, `repository` or `dotclaude`), a `label`, a
 `description`, and its `graph`, or `null` with the `problem` when the file of the codebase cannot be read.
