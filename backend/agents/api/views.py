@@ -6,6 +6,8 @@ from django.db.models import Count, F, JSONField, OuterRef, Q, RowRange, Subquer
 from django.http import FileResponse, Http404, StreamingHttpResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
+from django.utils.dateparse import parse_datetime
+from django.utils.timezone import is_aware
 from rest_framework import serializers, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
@@ -91,6 +93,7 @@ from agents.services.relationships import (
     create_relationship,
     delete_relationship,
 )
+from agents.services.usage import usage_summary
 from agents.services.workspace import (
     describe_removal,
     describe_repository,
@@ -774,6 +777,25 @@ class ApprovalListView(APIView):
             queryset, request, {"agentId": "agent_id", "sessionId": "session_id"}
         ).order_by("-requested_at", "id")[: page_limit(request)]
         return Response({"results": ApprovalSerializer(queryset, many=True).data})
+
+
+class UsageView(APIView):
+    def get(self, request, project_id):
+        project_or_404(project_id)
+        return Response(usage_summary(project_id, since=_since(request)))
+
+
+def _since(request):
+    raw = request.query_params.get("since")
+    if not raw:
+        return None
+    try:
+        since = parse_datetime(raw)
+    except ValueError:
+        since = None
+    if since is None or not is_aware(since):
+        raise serializers.ValidationError({"since": "Use an ISO 8601 time with its time zone."})
+    return since
 
 
 class EnvironmentGraphListView(APIView):

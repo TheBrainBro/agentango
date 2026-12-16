@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from agents.models import CoordinationItem, CoordinationStatus, Session
 from agents.services.coordination import deliver, next_work
-from agents.services.event_writer import EventInput, append_events
+from agents.services.event_writer import TOKEN_FIELDS, EventInput, append_events
 from agents.services.queued_messages import discard_messages, is_queued, receive_message
 from agents.services.workspace import resolve_codebase
 
@@ -650,6 +650,25 @@ class SessionProvider:
                 "usedTokens": int(used) if known else None,
                 "maxTokens": int(maximum) if known else None,
                 "percentage": round(float(percentage), 1) if known else None,
+            },
+        )
+
+    def _usage(self, tokens, estimated_cost, outcome, provider_usage):
+        """What one turn used. A count or a cost that the provider gave wrong is unknown."""
+        counts = {
+            name: int(tokens[name]) if _is_count(tokens.get(name)) else None
+            for name in TOKEN_FIELDS
+        }
+        return EventInput(
+            type="usage.reported",
+            occurred_at=timezone.now(),
+            payload={
+                "tokens": counts,
+                "estimatedTurnCostUsd": (
+                    float(estimated_cost) if _is_count(estimated_cost) else None
+                ),
+                "outcome": outcome,
+                "providerUsage": provider_usage,
             },
         )
 

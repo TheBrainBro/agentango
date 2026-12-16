@@ -25,6 +25,7 @@ from .event import (
 from .project import Project, ProjectStatus
 from .repository import Repository, RepositoryStatus
 from .session import DataOrigin, RuntimeStatus, Session
+from .usage import TurnOutcome, TurnUsage
 
 __all__ = [
     "Agent",
@@ -57,5 +58,7 @@ __all__ = [
     "RuntimeStatus",
     "Session",
     "TaskClaim",
+    "TurnOutcome",
+    "TurnUsage",
     "WorkspaceMode",
 ]

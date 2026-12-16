@@ -14,6 +14,7 @@ from agents.models import (
     Relationship,
     Session,
     TaskClaim,
+    TurnUsage,
 )
 from agents.models.session import TERMINAL_RUNTIME_STATUSES
 
@@ -53,6 +54,7 @@ def delete_agent(*, project_id, agent_id):
     Approval.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     Question.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     Message.objects.filter(project_id=project_id, agent_id=agent_id).delete()
+    TurnUsage.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     Event.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     delete_agent_attachments(project_id=project_id, agent_id=agent_id)
     Session.objects.filter(project_id=project_id, agent_id=agent_id).delete()

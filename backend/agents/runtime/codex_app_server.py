@@ -7,7 +7,7 @@ from asgiref.sync import sync_to_async
 from django.utils import timezone
 
 from agents.mcp.connections import SERVER_NAME, Caller, connections
-from agents.models import Session
+from agents.models import Session, TurnOutcome
 from agents.services.event_writer import EventInput
 
 from .base import SessionProvider, closed_while_working, conversation_gone
@@ -57,6 +57,8 @@ class CodexAppServerProvider(SessionProvider):
         self.write_lock = asyncio.Lock()
         self.turn_id = None
         self.turn_completed = None
+        # What each turn used so far, by its id: Codex reports every request to the model apart.
+        self.turn_tokens = {}
         self.active_command_id = None
         # A command that did not end with its turn continues in the background.
         self.running_commands = set()
@@ -157,7 +159,13 @@ class CodexAppServerProvider(SessionProvider):
         if self.stopping:
             # Stopped before the turn had an id to interrupt.
             await self._stop_running_turn()
-        turn = await self.turn_completed
+        try:
+            turn = await self.turn_completed
+        except Exception:
+            # What a failed turn used was spent all the same.
+            await self._report_turn_usage(TurnOutcome.FAILED)
+            raise
+        await self._report_turn_usage(_turn_outcome(turn))
         self.turn_id = None
         self.pending_answers.clear()
         self.active_command_id = None
@@ -352,9 +360,12 @@ class CodexAppServerProvider(SessionProvider):
                 self.turn_completed.set_result(turn)
         elif method == "thread/tokenUsage/updated":
             # `total` adds up every request of the thread, and `last` is what the model read and
-            # wrote the last time: what its context holds now.
+            # wrote the last time: what its context holds now. The last ones of a turn add up to
+            # what the turn used, also after a restart, when `total` can begin again.
             usage = params.get("tokenUsage") or {}
             last = usage.get("last") or {}
+            if last and params.get("turnId"):
+                _add_tokens(self.turn_tokens.setdefault(params["turnId"], {}), last)
             await self._events(
                 self._context(last.get("totalTokens"), usage.get("modelContextWindow"))
             )
@@ -367,6 +378,29 @@ class CodexAppServerProvider(SessionProvider):
                 return
             if self.turn_completed and not self.turn_completed.done():
                 self.turn_completed.set_exception(JsonRpcError(_rpc_error_message(error)))
+
+    async def _report_turn_usage(self, outcome):
+        tokens = self.turn_tokens.pop(self.turn_id, None)
+        # Usage of other turns, like those that the thread had before it resumed, is not this one.
+        self.turn_tokens.clear()
+        if tokens is None:
+            return
+        input_tokens = tokens.get("inputTokens")
+        cached = tokens.get("cachedInputTokens")
+        normalized = {
+            # Codex counts the cached input inside the input.
+            "input": (
+                max(input_tokens - cached, 0)
+                if input_tokens is not None and cached is not None
+                else input_tokens
+            ),
+            "output": tokens.get("outputTokens"),
+            "cacheRead": cached,
+            "cacheWrite": tokens.get("cacheWriteInputTokens"),
+            "reasoning": tokens.get("reasoningOutputTokens"),
+        }
+        # Codex does not report what a turn costs.
+        await self._events(self._usage(normalized, None, outcome, {"tokenUsage": tokens}))
 
     async def _report_rate_limits(self):
         try:
@@ -383,15 +417,20 @@ class CodexAppServerProvider(SessionProvider):
             if not window or window.get("usedPercent") is None:
                 continue
             used_percent = window["usedPercent"]
+            limit_id = snapshot.get("limitId")
             events.append(
                 EventInput(
                     type="rate_limit.reported",
                     occurred_at=timezone.now(),
                     payload={
-                        "status": "limited" if used_percent >= 100 else "available",
-                        "rateLimitType": snapshot.get("limitId") or window_name,
+                        # The same words as Claude Code.
+                        "status": "rejected" if used_percent >= 100 else "allowed",
+                        # Each window is a limit of its own: they reset at different times.
+                        "rateLimitType": f"{limit_id}_{window_name}" if limit_id else window_name,
                         "resetsAt": window.get("resetsAt"),
                         "utilization": used_percent / 100,
+                        "windowMinutes": window.get("windowDurationMins"),
+                        "limitName": snapshot.get("limitName"),
                     },
                 )
             )
@@ -441,6 +480,19 @@ class CodexAppServerProvider(SessionProvider):
                 self.process.kill()
                 await self.process.wait()
         self._reject_pending(JsonRpcError("The Codex App Server process was closed."))
+
+
+def _add_tokens(totals, request):
+    for name, value in request.items():
+        if isinstance(value, int) and not isinstance(value, bool):
+            totals[name] = totals.get(name, 0) + value
+
+
+def _turn_outcome(turn):
+    status = turn.get("status")
+    if status == "interrupted":
+        return TurnOutcome.INTERRUPTED
+    return TurnOutcome.FAILED if status == "failed" else TurnOutcome.COMPLETED
 
 
 def _tools_config():
