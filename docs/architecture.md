@@ -247,11 +247,28 @@ one and empties the chat. If it is not the first event of its session, the conve
 here or in another tab, and `runtime/useMissingHistory.ts` loads the rest. The chat of a conversation that
 the user closed is empty. `history/ConversationHistory.tsx` lists the others, and loads one when it opens.
 
-One event stream follows all the projects, because the browser allows about 6 connections to the
-same server. `RemoteRuntimeAdapter` keeps the last `project_sequence` received from each project, and
-the stream is opened with all of them. When the connection fails, or a project is created or deleted,
-`api/eventStream.ts` opens another one from there. It does not leave it to the browser, which would
-repeat the first URL with old positions. In development, `dev/closeWithBackend.ts` makes the proxy of
+One event stream follows all the projects of all the tabs, because the browser allows about 6
+connections to the same server, shared by every tab. `RemoteRuntimeAdapter` keeps the last
+`project_sequence` that its tab received from each project. `api/eventStream.ts` sends the projects
+and these positions to a `SharedWorker`, `api/eventStream.worker.ts`, which keeps the connection in
+`api/eventHub.ts`:
+
+- The stream follows the projects of every tab, each one from the oldest position that a tab needs.
+  When a tab arrives behind the stream, the worker opens it again from there. The other tabs skip the
+  events that they already have, so each tab receives every event of its projects once.
+- Each event goes to the tabs that follow its project, hidden ones included, because Inbox plays its
+  sound from them.
+- When the connection fails, the worker opens another one from the last event of each project. It
+  does not leave it to the browser, which would repeat the first URL with old positions.
+- The worker cannot see a tab close. The tab says it on `pagehide`, and says that it is still open
+  every 20 seconds. The worker forgets a tab after 3 minutes of silence, longer than the minute that
+  browsers wait between the timers of a hidden tab. A forgotten tab that speaks again is followed
+  again from its own positions.
+- A tab that changes its projects, or reloads, closes its subscription and opens another one. A
+  project that no tab follows stays in the stream until it opens again, because a deleted project
+  does not affect the stream.
+
+Without `SharedWorker`, or when the worker cannot load, each tab opens its own stream in the same way. In development, `dev/closeWithBackend.ts` makes the proxy of
 Vite close the stream when the backend stops. Otherwise the browser would not notice.
 
 In the backend, `services/event_stream.py` looks for new events with a short query per project,
@@ -345,5 +362,5 @@ process inside one.
 - If the process of a provider is killed or crashes during a turn, the command that it was running can
   continue. The error says so, but Agentango cannot find that command.
 - A dependency on the canvas is only a drawing, and the interface says so: it does not stop any agent.
-- Each tab of the browser opens one event stream, so about 6 open tabs use all the connections that
-  the browser allows, and the app stops responding. Sharing one between tabs is #79.
+- In a browser without `SharedWorker`, each tab opens its own event stream, so about 6 open tabs use
+  all the connections that the browser allows, and the app stops responding.
