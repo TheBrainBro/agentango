@@ -80,11 +80,9 @@ export function ProjectDialog({ project, folderLockedReason, existingProjects, e
     }
   };
 
-  const folderNote = !project?.localPath && !localPath.trim()
-    ? 'Add the folder of the project in General, and Agentango will look there for its environments file.'
-    : project && localPath.trim() !== project.localPath
-      ? 'Save the new folder, and open Edit again to look for the environments file there.'
-      : undefined;
+  const folder = !project?.localPath && !localPath.trim()
+    ? 'missing'
+    : project && localPath.trim() !== project.localPath ? 'changed' : undefined;
 
   return (
     <div className="overlay creation-overlay" onMouseDown={submitting ? undefined : onCancel}>
@@ -120,7 +118,7 @@ export function ProjectDialog({ project, folderLockedReason, existingProjects, e
               {error && <span className="field-error" role="alert">{error}</span>}
             </>
           )}
-          {tab === 'Environments' && environments && <EnvironmentsPanel editor={environments} folderNote={folderNote} />}
+          {tab === 'Environments' && environments && <EnvironmentsPanel editor={environments} folder={folder} onOpenGeneral={() => setTab('General')} />}
           <div className="dialog-actions">
             <button type="button" disabled={submitting} onClick={onCancel}>Cancel</button>
             <button className="primary" type="submit" disabled={submitting}>{project ? (submitting ? 'Saving...' : 'Save') : submitting ? 'Creating project...' : 'Create project'}</button>

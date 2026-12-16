@@ -214,13 +214,28 @@ html[data-theme='dark'] .field-notice { border-color: #5a3238; color: #f2868a; }
 }
 
 .environments-dialog { width: min(680px, 94vw); }
-.environments-form { gap: 18px; }
-.environments-section { display: flex; flex-direction: column; gap: 8px; }
-.environments-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; border-radius: 9px; background: rgb(var(--violet-rgb) / 0.08); padding: 8px 8px 8px 12px; color: var(--violet); font-size: 12px; }
-.environments-notice button { flex: none; border: 1px solid currentColor; padding: 5px 10px; }
 .environments-dialog .tabs { display: flex; gap: 4px; }
+.environments-panel { display: flex; flex-direction: column; gap: 22px; }
+.environments-panel p { margin: 0; }
+.environments-section { display: flex; flex-direction: column; gap: 10px; }
+.environments-section h3.section-eyebrow { margin: 0; }
+.environments-hint { color: #70677d; font-size: 12px; line-height: 1.55; }
+.environments-hint code, .environments-format code { font-size: 11px; }
+.environments-status { display: flex; align-items: center; gap: 10px; color: #70677d; font-size: 12px; }
+.environments-badge { flex: none; border-radius: 999px; background: #f0ecf6; padding: 3px 9px; color: #5d5568; font-size: 11px; font-weight: 600; }
+.environments-badge.is-saved { background: var(--violet-soft); color: var(--violet); }
+.environments-notice { display: flex; align-items: center; gap: 10px; margin: -10px 0 0; border-radius: 10px; background: rgb(var(--violet-rgb) / 0.08); padding: 9px 9px 9px 12px; color: var(--violet); font-size: 12px; line-height: 1.45; }
+.environments-notice > span { flex: 1; }
+.environments-notice svg { flex: none; }
+.environments-notice button { flex: none; border: 1px solid currentColor; padding: 5px 10px; font-size: 12px; }
+.environments-notice.is-neutral { background: #f6f3f9; color: #5d5568; }
+.environments-empty { display: flex; align-items: center; gap: 12px; border: 1px dashed #ded7e6; border-radius: 12px; padding: 12px 12px 12px 14px; color: #70677d; font-size: 12px; line-height: 1.45; }
+.environments-empty > svg { flex: none; color: var(--violet); }
+.environments-empty > span { flex: 1; }
+.environments-empty strong { display: block; color: #281f34; font-size: 13px; }
+.environments-empty button { flex: none; border: 1px solid #e3ddea; padding: 6px 10px; font-size: 12px; }
 .environment-suggestions { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
-.environment-suggestion { flex-direction: column; align-items: flex-start; gap: 2px; border: 1px solid #e3ddea; padding: 9px 11px; text-align: left; }
+.environment-suggestion { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 3px; border: 1px solid #e3ddea; padding: 10px 12px; text-align: left; }
 .environment-suggestion small { line-height: 1.4; }
 .environment-rows { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .environment-row { display: flex; align-items: center; gap: 8px; }
@@ -228,14 +243,36 @@ html[data-theme='dark'] .field-notice { border-color: #5a3238; color: #f2868a; }
 .environment-branch { font-family: ui-monospace, monospace; font-size: 13px; }
 .environment-row .icon-button { flex: none; padding: 7px; }
 .body .environment-approval { display: inline-flex; flex: none; align-items: center; gap: 6px; font-weight: 500; white-space: nowrap; }
-.environments-add { align-self: flex-start; padding: 6px 8px; }
+.environments-add { align-self: flex-start; margin: -4px 0 0 -8px; padding: 6px 8px; font-size: 13px; }
+.promotion-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 0; list-style: none; color: #70677d; font-size: 12px; }
+.promotion-flow li { display: inline-flex; align-items: center; gap: 6px; }
+.environments-format { border: 1px solid #e3ddea; border-radius: 10px; padding: 0 12px; font-size: 12px; }
+.environments-format summary { padding: 9px 0; cursor: pointer; font-weight: 600; }
+.environments-format pre { margin: 0 0 10px; overflow-x: auto; border-radius: 8px; background: #f6f3f9; padding: 10px 12px; font-size: 11.5px; line-height: 1.55; }
+.environments-format ul { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; padding-left: 18px; list-style: disc; color: #70677d; line-height: 1.5; }
+.environments-format a { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 10px; color: var(--violet); }
 .environments-yaml-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.environments-yaml-actions button { border: 1px solid #e3ddea; padding: 6px 10px; }
-.environments-section textarea { font-family: ui-monospace, monospace; font-size: 12px; }
-.environment-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; color: #70677d; font-size: 12px; }
-.environment-flow li { display: inline-flex; align-items: center; gap: 6px; }
+.environments-yaml-actions button { border: 1px solid #e3ddea; padding: 6px 10px; font-size: 13px; }
+html:not([data-theme]) .environment-suggestion,
 html[data-theme='dark'] .environment-suggestion,
-html[data-theme='dark'] .environments-yaml-actions button { border-color: #3f344e; }
+html:not([data-theme]) .environments-yaml-actions button,
+html[data-theme='dark'] .environments-yaml-actions button,
+html:not([data-theme]) .environments-empty button,
+html[data-theme='dark'] .environments-empty button,
+html:not([data-theme]) .environments-format,
+html[data-theme='dark'] .environments-format { border-color: #3f344e; }
+html:not([data-theme]) .environments-empty,
+html[data-theme='dark'] .environments-empty { border-color: #4a3f5a; }
+html:not([data-theme]) .environments-empty strong,
+html[data-theme='dark'] .environments-empty strong { color: #eee8f5; }
+html:not([data-theme]) .environments-format pre,
+html[data-theme='dark'] .environments-format pre,
+html:not([data-theme]) .environments-notice.is-neutral,
+html[data-theme='dark'] .environments-notice.is-neutral { background: #1d1626; color: #cfc6da; }
+html:not([data-theme]) .environments-badge,
+html[data-theme='dark'] .environments-badge { background: #2a2235; color: #cfc6da; }
+html:not([data-theme]) :is(.environments-hint, .environments-status, .environments-empty, .promotion-flow, .environments-format ul),
+html[data-theme='dark'] :is(.environments-hint, .environments-status, .environments-empty, .promotion-flow, .environments-format ul) { color: #a79db5; }
 
 .settings-dialog { width: min(520px, 94vw); }
 .settings-dialog header > span small { display: block; margin-top: 4px; }
@@ -481,8 +518,7 @@ html[data-theme='dark'] .inspector-task { border-color: #372d44; }
   text-transform: uppercase;
 }
 
-.activity-timeline,
-.environment-flow {
+.activity-timeline {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -589,8 +625,7 @@ html[data-theme='dark'] .inbox-copy code { color: #bcb6c4; }
 
 .terminal.is-command code::before { color: #7ed8b8; content: '$ '; }
 
-.timeline-icon,
-.environment-node {
+.timeline-icon {
   display: grid;
   place-items: center;
   width: 26px;
@@ -611,30 +646,6 @@ html[data-theme='dark'] .inbox-copy code { color: #bcb6c4; }
   padding: 11px 12px;
   color: var(--violet);
   font-size: 12px;
-}
-
-.environment-flow li {
-  position: relative;
-  display: grid;
-  grid-template-columns: 30px 1fr;
-  gap: 10px;
-  min-height: 58px;
-}
-
-.environment-flow li > span:nth-child(2) {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding-top: 3px;
-}
-
-.environment-flow i {
-  position: absolute;
-  top: 28px;
-  bottom: 2px;
-  left: 14px;
-  width: 1px;
-  background: #e3ddea;
 }
 
 .empty-state {
@@ -660,16 +671,9 @@ html[data-theme='dark'] .simulation-banner {
 }
 
 html:not([data-theme]) .timeline-icon,
-html:not([data-theme]) .environment-node,
-html[data-theme='dark'] .timeline-icon,
-html[data-theme='dark'] .environment-node {
+html[data-theme='dark'] .timeline-icon {
   background: var(--violet-soft);
   color: var(--violet);
-}
-
-html:not([data-theme]) .environment-flow i,
-html[data-theme='dark'] .environment-flow i {
-  background-color: #372d44;
 }
 
 .inbox-view {
