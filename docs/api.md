@@ -36,7 +36,7 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET projects/{id}/agents/{id}/workspace/removal/` | Whether its worktree can be deleted: `available`, or the `reason` why not, the `ignoredFiles` that are only there and the `keptBranches` |
 | `POST projects/{id}/agents/{id}/workspace/restore/` | Create again the worktree of an agent whose folder was deleted. Returns the same as `workspace/` |
 | `GET, POST projects/{id}/sessions/` | List sessions, or start one with `agentId`, `instruction`, `commandId` and optional [images](#images). The ones of the list have `firstMessage`, the beginning of what the user asked first. Filters: `agentId`, `status` |
-| `GET projects/{id}/sessions/{id}/` | One session |
+| `GET projects/{id}/sessions/{id}/` | One session. Every session has `contextUsage`, its last [context reading](#context-usage), or `null` before the first one |
 | `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction`, `commandId` and optional [images](#images). Reconnects the session if its process ended, with the backend or after a failure. While the agent works, the message [waits for its turn](#queued-messages) |
 | `POST projects/{id}/sessions/{id}/messages/{eventId}/withdraw/` | Take back a [queued message](#queued-messages), with `commandId`. `eventId` is its `message.created` event. Returns 422 once the agent received it |
 | `POST projects/{id}/sessions/{id}/resume/` | Reconnect a session, also one that ended, with `instruction`, `commandId` and optional [images](#images) |
@@ -136,7 +136,8 @@ and `type`, plus the fields of its type:
 | `approval.resolved` | `approvalId`, `resolution` |
 | `question.requested` | `questionId`, `questions` |
 | `question.resolved` | `questionId`, `resolution`, and `answers` or `response` when it is `answered` |
-| `usage.reported` | `usage`, `estimatedCostUsd` |
+| `usage.reported` | `usage`, `estimatedCostUsd`: what the turn used, not how full the context is |
+| `context.reported` | `usedTokens`, `maxTokens`, `percentage`: how full the [context](#context-usage) is after the turn |
 | `rate_limit.reported` | `status`, `rateLimitType`, `resetsAt`, `utilization` |
 
 The [events of the coordination](coordination.md#events) between agents also arrive here. They belong to
@@ -179,6 +180,21 @@ has `queued: true`, and later one `message.status_changed` says what happened to
 A message sent while the agent is free, or one that answers a question, never waits and has neither.
 `GET messages/` gives the same `status`: `queued`, `delivered`, `withdrawn` or `discarded`. The work of
 another agent does not wait here: it stays a pending [coordination item](coordination.md) until its turn.
+
+### Context usage
+
+After each turn, `context.reported` says how full the context of the conversation is: `usedTokens` of
+`maxTokens`, and `percentage` (0 to 100, with one decimal). It goes down when the provider compacts the
+conversation. When the provider does not report it, or it could not be read, the three fields are `null`:
+Agentango never estimates it. A failed reading never makes the turn fail.
+
+- Claude Code: what `get_context_usage()` of its SDK returns after the turn, the same as `/context`.
+  `maxTokens` leaves out the room that Claude Code keeps to compact the conversation.
+- Codex: the `thread/tokenUsage/updated` notification. `usedTokens` is `tokenUsage.last.totalTokens`,
+  the last request to the model, and `maxTokens` is `tokenUsage.modelContextWindow`. `tokenUsage.total`
+  adds up the whole thread, so it is not used. Without `modelContextWindow` the reading is `null`.
+
+The interface warns from 80%.
 
 Session statuses: `starting`, `running`, `waiting_for_input`, `waiting_for_approval`,
 `cancelling`, `cancelled`, `completed`, `failed` and `disconnected`. A `disconnected` session lost its

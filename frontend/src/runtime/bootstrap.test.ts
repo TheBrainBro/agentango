@@ -46,6 +46,15 @@ describe('nodes from the project bootstrap', () => {
     expect(answered.data.events).toEqual([expect.objectContaining({ question: { questions: [question], status: 'answered', answers: [['develop']], response: undefined } })]);
   });
 
+  it('keeps how full the context is when its event is no longer in the replayed activity', () => {
+    const reading = { usedTokens: 50_000, maxTokens: 200_000, percentage: 25 };
+    const data = bootstrap('waiting_for_input');
+    data.sessions[0].contextUsage = reading;
+
+    expect(nodesFromBootstrap(data)[0].data.contextUsage).toEqual(reading);
+    expect(nodesFromBootstrap(bootstrap('waiting_for_input'))[0].data.contextUsage).toBeUndefined();
+  });
+
   it('ignores approvals left unanswered by a session that ended', () => {
     expect(nodesFromBootstrap(bootstrap('failed'))[0].data.actions).toEqual([]);
   });

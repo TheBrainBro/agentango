@@ -1,7 +1,7 @@
 import { attachmentUrl } from '../api/client';
 import type { ApiApproval, ApiQuestion } from '../api/contracts';
 import type { AgentAction, AgentData, AgentNode, AgentStatus, QuestionRecord, TimelineEntry } from '../types/canvas';
-import type { RuntimeEvent, RuntimeSession, RuntimeStatus, StreamEvent } from './contract';
+import type { ContextUsage, RuntimeEvent, RuntimeSession, RuntimeStatus, StreamEvent } from './contract';
 import { isBusy } from './session';
 
 export const agentStatusByRuntimeStatus: Record<RuntimeStatus, AgentStatus> = {
@@ -33,6 +33,7 @@ function applyEvent(current: AgentData, event: RuntimeEvent): AgentData {
     // The agent still has the status of its previous session, which can be a failure.
     data.status = agentStatusByRuntimeStatus.starting;
     data.sessionStatus = 'starting';
+    data.contextUsage = undefined;
   }
   if (event.type === 'session.status_changed') {
     data.status = agentStatusByRuntimeStatus[event.status];
@@ -67,6 +68,10 @@ function applyEvent(current: AgentData, event: RuntimeEvent): AgentData {
     });
   }
   if (event.type === 'message.status_changed') applyMessageStatus(data, event);
+  if (event.type === 'context.reported') {
+    const { usedTokens, maxTokens, percentage } = event;
+    data.contextUsage = { usedTokens, maxTokens, percentage } as ContextUsage;
+  }
   if (event.type === 'activity.reported') {
     appendEntry(data, {
       id: event.eventId,
@@ -119,14 +124,14 @@ function applyEvent(current: AgentData, event: RuntimeEvent): AgentData {
  * response that creates it, and they know better: a session can already have failed. */
 export function applyStartedSession(data: AgentData, session: Pick<RuntimeSession, 'id' | 'status'>, task: string): AgentData {
   if (data.sessionId === session.id) return { ...data, task };
-  return { ...data, task, sessionId: session.id, sessionStatus: session.status, status: 'Working', events: [], historyMissing: false };
+  return { ...data, task, sessionId: session.id, sessionStatus: session.status, status: 'Working', events: [], historyMissing: false, contextUsage: undefined };
 }
 
 /** Shows a conversation of the history as the current one. Its event can arrive before the response
  * that reopens it, and then there is nothing to change. */
-export function applyReopenedSession(data: AgentData, session: Pick<RuntimeSession, 'id' | 'status' | 'origin'>): AgentData {
+export function applyReopenedSession(data: AgentData, session: Pick<RuntimeSession, 'id' | 'status' | 'origin'> & { contextUsage?: ContextUsage | null }): AgentData {
   if (data.sessionId === session.id && data.sessionStatus !== 'cancelled') return data;
-  return { ...data, sessionId: session.id, sessionStatus: session.status, origin: session.origin, status: agentStatusByRuntimeStatus[session.status], events: [], historyMissing: true };
+  return { ...data, sessionId: session.id, sessionStatus: session.status, origin: session.origin, status: agentStatusByRuntimeStatus[session.status], events: [], historyMissing: true, contextUsage: session.contextUsage ?? undefined };
 }
 
 /** The timeline of a whole conversation of an agent. */

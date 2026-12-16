@@ -150,6 +150,53 @@ class EventWriterTests(TestCase):
         self.assertEqual(approval.resolved_at, now)
         approval.full_clean()
 
+    def test_the_session_keeps_the_last_context_reading(self):
+        project, _, agent, session = create_domain()
+        readings = [
+            {"usedTokens": 50_000, "maxTokens": 200_000, "percentage": 25.0},
+            # Compacting the conversation makes it smaller.
+            {"usedTokens": 8_000, "maxTokens": 200_000, "percentage": 4.0},
+        ]
+
+        append_events(
+            project_id=project.id,
+            agent_id=agent.id,
+            session_id=session.id,
+            events=[
+                EventInput(type="context.reported", occurred_at=timezone.now(), payload=reading)
+                for reading in readings
+            ],
+        )
+
+        session.refresh_from_db()
+        self.assertEqual(session.context_usage, readings[1])
+
+    def test_rejects_a_context_reading_that_is_not_one(self):
+        project, _, agent, session = create_domain()
+        known = {"usedTokens": 10, "maxTokens": 100, "percentage": 10.0}
+        cases = [
+            {"usedTokens": 10, "maxTokens": 100},
+            {**known, "usedTokens": None},
+            {**known, "maxTokens": 0},
+            {**known, "percentage": -1},
+            {**known, "usedTokens": True},
+            {**known, "percentage": "10"},
+        ]
+        for payload in cases:
+            with self.subTest(payload=payload), self.assertRaises(ValidationError):
+                append_events(
+                    project_id=project.id,
+                    agent_id=agent.id,
+                    session_id=session.id,
+                    events=[
+                        EventInput(
+                            type="context.reported", occurred_at=timezone.now(), payload=payload
+                        )
+                    ],
+                )
+        session.refresh_from_db()
+        self.assertIsNone(session.context_usage)
+
     def test_invalid_projection_rolls_back_entire_batch(self):
         project, _, agent, session = create_domain()
 

@@ -37,6 +37,12 @@ export type RuntimeSession = {
   origin: DataOrigin;
 };
 
+/** How full the context of a conversation is, after its last turn. Compacting it makes it smaller.
+ * Every field is null when the provider did not say. */
+export type ContextUsage =
+  | { usedTokens: number; maxTokens: number; percentage: number }
+  | { usedTokens: null; maxTokens: null; percentage: null };
+
 /** An image that the user sent with a message. */
 export type MessageAttachment = { id: string; name: string; mediaType: string; size: number };
 
@@ -73,6 +79,7 @@ export type RuntimeEvent =
   | (EventBase & { type: 'session.completed' })
   | (EventBase & { type: 'session.failed'; code: string; message: string; recoverable: boolean })
   | (EventBase & { type: 'usage.reported'; usage: Record<string, number>; estimatedCostUsd: number | null })
+  | (EventBase & { type: 'context.reported' } & ContextUsage)
   | (EventBase & { type: 'rate_limit.reported'; status: string; rateLimitType: string | null; resetsAt: number | null; utilization: number | null });
 
 /** What another agent sent, when its agent receives it. The user did not write that message. */

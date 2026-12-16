@@ -176,6 +176,31 @@ class CodexAppServerProviderTests(TransactionTestCase):
         self.assertEqual(rate_limit.payload["rateLimitType"], "codex")
         self.assertEqual(rate_limit.payload["utilization"], 0.25)
 
+    def test_reports_how_full_the_context_is_from_the_last_request(self):
+        async_to_sync(self.provider().start)("report token usage", "command-1")
+
+        self.session.refresh_from_db()
+        reading = {"usedTokens": 15594, "maxTokens": 258400, "percentage": 6.0}
+        self.assertEqual(self.session.context_usage, reading)
+        self.assertEqual(self.session.status, RuntimeStatus.WAITING_FOR_INPUT)
+
+    def test_a_context_that_codex_does_not_report_is_unknown(self):
+        for instruction in (
+            "report token usage without a window",
+            "report token usage without the last request",
+        ):
+            with self.subTest(instruction):
+                Session.objects.filter(id=self.session.id).update(context_usage=None)
+
+                async_to_sync(self.provider().start)(instruction, f"command-{instruction}")
+
+                self.session.refresh_from_db()
+                self.assertEqual(
+                    self.session.context_usage,
+                    {"usedTokens": None, "maxTokens": None, "percentage": None},
+                )
+                self.assertEqual(self.session.status, RuntimeStatus.WAITING_FOR_INPUT)
+
     def test_waits_for_explicit_approval_and_returns_decision(self):
         async def scenario():
             provider = self.provider()

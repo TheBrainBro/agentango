@@ -42,6 +42,29 @@ def complete_turn(turn_id, content="Mock Codex response"):
     )
 
 
+def report_token_usage(turn_id, instruction):
+    """Like Codex 0.177: `total` adds up the whole thread, and `last` is the last request."""
+    last = {
+        "totalTokens": 15594,
+        "inputTokens": 15588,
+        "cachedInputTokens": 13734,
+        "cacheWriteInputTokens": 0,
+        "outputTokens": 6,
+        "reasoningOutputTokens": 0,
+    }
+    usage = {
+        "total": {**last, "totalTokens": 29336, "inputTokens": 29325, "outputTokens": 11},
+        "last": last,
+        "modelContextWindow": 258400,
+    }
+    if instruction.endswith("without a window"):
+        usage["modelContextWindow"] = None
+    elif instruction.endswith("without the last request"):
+        del usage["last"]
+    params = {"threadId": "thread-mock", "turnId": turn_id, "tokenUsage": usage}
+    send({"method": "thread/tokenUsage/updated", "params": params})
+
+
 approval_request_id = None
 question_request_id = None
 active_turn_id = None
@@ -167,6 +190,9 @@ for raw_line in sys.stdin:
                     },
                 }
             )
+            complete_turn(active_turn_id)
+        elif instruction.startswith("report token usage"):
+            report_token_usage(active_turn_id, instruction)
             complete_turn(active_turn_id)
         elif instruction == "say the input":
             complete_turn(active_turn_id, json.dumps(params["input"]))

@@ -50,6 +50,8 @@ class FakeClaudeClient:
         self.models = []
         self.changes = []
         self.messages = asyncio.Queue()
+        # What `get_context_usage` answers: a response, or an error that it raises.
+        self.context_usage = {"totalTokens": 50_000, "maxTokens": 200_000, "percentage": 25}
 
     async def connect(self):
         pass
@@ -87,6 +89,13 @@ class FakeClaudeClient:
                 return
         yield AssistantMessage(content=[TextBlock(text=f"Done: {prompt}")], model="mock")
         yield result()
+
+    async def get_context_usage(self):
+        if isinstance(self.context_usage, Exception):
+            raise self.context_usage
+        if self.context_usage == "never":
+            await asyncio.Event().wait()
+        return self.context_usage
 
     async def set_model(self, model):
         self.models.append(model)
@@ -180,6 +189,64 @@ class ClaudeCodeProviderTests(TransactionTestCase):
             [event.payload["content"] for event in replies.order_by("session_sequence")],
             ["Done: first", "Done: second"],
         )
+
+    def context_readings(self):
+        return [
+            event.payload
+            for event in Event.objects.filter(
+                session=self.session, type="context.reported"
+            ).order_by("session_sequence")
+        ]
+
+    def run_turns_with_context_usage(self, *readings):
+        """Run a turn for each response of `get_context_usage`, after the first one.
+
+        Return the reading that the session keeps after each of them."""
+        kept = []
+
+        async def scenario():
+            await self.provider.start("first", "command-first")
+            for index, context_usage in enumerate(readings):
+                self.provider.client.context_usage = context_usage
+                await self.provider.send("next", f"command-{index}", Preferences())
+                session = await Session.objects.aget(id=self.session.id)
+                kept.append((session.status, session.context_usage))
+
+        async_to_sync(scenario)()
+        return kept
+
+    def test_reports_how_full_the_context_is_after_each_turn(self):
+        [(status, kept)] = self.run_turns_with_context_usage(
+            {"totalTokens": 30_000, "maxTokens": 200_000, "percentage": 15, "model": "opus"}
+        )
+
+        reading = {"usedTokens": 30_000, "maxTokens": 200_000, "percentage": 15.0}
+        self.assertEqual(kept, reading)
+        self.assertEqual(
+            self.context_readings(),
+            [{"usedTokens": 50_000, "maxTokens": 200_000, "percentage": 25.0}, reading],
+        )
+        # The reading comes before the agent waits for the user.
+        self.assertEqual(self.event_types()[-2:], ["context.reported", "session.status_changed"])
+
+    def test_a_context_that_cannot_be_read_is_unknown_and_the_turn_ends_well(self):
+        kept = self.run_turns_with_context_usage(
+            RuntimeError("Control request timeout: get_context_usage"),
+            {"percentage": 10},
+            {"totalTokens": "many", "maxTokens": 0, "percentage": 10},
+            {"totalTokens": 10, "maxTokens": 100, "percentage": float("nan")},
+        )
+
+        unknown = {"usedTokens": None, "maxTokens": None, "percentage": None}
+        self.assertEqual(kept, [(RuntimeStatus.WAITING_FOR_INPUT, unknown)] * 4)
+        self.assertEqual(self.context_readings()[1:], [unknown] * 4)
+
+    def test_does_not_wait_long_for_the_context(self):
+        with patch("agents.runtime.claude_code.CONTEXT_TIMEOUT_SECONDS", 0.05):
+            [(status, kept)] = self.run_turns_with_context_usage("never")
+
+        self.assertEqual(status, RuntimeStatus.WAITING_FOR_INPUT)
+        self.assertIsNone(kept["percentage"])
 
     def test_changes_the_model_only_when_another_one_is_chosen(self):
         async def scenario():

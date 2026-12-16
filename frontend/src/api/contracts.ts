@@ -1,4 +1,4 @@
-import type { DataOrigin, RuntimeEvent, RuntimeStatus } from '../runtime/contract';
+import type { ContextUsage, DataOrigin, RuntimeEvent, RuntimeStatus } from '../runtime/contract';
 import type { AgentQuestion, ToolCall, WorkspaceMode } from '../types/canvas';
 import type { ArtifactReference, CoordinationItem, CoordinationKind, Relationship, TaskClaim } from '../types/coordination';
 
@@ -13,7 +13,8 @@ export type ModelOption = { id: string; name: string; description: string; reaso
 export type ProviderConfiguration = { models: ModelOption[] };
 export type ApiAgent = { id: string; projectId: string; repositoryId: string | null; name: string; provider: string; model: string; reasoningEffort: string; approvalMode: ApprovalMode; workspaceMode: WorkspaceMode; baseBranch: string; branch: string; workspacePath: string; definition: string; status: 'idle' | 'active' | 'archived' };
 export type ApiProvider = { id: string; name: string; available: boolean; authenticated: boolean; version: string | null; reason: string | null; capabilities: Record<string, 'supported' | 'unsupported' | 'unknown'>; configuration: ProviderConfiguration };
-export type ApiSession = { id: string; projectId: string; agentId: string; provider: string; status: RuntimeStatus; origin: DataOrigin };
+/** `contextUsage` is the last reading of the conversation, or null before its first one. */
+export type ApiSession = { id: string; projectId: string; agentId: string; provider: string; status: RuntimeStatus; origin: DataOrigin; contextUsage?: ContextUsage | null };
 export type ApiApproval = { id: string; projectId: string; agentId: string; sessionId: string; title: string; summary: string; tool: ToolCall | null; status: 'pending' | 'approved' | 'rejected' | 'cancelled' };
 export type ApiQuestion = { id: string; projectId: string; agentId: string; sessionId: string; questions: AgentQuestion[]; status: 'pending' | 'answered' | 'skipped' | 'cancelled' };
 /** What the user can write after `/`, as the provider names it. */

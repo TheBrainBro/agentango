@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import math
 import uuid
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -634,6 +635,24 @@ class SessionProvider:
             payload={"questionId": str(question_id), "questions": questions},
         )
 
+    def _context(self, used=None, maximum=None, percentage=None):
+        """How full the context of the conversation is, or that it is unknown.
+
+        Without `percentage`, it is the part of `maximum` that `used` takes. Anything that the
+        provider gave wrong makes the whole reading unknown, never a guess."""
+        if percentage is None and _is_count(used) and _is_count(maximum) and maximum > 0:
+            percentage = used / maximum * 100
+        known = all(_is_count(value) for value in (used, maximum, percentage)) and maximum > 0
+        return EventInput(
+            type="context.reported",
+            occurred_at=timezone.now(),
+            payload={
+                "usedTokens": int(used) if known else None,
+                "maxTokens": int(maximum) if known else None,
+                "percentage": round(float(percentage), 1) if known else None,
+            },
+        )
+
     def _status(self, status):
         return EventInput(
             type="session.status_changed",
@@ -656,3 +675,10 @@ class SessionProvider:
             session_id=self.session_id,
             events=list(events),
         )
+
+
+def _is_count(value):
+    # `bool` is an `int` in Python.
+    if not isinstance(value, int | float) or isinstance(value, bool):
+        return False
+    return math.isfinite(value) and value >= 0

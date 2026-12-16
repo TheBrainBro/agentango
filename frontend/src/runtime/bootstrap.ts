@@ -49,6 +49,8 @@ export function nodeFromApi(agent: ApiAgent, bootstrap: ProjectBootstrap, positi
       origin: session?.origin ?? 'unavailable',
       sessionId: session?.id,
       sessionStatus: session?.status,
+      // Its event can be older than the ones that were loaded.
+      contextUsage: session?.contextUsage ?? undefined,
     },
   };
 }

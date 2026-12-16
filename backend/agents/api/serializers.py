@@ -140,6 +140,7 @@ class SessionSerializer(serializers.ModelSerializer):
     startedAt = serializers.DateTimeField(source="started_at")
     endedAt = serializers.DateTimeField(source="ended_at")
     lastEventAt = serializers.DateTimeField(source="last_event_at")
+    contextUsage = serializers.JSONField(source="context_usage", read_only=True)
     createdAt = serializers.DateTimeField(source="created_at")
     updatedAt = serializers.DateTimeField(source="updated_at")
 
@@ -156,6 +157,7 @@ class SessionSerializer(serializers.ModelSerializer):
             "startedAt",
             "endedAt",
             "lastEventAt",
+            "contextUsage",
             "createdAt",
             "updatedAt",
         )

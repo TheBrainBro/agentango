@@ -759,6 +759,14 @@ html[data-theme='dark'] .creation-error { color: #f2868a; }
 
 .danger-ghost { color: #d75962; }
 
+/* The orange of the brand is for the selection, so "almost full" uses the warning yellow. */
+.context-usage { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; color: #7c718b; font-size: 12px; }
+.context-usage-label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.context-usage.almost-full { color: #93651a; }
+html[data-theme='dark'] .context-usage.almost-full { color: #e7bd70; }
+.context-usage-hint { overflow-wrap: anywhere; }
+.inspector-header .context-usage { margin-top: 3px; }
+
 .agent-state {
   display: inline-block;
   width: 8px;

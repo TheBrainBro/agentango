@@ -161,6 +161,14 @@ queue lives in memory, so `runtime/recovery.py` discards what waited when the ba
 message sent after Stop runs as usual. The work of other agents does not use this queue: it stays a
 pending coordination item until its turn begins.
 
+After each turn, the provider records how full the context of the conversation is with a
+`context.reported` event, and `Session.context_usage` keeps the last one, because the browser only
+loads the latest events of a project. Claude Code asks its SDK with `get_context_usage()` before the
+session goes back to `waiting_for_input`, and waits 5 seconds at most. Codex sends
+`thread/tokenUsage/updated` before it ends the turn. A reading that fails, or that the provider does not
+give, is recorded with `null` fields, and the turn ends as usual. Focus and the inspector show it next
+to the agent, and warn from 80%.
+
 Stopping an agent interrupts its turn and the session goes back to `waiting_for_input`. Codex leaves the
 command of that turn running, so its process closes too and the next message opens it again. Cancelling
 ends the session, so the next message starts a conversation without the previous context.
