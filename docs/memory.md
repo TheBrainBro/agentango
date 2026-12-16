@@ -10,8 +10,8 @@ You connect it once, for every project.
 
 1. In Agentango, open *Settings*, *BrainBro memory*, and enter the MCP address of your BrainBro,
    such as `https://brainbro.example.com/api/mcp`.
-2. *Connect with BrainBro* opens BrainBro in a new tab. Sign in there if you are not, choose what
-   Agentango may do and which collections it reaches, and allow it.
+2. Keep *Sign in* chosen and press *Connect*: BrainBro opens in a new tab. Sign in there if you
+   are not, choose what Agentango may do and which collections it reaches, and allow it.
 3. BrainBro sends you back to Agentango, which says that BrainBro is connected. Close that tab:
    Settings shows it too. Agentango now appears in BrainBro under *Connected apps*.
 
@@ -20,7 +20,7 @@ how many only read.
 
 ### With a personal token
 
-For a BrainBro that does not offer sign-in for apps, choose *Use a personal token instead*:
+For a BrainBro that does not offer sign-in for apps, choose *Personal token*:
 
 1. In BrainBro, open *Settings*, *AI assistants*, and create a personal token. See
    [BrainBro's MCP guide](https://github.com/TheBrainBro/brainbro/blob/main/docs/mcp.md).

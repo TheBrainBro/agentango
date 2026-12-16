@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, ExternalLink, LoaderCircle } from 'lucide-react';
+import { CircleAlert, CircleCheck, ExternalLink, KeyRound, LoaderCircle, LogIn } from 'lucide-react';
 
 import { MEMORY_DOCS_URL } from '../memory/MemoryPanel';
 import { useBrainBroSettings, type BrainBroApi } from './useBrainBroSettings';
@@ -29,6 +29,10 @@ export function BrainBroSection({ api }: { api: BrainBroApi }) {
               <span>The BrainBro sign-in expired or was disconnected in BrainBro. Your agents do not use it until you connect again.</span>
             </div>
           )}
+          <div className="theme-options" role="group" aria-label="How Agentango connects">
+            <button type="button" className={mode === 'oauth' ? 'active' : ''} aria-pressed={mode === 'oauth'} onClick={() => setMode('oauth')}><LogIn size={16} /> Sign in</button>
+            <button type="button" className={mode === 'token' ? 'active' : ''} aria-pressed={mode === 'token'} onClick={() => setMode('token')}><KeyRound size={16} /> Personal token</button>
+          </div>
           <div className="form-field">
             <label htmlFor="brainbro-url">MCP address</label>
             <input id="brainbro-url" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://brainbro.example.com/api/mcp" spellCheck={false} autoComplete="off" />
@@ -38,14 +42,13 @@ export function BrainBroSection({ api }: { api: BrainBroApi }) {
               <small>
                 {signedIn && !saved.signedOut
                   ? 'Signed in with BrainBro. Agentango renews the access by itself.'
-                  : 'BrainBro opens in a new tab, where you choose what Agentango may do. No token to copy.'}
+                  : 'BrainBro opens in a new tab, where you choose what Agentango may do and which collections it reaches.'}
               </small>
               <div className="brainbro-actions">
-                <button type="button" className="text-button" onClick={() => setMode('token')}>Use a personal token instead</button>
                 {canTest && <TestButton checking={check?.kind === 'checking'} onClick={() => void runCheck()} />}
                 {saved.connected && <button type="button" disabled={busy} onClick={() => void disconnect()}>Disconnect</button>}
                 <button type="button" className="primary" disabled={!url.trim() || busy} onClick={() => void signIn()}>
-                  {busy && <LoaderCircle size={14} className="spin" aria-hidden="true" />} {signedIn ? 'Connect again' : 'Connect with BrainBro'}
+                  {busy && <LoaderCircle size={14} className="spin" aria-hidden="true" />} {signedIn ? 'Connect again' : 'Connect'}
                 </button>
               </div>
               {waiting && <small role="status">Waiting for BrainBro. Allow Agentango in the tab that opened, then come back here.</small>}
@@ -64,10 +67,9 @@ export function BrainBroSection({ api }: { api: BrainBroApi }) {
                   spellCheck={false}
                   autoComplete="off"
                 />
-                <small id="brainbro-token-help">For a BrainBro without sign-in for apps. Create it in BrainBro under Settings, AI assistants. It stays on this computer.</small>
+                <small id="brainbro-token-help">Create it in BrainBro under Settings, AI assistants. It stays on this computer.</small>
               </div>
               <div className="brainbro-actions">
-                <button type="button" className="text-button" onClick={() => setMode('oauth')}>Sign in with BrainBro instead</button>
                 <TestButton checking={check?.kind === 'checking'} disabled={!canTest} onClick={() => void runCheck()} />
                 {saved.connected && <button type="button" disabled={busy} onClick={() => void disconnect()}>Disconnect</button>}
                 <button type="button" className="primary" disabled={!dirty || busy} onClick={() => void save()}>{saved.connected && saved.auth === 'token' ? 'Save' : 'Connect'}</button>

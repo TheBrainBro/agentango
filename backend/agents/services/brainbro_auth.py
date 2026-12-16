@@ -56,7 +56,7 @@ SIGNED_OUT = (
     "The BrainBro sign-in expired or was disconnected in BrainBro. Connect again in Settings, "
     "BrainBro memory."
 )
-NO_OAUTH = "This BrainBro does not offer sign-in for apps. Use a personal token instead."
+NO_OAUTH = "This BrainBro does not offer sign-in for apps. Use a personal token."
 SIGN_IN_GONE = "This sign-in expired or was not started by Agentango. Connect again from Settings."
 
 

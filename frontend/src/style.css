@@ -246,8 +246,6 @@ html[data-theme='dark'] .field-notice { border-color: #5a3238; color: #f2868a; }
 .brainbro-settings .environments-notice { margin: 0; }
 .brainbro-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .brainbro-actions .primary { margin-left: auto; }
-.brainbro-actions .text-button { border: 0; padding: 0; background: none; color: var(--violet); font-size: 12px; font-weight: 600; }
-.brainbro-actions .text-button:hover { text-decoration: underline; text-underline-offset: 2px; }
 .environments-empty { display: flex; align-items: center; gap: 12px; border: 1px dashed #ded7e6; border-radius: 12px; padding: 12px 12px 12px 14px; color: #70677d; font-size: 12px; line-height: 1.45; }
 .environments-empty > svg { flex: none; color: var(--violet); }
 .environments-empty > span { flex: 1; }
