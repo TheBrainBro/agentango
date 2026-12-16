@@ -29,14 +29,13 @@ from agents.runtime.claude_code import (
 from agents.runtime.codex_app_server import CodexAppServerProvider, _item_activity
 from agents.runtime.preferences import Preferences
 from agents.runtime.service import (
-    LIVE_PROVIDERS,
     apply_preferences,
     cancel_session,
     send_instruction,
     start_session,
 )
 
-from .factories import create_domain, end_session
+from .factories import create_domain, end_session, replaced_provider
 
 
 class ClaudeCodeAvailabilityTests(SimpleTestCase):
@@ -498,15 +497,16 @@ class LiveSessionServiceTests(TransactionTestCase):
         Session.objects.filter(id=self.session.id).update(provider="Codex", origin="live")
         self.scope = {"project_id": self.project.id, "agent_id": self.agent.id}
 
-    @patch("agents.runtime.service.codex_availability")
-    def test_missing_codebase_folder_is_a_validation_error(self, availability):
+    def test_missing_codebase_folder_is_a_validation_error(self):
         end_session(self.session)
-        availability.return_value.available = True
-        availability.return_value.authenticated = True
+        availability = MagicMock(return_value=MagicMock(available=True, authenticated=True))
         Repository.objects.filter(id=self.repository.id).update(local_path="/missing/codebase")
         sessions = Session.objects.count()
 
-        with self.assertRaisesMessage(ValidationError, "/missing/codebase"):
+        with (
+            replaced_provider("Codex", availability=availability),
+            self.assertRaisesMessage(ValidationError, "/missing/codebase"),
+        ):
             start_session(**self.scope, instruction="Go", command_id=uuid.uuid4())
 
         self.assertEqual(Session.objects.count(), sessions)
@@ -582,24 +582,23 @@ class LiveSessionServiceTests(TransactionTestCase):
 
         self.assertEqual(provider.send.call_args.args[-1].approval_mode, "auto_review")
 
-    @patch("agents.runtime.service.codex_availability")
     @patch("agents.runtime.service.supervisor")
-    def test_preferences_changed_during_the_provider_checks_count(self, supervisor, availability):
+    def test_preferences_changed_during_the_provider_checks_count(self, supervisor):
         end_session(self.session)
 
         def check():
             Agent.objects.filter(id=self.agent.id).update(approval_mode="auto_review")
             return MagicMock(available=True, authenticated=True)
 
-        availability.side_effect = check
+        session_provider = MagicMock()
         supervisor.connect.side_effect = lambda _id, create, _start: (create(), True)
         Repository.objects.filter(id=self.repository.id).update(
             local_path=str(Path(__file__).parent)
         )
 
-        with patch.dict(LIVE_PROVIDERS, codex=MagicMock()) as providers:
+        with replaced_provider("Codex", availability=check, session_provider=session_provider):
             start_session(**self.scope, instruction="Go", command_id=uuid.uuid4())
-            preferences = providers["codex"].call_args.args[-1]
+        preferences = session_provider.call_args.args[-1]
 
         self.assertEqual(preferences.approval_mode, "auto_review")
 

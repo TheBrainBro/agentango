@@ -17,6 +17,7 @@ from agents.models import (
     Message,
     Project,
     ProjectEventCursor,
+    ProjectMemory,
     Promotion,
     PullRequestStatus,
     Question,
@@ -87,6 +88,7 @@ def delete_project(*, project_id):
         EnvironmentGraph,
         Repository,
         ProjectEventCursor,
+        ProjectMemory,
     ):
         model.objects.filter(project_id=project_id).delete()
     project.delete()

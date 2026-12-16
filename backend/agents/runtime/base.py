@@ -64,6 +64,7 @@ class SessionProvider:
         agent_id,
         cwd,
         preferences=Preferences(),
+        memory=None,
     ):
         self.session_id = session_id
         self.project_id = project_id
@@ -72,6 +73,8 @@ class SessionProvider:
         # The ones the provider runs with, and the last ones that the user chose while it is open.
         self.preferences = preferences
         self.chosen_preferences = None
+        # The BrainBro of the project, if it has one: a `services.brainbro.Memory`.
+        self.memory = memory
         self.preferences_lock = asyncio.Lock()
         # Approvals and questions that wait for the user, with what the provider needs to answer.
         self.pending_answers = {}

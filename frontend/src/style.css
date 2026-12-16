@@ -238,6 +238,14 @@ html[data-theme='dark'] .field-notice { border-color: #5a3238; color: #f2868a; }
 .environments-notice svg { flex: none; }
 .environments-notice button { flex: none; border: 1px solid currentColor; padding: 5px 10px; font-size: 12px; }
 .environments-notice.is-neutral { background: #f6f3f9; color: #5d5568; }
+.environments-notice.is-error { background: #fdebec; color: #c9343a; }
+.memory-panel .environments-notice { margin: 0; }
+.memory-panel .environments-hint a { display: inline-flex; align-items: center; gap: 3px; }
+.memory-panel .spin, .brainbro-settings .spin { animation: changes-spin 1s linear infinite; }
+.brainbro-settings a { display: inline-flex; align-items: center; gap: 3px; }
+.brainbro-settings .environments-notice { margin: 0; }
+.brainbro-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.brainbro-actions .primary { margin-left: auto; }
 .environments-empty { display: flex; align-items: center; gap: 12px; border: 1px dashed #ded7e6; border-radius: 12px; padding: 12px 12px 12px 14px; color: #70677d; font-size: 12px; line-height: 1.45; }
 .environments-empty > svg { flex: none; color: var(--violet); }
 .environments-empty > span { flex: 1; }
@@ -1891,3 +1899,6 @@ html:not([data-theme]) :is(.checks-summary.is-failing, .checks-list .is-failing 
 html[data-theme='dark'] :is(.checks-summary.is-failing, .checks-list .is-failing svg, .pull-request-state.is-closed, .file-status.is-deleted, .diff-count.is-deleted, .claim-notice.is-problem) { color: #f08a80; }
 html:not([data-theme]) :is(.checks-summary.is-pending, .checks-list .is-pending svg, .file-status.is-modified, .changes-note.is-problem, .promotion-policy.is-protected, .promotion-state.is-awaiting_approval p, .promotion-state.is-approved p),
 html[data-theme='dark'] :is(.checks-summary.is-pending, .checks-list .is-pending svg, .file-status.is-modified, .changes-note.is-problem, .promotion-policy.is-protected, .promotion-state.is-awaiting_approval p, .promotion-state.is-approved p) { color: #e7bd70; }
+
+html:not([data-theme]) .environments-notice.is-error,
+html[data-theme='dark'] .environments-notice.is-error { background: rgba(229, 72, 77, .16); color: #f2868a; }

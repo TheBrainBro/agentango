@@ -13,6 +13,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from agents.api.errors import error_response
 from agents.api.pagination import page_limit, positive_cursor
 from agents.api.security import validate_local_origin
 from agents.api.serializers import (
@@ -76,6 +77,17 @@ from agents.services.agent_lifecycle import (
     delete_agent_worktree,
 )
 from agents.services.attachments import attachment_path, received_attachments
+from agents.services.brainbro import (
+    BrainBroError,
+    account,
+    check_connection,
+    clean_url,
+    delete_account,
+    list_collections,
+    project_memory,
+    save_account,
+    save_project_memory,
+)
 from agents.services.changes import agent_changes, agent_file_diff
 from agents.services.coordination import (
     OPEN,
@@ -261,6 +273,115 @@ class ProjectDetailView(APIView):
         close_idle_sessions(project_id=project_id)
         delete_project(project_id=project_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class BrainBroInputSerializer(serializers.Serializer):
+    url = serializers.CharField(required=False, allow_blank=True, max_length=2048)
+    token = serializers.CharField(
+        required=False, allow_blank=True, max_length=500, trim_whitespace=True
+    )
+
+
+def brainbro_state():
+    """What the interface may know: never the token."""
+    connected = account()
+    if connected is None:
+        return {"connected": False, "url": "", "hasToken": False, "updatedAt": None}
+    return {
+        "connected": True,
+        "url": connected.url,
+        "hasToken": bool(connected.token),
+        "updatedAt": serializers.DateTimeField().to_representation(connected.updated_at),
+    }
+
+
+def brainbro_unavailable(error):
+    return error_response(
+        "brainbro_unavailable", str(error), status_code=status.HTTP_502_BAD_GATEWAY
+    )
+
+
+class BrainBroView(APIView):
+    """The BrainBro of Agentango, for every project."""
+
+    def get(self, request):
+        return Response(brainbro_state())
+
+    def put(self, request):
+        data = BrainBroInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        save_account(url=data.validated_data.get("url", ""), token=data.validated_data.get("token"))
+        return Response(brainbro_state())
+
+    def delete(self, request):
+        delete_account()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class BrainBroCheckView(APIView):
+    """Ask BrainBro for its tools with the address and token given, or with the saved ones."""
+
+    def post(self, request):
+        data = BrainBroInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        saved = account()
+        url = clean_url(data.validated_data.get("url") or (saved.url if saved else ""))
+        token = data.validated_data.get("token") or (saved.token if saved else "")
+        if not token:
+            raise ValidationError({"token": "Enter a personal token of BrainBro."})
+        try:
+            return Response(check_connection(url, token))
+        except BrainBroError as error:
+            return brainbro_unavailable(error)
+
+
+class BrainBroCollectionsView(APIView):
+    """The collections of the saved BrainBro, for a project to choose one."""
+
+    def get(self, request):
+        saved = account()
+        if saved is None:
+            raise ValidationError({"brainbro": "Connect BrainBro in Settings first."})
+        try:
+            return Response({"results": list_collections(saved.url, saved.token)})
+        except BrainBroError as error:
+            return brainbro_unavailable(error)
+
+
+class ProjectMemoryInputSerializer(serializers.Serializer):
+    enabled = serializers.BooleanField()
+    collectionId = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    collectionName = serializers.CharField(required=False, allow_blank=True, max_length=500)
+
+
+def project_memory_state(project_id):
+    chosen = project_memory(project_id)
+    return {
+        "enabled": chosen.enabled,
+        "collectionId": chosen.collection_id or None,
+        "collectionName": chosen.collection_name or None,
+        "connected": account() is not None,
+    }
+
+
+class ProjectMemoryView(APIView):
+    """Whether the agents of the project use BrainBro, and in which collection."""
+
+    def get(self, request, project_id):
+        project_or_404(project_id)
+        return Response(project_memory_state(project_id))
+
+    def put(self, request, project_id):
+        project_or_404(project_id)
+        data = ProjectMemoryInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        save_project_memory(
+            project_id=project_id,
+            enabled=data.validated_data["enabled"],
+            collection_id=data.validated_data.get("collectionId", ""),
+            collection_name=data.validated_data.get("collectionName", ""),
+        )
+        return Response(project_memory_state(project_id))
 
 
 class ProjectBootstrapView(APIView):

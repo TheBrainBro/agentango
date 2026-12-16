@@ -1,5 +1,6 @@
 from .agent import Agent, AgentStatus, WorkspaceMode
 from .attachment import Attachment
+from .brainbro import BrainBroAccount, ProjectMemory
 from .coordination import (
     Artifact,
     ArtifactKind,
@@ -37,6 +38,7 @@ __all__ = [
     "ApprovalStatus",
     "Artifact",
     "Attachment",
+    "BrainBroAccount",
     "ArtifactKind",
     "ChecksState",
     "CoordinationActor",
@@ -53,6 +55,7 @@ __all__ = [
     "MessageStatus",
     "Project",
     "ProjectEventCursor",
+    "ProjectMemory",
     "ProjectStatus",
     "Promotion",
     "PromotionStatus",

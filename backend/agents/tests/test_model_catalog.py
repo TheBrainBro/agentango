@@ -5,13 +5,16 @@ from unittest.mock import Mock, patch
 
 from django.test import SimpleTestCase
 
-from agents.runtime.availability import ProviderAvailability, provider_catalog
+from agents.runtime.availability import ProviderAvailability
 from agents.runtime.model_catalog import (
     ModelCatalog,
     load_codex_models,
     parse_claude_models,
     parse_codex_models,
 )
+from agents.runtime.registry import provider_catalog
+
+from .factories import replaced_provider
 
 OPUS = {
     "value": "opus",
@@ -93,17 +96,17 @@ class ModelCatalogTests(SimpleTestCase):
             self.assertEqual(catalog.models("/bin/claude", "1"), ["fallback"])
         self.assertEqual(catalog.models("/bin/claude", "1"), ["model"])
 
-    @patch("agents.runtime.availability.codex_models")
-    @patch("agents.runtime.availability.claude_models")
-    @patch("agents.runtime.availability.shutil.which", return_value="/bin/provider")
+    @patch("agents.runtime.registry.codex_models")
+    @patch("agents.runtime.registry.claude_models")
+    @patch("agents.runtime.registry.shutil.which", return_value="/bin/provider")
     def test_does_not_ask_a_provider_that_cannot_be_used(self, _which, claude, codex):
         def availability(name, authenticated):
             return lambda: ProviderAvailability(name, name, True, authenticated, "1", None, {})
 
         claude.models.return_value = ["model"]
         with (
-            patch("agents.runtime.availability.claude_code_availability", availability("a", True)),
-            patch("agents.runtime.availability.codex_availability", availability("b", False)),
+            replaced_provider("Claude Code", availability=availability("a", True)),
+            replaced_provider("Codex", availability=availability("b", False)),
         ):
             first, second = provider_catalog()
 

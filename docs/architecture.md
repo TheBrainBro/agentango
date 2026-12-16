@@ -315,13 +315,24 @@ The simulator (`services/runtime_simulator.py`) exists only for tests. Its event
 
 ### Add a provider
 
-1. Extend `SessionProvider` and implement `_open`, `_run_turn`, `_change_preferences`, `_interrupt`,
-   `_release_pending_answers`, `_has_background_work`, `_process_id`, `_close`, `resolve_approval` and
-   `resolve_question`. Call `_process_ended` when the process ends and nobody asked for it. Set
-   `changes_approvals_in_turn` if the approvals can change while a turn runs.
-2. Add it to `LIVE_PROVIDERS` in `service.py`, with its availability check, and to the catalog in
-   `availability.py`.
-3. Test it against a fake of the provider's protocol, as `mock_codex_app_server.py` does.
+Providers are registered in `runtime/registry.py`, which also builds the catalog of `GET providers/`.
+`runtime/service.py` finds the provider of each agent there. See [adapters.md](adapters.md) for the
+interface and a complete example, and test it against a fake of the provider's protocol, as
+`mock_codex_app_server.py` does.
+
+### Memory
+
+Agentango connects one BrainBro (`BrainBroAccount` in `models/brainbro.py`), and each project
+chooses whether it uses it and in which collection (`ProjectMemory`). `services/brainbro.py`
+decides what a project gets, and `runtime/service.py` gives it to the provider of each new
+conversation. Both providers add it as the MCP server `brainbro`, with the token in the environment
+variable `AGENTANGO_BRAINBRO_TOKEN`, and tell the agent its collection: Claude Code as its system
+prompt and Codex as `developerInstructions`.
+
+Claude Code lets the tools that BrainBro marks as read-only run without asking, once it has asked
+Claude Code which ones they are. Codex does it with `default_tools_approval_mode = "writes"`, and
+asks for the others with an MCP elicitation that `runtime/codex_app_server.py` turns into an
+approval. See [memory.md](memory.md).
 
 ## Frontend
 
