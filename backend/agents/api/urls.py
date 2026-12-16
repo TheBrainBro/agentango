@@ -1,5 +1,7 @@
 from django.urls import path
 
+from agents.api.brainbro_sign_in import brainbro_callback_view
+from agents.mcp.brainbro_proxy import brainbro_mcp_view
 from agents.mcp.views import mcp_view
 
 from .views import (
@@ -22,6 +24,7 @@ from .views import (
     AttachmentDetailView,
     BrainBroCheckView,
     BrainBroCollectionsView,
+    BrainBroSignInView,
     BrainBroView,
     CoordinationItemListView,
     CoordinationItemView,
@@ -65,6 +68,9 @@ urlpatterns = [
     path("settings/brainbro/", BrainBroView.as_view()),
     path("settings/brainbro/check/", BrainBroCheckView.as_view()),
     path("settings/brainbro/collections/", BrainBroCollectionsView.as_view()),
+    path("settings/brainbro/sign-in/", BrainBroSignInView.as_view()),
+    path("settings/brainbro/sign-in/callback/", brainbro_callback_view, name="brainbro-callback"),
+    path("brainbro/mcp/", brainbro_mcp_view),
     path("projects/", ProjectListView.as_view()),
     path("projects/<uuid:project_id>/", ProjectDetailView.as_view()),
     path("projects/<uuid:project_id>/bootstrap/", ProjectBootstrapView.as_view()),

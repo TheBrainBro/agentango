@@ -7,6 +7,8 @@ from uuid import UUID
 
 SERVER_NAME = "agentango"
 MCP_PATH = "/api/v1/mcp/"
+# BrainBro, through Agentango: `brainbro_proxy`.
+BRAINBRO_PATH = "/api/v1/brainbro/mcp/"
 
 
 @dataclass(frozen=True)
@@ -31,8 +33,17 @@ class Connections:
             self._port = server[1]
 
     @property
+    def base_url(self):
+        """This backend, as the providers and the browser on this computer reach it."""
+        return f"http://127.0.0.1:{self._port}" if self._port else None
+
+    @property
     def url(self):
-        return f"http://127.0.0.1:{self._port}{MCP_PATH}" if self._port else None
+        return f"{self.base_url}{MCP_PATH}" if self._port else None
+
+    @property
+    def brainbro_url(self):
+        return f"{self.base_url}{BRAINBRO_PATH}" if self._port else None
 
     def open(self, caller):
         token = secrets.token_urlsafe(32)

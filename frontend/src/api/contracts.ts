@@ -130,8 +130,12 @@ export type EnvironmentGraphSuggestion = {
   matchesSaved?: boolean | null;
 };
 
-/** The BrainBro of Agentango, for every project. The API never returns its token. */
-export type BrainBroConnection = { connected: boolean; url: string; hasToken: boolean; updatedAt: string | null };
+/**
+ * The BrainBro of Agentango, for every project. The API never returns its tokens. `auth` says whether it was connected
+ * with a personal token or by signing in with BrainBro (OAuth); `signedOut`, that the sign-in expired or was
+ * disconnected in BrainBro.
+ */
+export type BrainBroConnection = { connected: boolean; url: string; auth: 'token' | 'oauth' | null; hasToken: boolean; signedOut: boolean; updatedAt: string | null };
 /** The tools that BrainBro offers, and the ones that only read and run without asking. */
 export type BrainBroCheck = { tools: string[]; readOnlyTools: string[] };
 /** A collection of BrainBro. `parent` is the id of the collection it is in. */

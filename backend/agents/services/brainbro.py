@@ -2,8 +2,12 @@
 
 BrainBro serves its tools over MCP at `https://<host>/api/mcp`. Agentango connects one BrainBro
 for every project, and each project chooses whether its agents use it and, optionally, the
-collection where they read and write. The providers call BrainBro themselves. Only the tools that
-BrainBro marks as read-only run without asking the user."""
+collection where they read and write. The providers call BrainBro through Agentango
+(`agents.mcp.brainbro_proxy`), which adds the token: they never see it. Only the tools that BrainBro
+marks as read-only run without asking the user.
+
+Agentango reaches BrainBro with a personal token, or with a sign-in with OAuth
+(`services.brainbro_auth`)."""
 
 import ipaddress
 import json
@@ -15,10 +19,11 @@ from urllib.parse import urlsplit
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from agents.models import BrainBroAccount, Project, ProjectMemory
+from agents.models import BrainBroAccount, BrainBroAuth, Project, ProjectMemory
 
 SERVER_NAME = "brainbro"
-# The providers read the token from their environment, so it is not in their arguments.
+# The providers read the token of their connection to Agentango from their environment, so it is
+# not in their arguments.
 TOKEN_VARIABLE = "AGENTANGO_BRAINBRO_TOKEN"
 PROTOCOL_VERSION = "2025-06-18"
 # Proxies such as Cloudflare block the default one of Python as a bot.
@@ -33,12 +38,14 @@ class BrainBroError(Exception):
     """Why BrainBro cannot be used, in words for the user."""
 
 
+class Unauthorized(BrainBroError):
+    """BrainBro did not accept the token (401)."""
+
+
 @dataclass(frozen=True)
 class Memory:
-    """What the provider of an agent needs to reach BrainBro, and where its project keeps notes."""
+    """That the agents of a project use BrainBro, and where their project keeps notes."""
 
-    url: str
-    token: str
     collection_id: str = ""
     collection_name: str = ""
 
@@ -48,19 +55,51 @@ def account():
 
 
 def save_account(*, url, token=None):
-    """Connect BrainBro, or change its address. Without a token, keep the one it has."""
+    """Connect BrainBro with a personal token, or change its address. Without a token, keep the
+    personal token it has."""
     url = clean_url(url)
     with transaction.atomic():
         current = BrainBroAccount.objects.select_for_update().first()
-        token = (token or "").strip() or (current.token if current else "")
+        kept = current.token if current and current.auth == BrainBroAuth.TOKEN else ""
+        token = (token or "").strip() or kept
         if not token:
             raise ValidationError({"token": "Enter a personal token of BrainBro."})
         current = current or BrainBroAccount()
         current.url = url
+        current.auth = BrainBroAuth.TOKEN
         current.token = token
+        _forget_sign_in(current)
         current.full_clean()
         current.save()
     return current
+
+
+def save_signed_in_account(*, url, token, refresh_token, expires_at, client):
+    """Connect BrainBro with what a sign-in with OAuth gave: `client` has the `client_id`,
+    `token_endpoint` and `redirect_uri` that renew the token."""
+    with transaction.atomic():
+        current = BrainBroAccount.objects.select_for_update().first() or BrainBroAccount()
+        current.url = clean_url(url)
+        current.auth = BrainBroAuth.OAUTH
+        current.token = token
+        current.refresh_token = refresh_token
+        current.expires_at = expires_at
+        current.client_id = client.client_id
+        current.token_endpoint = client.token_endpoint
+        current.redirect_uri = client.redirect_uri
+        current.signed_out = False
+        current.full_clean()
+        current.save()
+    return current
+
+
+def _forget_sign_in(current):
+    current.refresh_token = ""
+    current.expires_at = None
+    current.client_id = ""
+    current.token_endpoint = ""
+    current.redirect_uri = ""
+    current.signed_out = False
 
 
 def delete_account():
@@ -94,15 +133,15 @@ def save_project_memory(*, project_id, enabled, collection_id="", collection_nam
 
 
 def memory_for(project_id) -> Memory | None:
-    """What the agents of the project get, or None when BrainBro is not connected or the project
-    does not use it."""
+    """What the agents of the project get, or None when BrainBro is not connected, its sign-in
+    ended, or the project does not use it."""
     connected = account()
-    if connected is None:
+    if connected is None or connected.signed_out:
         return None
     chosen = project_memory(project_id)
     if not chosen.enabled:
         return None
-    return Memory(connected.url, connected.token, chosen.collection_id, chosen.collection_name)
+    return Memory(chosen.collection_id, chosen.collection_name)
 
 
 def memory_instructions(memory):
@@ -129,9 +168,15 @@ def clean_url(url):
         raise ValidationError(
             {"url": "Enter the address of BrainBro, such as https://host/api/mcp."}
         )
-    if parts.scheme == "http" and not _is_local(parts.hostname):
+    if not is_safe(url):
         raise ValidationError({"url": "Use https, because the token travels with every request."})
     return url
+
+
+def is_safe(url):
+    """Whether secrets may travel to this address: https, or plain http on this computer."""
+    parts = urlsplit(url)
+    return parts.scheme == "https" or (parts.scheme == "http" and _is_local(parts.hostname or ""))
 
 
 def check_connection(url, token):
@@ -259,6 +304,8 @@ class _McpSession:
                     "Content-Type", ""
                 )
         except urllib.error.HTTPError as error:
+            if error.code == 401:
+                raise Unauthorized(_http_error(error.code)) from error
             raise BrainBroError(_http_error(error.code)) from error
         except (urllib.error.URLError, TimeoutError, OSError) as error:
             host = urlsplit(self.url).netloc

@@ -1,6 +1,6 @@
 from .agent import Agent, AgentStatus, WorkspaceMode
 from .attachment import Attachment
-from .brainbro import BrainBroAccount, ProjectMemory
+from .brainbro import BrainBroAccount, BrainBroAuth, ProjectMemory
 from .coordination import (
     Artifact,
     ArtifactKind,
@@ -39,6 +39,7 @@ __all__ = [
     "Artifact",
     "Attachment",
     "BrainBroAccount",
+    "BrainBroAuth",
     "ArtifactKind",
     "ChecksState",
     "CoordinationActor",
