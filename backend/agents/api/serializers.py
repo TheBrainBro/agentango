@@ -351,7 +351,7 @@ class TaskClaimSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = TaskClaim
-        fields = ("id", "projectId", "agentId", "issue", "claimedAt")
+        fields = ("id", "projectId", "agentId", "issue", "title", "url", "claimedAt")
 
 
 class ArtifactReferenceSerializer(serializers.Serializer):

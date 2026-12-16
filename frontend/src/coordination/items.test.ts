@@ -47,7 +47,9 @@ describe('Coordination items', () => {
 
   it('follows the claims', () => {
     const claims = applyClaimEvent([], { ...base, type: 'task.claimed', claimId: 'claim-1', repositoryId: 'repository-1', issue: 23, occurredAt: fixtureItem.createdAt });
-    expect(claims).toEqual([expect.objectContaining({ id: 'claim-1', agentId: 'agent-campaign', issue: 23 })]);
+    expect(claims).toEqual([expect.objectContaining({ id: 'claim-1', agentId: 'agent-campaign', issue: 23, title: '', url: '' })]);
+    const titled = applyClaimEvent([], { ...base, type: 'task.claimed', claimId: 'claim-2', repositoryId: 'repository-1', issue: 24, title: 'Checkout fails', url: 'https://github.com/acme/shop/issues/24', occurredAt: fixtureItem.createdAt });
+    expect(titled).toEqual([expect.objectContaining({ issue: 24, title: 'Checkout fails', url: 'https://github.com/acme/shop/issues/24' })]);
     expect(applyClaimEvent(claims, { ...base, type: 'task.released', claimId: 'claim-1', issue: 23, occurredAt: fixtureItem.createdAt })).toEqual([]);
   });
 

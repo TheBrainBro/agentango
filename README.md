@@ -32,10 +32,13 @@ development.
   `Blocked` and have a pulsing red border.
 - **Agents that work together.** Connect two agents on the canvas to send a message, a handoff or a
   review. They can also ask for it themselves: a handoff or a review waits in Inbox until you allow it.
+- **GitHub.** The Environments tab of an agent shows the pull request of its branch, its checks and
+  every file it changed, committed or not, with the diff. In the Handoff tab you give it an issue,
+  and GitHub confirms that it exists. It uses your `gh` login and only reads.
 - **Sounds.** Optional, when an agent needs your approval, is blocked or stops with an error, while Agentango
   is open in the browser.
 
-Not available yet: GitHub, environments and native notifications. Dependencies drawn on the canvas are
+Not available yet: environments, promotions and native notifications. Dependencies drawn on the canvas are
 visual only. The [issues](https://github.com/TheBrainBro/agentango/issues) are the roadmap.
 
 > Agents that work directly in the project folder share it: the ones created before worktrees, the
@@ -70,6 +73,9 @@ If you delete the folder of an agent by hand, the app offers to create it again 
   - Claude Code: `claude auth login`
   - Codex: `codex login`. On macOS, the Codex that comes with the ChatGPT app also works. Agentango
     uses it when `codex` is not in the `PATH`, and New agent shows the command to sign in.
+
+Optional: the [GitHub CLI](https://cli.github.com), signed in with `gh auth login`, to see pull
+requests and checks and to confirm issues. Without it everything else works.
 
 Docker, Redis and a cloud account are not needed. Agentango never reads or stores provider
 credentials.

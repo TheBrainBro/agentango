@@ -221,10 +221,11 @@ def find_artifacts(*, project_id, artifact_ids):
 
 
 @transaction.atomic
-def claim_issue(*, project_id, agent_id, issue):
+def claim_issue(*, project_id, agent_id, issue, details=None, by=CoordinationActor.AGENT):
     """Reserve an issue of the codebase of the agent, for one agent at a time.
 
-    Nobody checks that the issue exists. Claiming it again changes nothing."""
+    `details` is what GitHub said of the issue, if it was asked: `reserve_issue` of github_sync
+    does it before. Claiming it again changes nothing."""
     agent = active_agent(project_id, agent_id, "agent")
     if agent.repository_id is None:
         raise ValidationError({"issue": "This agent has no codebase."})
@@ -244,7 +245,14 @@ def claim_issue(*, project_id, agent_id, issue):
         project_id,
         agent.id,
         "task.claimed",
-        {"claimId": str(claim_id), "repositoryId": str(agent.repository_id), "issue": issue},
+        {
+            "claimId": str(claim_id),
+            "repositoryId": str(agent.repository_id),
+            "issue": issue,
+            "title": (details or {}).get("title", ""),
+            "url": (details or {}).get("url", ""),
+            "by": by,
+        },
     )
     return TaskClaim.objects.for_project(project_id).get(id=claim_id)
 

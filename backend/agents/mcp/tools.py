@@ -26,7 +26,6 @@ from agents.models.session import TERMINAL_RUNTIME_STATUSES
 from agents.services.coordination import (
     MAX_ARTIFACTS,
     MAX_CONTENT_LENGTH,
-    claim_issue,
     create_item,
     describe_work,
     find_artifacts,
@@ -34,6 +33,7 @@ from agents.services.coordination import (
     release_issue,
     respond_to_item,
 )
+from agents.services.github_sync import reserve_issue
 
 logger = logging.getLogger(__name__)
 
@@ -140,8 +140,11 @@ def _state(session):
 
 
 def _claim_issue(caller, issue):
-    claim = claim_issue(project_id=caller.project_id, agent_id=caller.agent_id, issue=issue)
-    return {"issue": claim.issue, "claimed": True}
+    claim, warning = reserve_issue(
+        project_id=caller.project_id, agent_id=caller.agent_id, issue=issue
+    )
+    result = {"issue": claim.issue, "claimed": True, "title": claim.title}
+    return {**result, "warning": warning} if warning else result
 
 
 def _release_issue(caller, issue):

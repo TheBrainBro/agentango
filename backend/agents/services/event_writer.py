@@ -25,6 +25,10 @@ from agents.models import (
 from agents.models.session import TERMINAL_RUNTIME_STATUSES, RuntimeStatus
 
 from .coordination_projection import COORDINATION_EVENTS, apply_coordination_event
+from .github_projection import GITHUB_EVENTS, apply_github_event
+
+# They belong to the project and to no conversation.
+PROJECT_EVENTS = COORDINATION_EVENTS.keys() | GITHUB_EVENTS.keys()
 
 WITHOUT_PENDING_ANSWERS = {
     *TERMINAL_RUNTIME_STATUSES,
@@ -79,7 +83,7 @@ def append_events(
     if not events:
         return []
     for item in events:
-        if (session_id is None) != (item.type in COORDINATION_EVENTS):
+        if (session_id is None) != (item.type in PROJECT_EVENTS):
             raise ValidationError({"type": f"{item.type} does not belong here."})
 
     session = None
@@ -127,6 +131,9 @@ def append_events(
 def _apply_projection(event: Event):
     if event.type in COORDINATION_EVENTS:
         apply_coordination_event(event)
+        return
+    if event.type in GITHUB_EVENTS:
+        apply_github_event(event)
         return
     payload = event.payload
     if event.type == "session.status_changed":

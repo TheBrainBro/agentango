@@ -33,6 +33,10 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET, PATCH, DELETE projects/{id}/agents/{id}/` | Read, change, archive (`{"status": "archived"}`) or delete an agent. `DELETE` with `?deleteWorktree=true` also deletes its worktree |
 | `GET projects/{id}/agents/{id}/commands/` | What can be written after `/` in an instruction: `name`, `description`, `argumentHint` and `aliases`. Empty for a provider that is not Claude Code |
 | `GET projects/{id}/agents/{id}/workspace/` | Where the agent works now, read from Git: `mode`, `path`, `branch`, `uncommittedChanges`, `problem`, the reason why its folder cannot be used, and `canRestore`, if it can be created again |
+| `POST projects/{id}/agents/{id}/claims/` | Give an issue to an agent, with `issue`. Returns 201 with the `claim` and a `warning` or `null`. See [GitHub](architecture.md#github) |
+| `POST projects/{id}/agents/{id}/github/refresh/` | Ask GitHub again for the pull request of the branch of the agent: `repository` (`fullName`, `url`, `defaultBranch`), `branch`, `pullRequest`, `checks` (`state` and `runs`), `problem` (`code` and `message`) and `checkedAt`. A change is recorded as an event, so it is a `POST` |
+| `GET projects/{id}/agents/{id}/changes/` | What the agent changed from where its work began, committed or not: `base` (`name` and `commit`), `files` (`path`, `status`, `additions`, `deletions`, `binary`), `truncated` after 500 files, and `problem` |
+| `GET projects/{id}/agents/{id}/changes/file/?path=` | The diff of one of those files: `path`, `patch`, `truncated` after 400,000 characters and `binary`. Any other path returns 422 |
 | `GET projects/{id}/agents/{id}/workspace/removal/` | Whether its worktree can be deleted: `available`, or the `reason` why not, the `ignoredFiles` that are only there and the `keptBranches` |
 | `POST projects/{id}/agents/{id}/workspace/restore/` | Create again the worktree of an agent whose folder was deleted. Returns the same as `workspace/` |
 | `GET, POST projects/{id}/sessions/` | List sessions, or start one with `agentId`, `instruction`, `commandId` and optional [images](#images). The ones of the list have `firstMessage`, the beginning of what the user asked first, or `Image` or `2 images` when it only had images. Filters: `agentId`, `status` |
@@ -144,8 +148,9 @@ and `type`, plus the fields of its type:
 | `context.reported` | `usedTokens`, `maxTokens`, `percentage`: how full the [context](#context-usage) is after the turn |
 | `rate_limit.reported` | `status`, `rateLimitType`, `resetsAt`, `utilization`, and `windowMinutes` and `limitName` from Codex. See [usage](#usage) |
 
-The [events of the coordination](coordination.md#events) between agents also arrive here. They belong to
-no conversation, so their `sessionId` and `sequence` are `null`.
+The [events of the coordination](coordination.md#events) between agents and the [GitHub
+events](architecture.md#github) also arrive here. They belong to no conversation, so their `sessionId`
+and `sequence` are `null`.
 
 `tool` has `kind` (`command`, `read`, `edit`, `search`, `web`, `agent`, `reasoning` or `tool`),
 `name`, `detail` (the command, file, URL, name of a skill, or pattern and folder of a search) and

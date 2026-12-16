@@ -103,6 +103,9 @@ def _task_claimed(event, payload):
         repository_id=payload["repositoryId"],
         agent=event.agent,
         issue=payload["issue"],
+        # Claims of before GitHub was asked do not have them.
+        title=payload.get("title", ""),
+        url=payload.get("url", ""),
         claimed_at=event.occurred_at,
     )
     claim.full_clean()

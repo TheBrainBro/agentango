@@ -18,7 +18,8 @@ Runtime supervisor ---> at most one provider process per active session
 ## Domain
 
 Everything belongs to a project: repositories, agents, sessions, events, messages, approvals,
-questions, coordination items, artifacts, claims, the usage of each turn and environment graphs. Ids are UUIDs, and references between projects are rejected.
+questions, coordination items, artifacts, claims, the last pull request seen of each agent, the usage
+of each turn and environment graphs. Ids are UUIDs, and references between projects are rejected.
 
 An **agent** is a reusable identity: a name, a provider, a codebase and its preferences. A
 **session** is one run of that agent. When a session ends (`completed`, `cancelled` or `failed`),
@@ -90,6 +91,34 @@ the user allows or sends an item, at the end of a turn and when the backend star
 items and stores the messages in one transaction, just before the turn begins.
 
 Append events in batches. Never write one transaction per streamed token.
+
+## GitHub
+
+GitHub is read through `gh api`, the command of the user, with its own login. Agentango keeps no
+token, only reads, and asks only for the repository of the folder: `services/github.py` reads it from
+its remotes, `origin` first, and only accepts `github.com` with a plain owner and name. It never runs
+inside a transaction, and stops waiting after 20 seconds.
+
+- **Issues**: `reserve_issue` (`services/github_sync.py`) asks GitHub before a
+  [claim](coordination.md#claims). The agents do it with `claim_issue`, the user from the Handoff tab.
+- **Pull request and checks**: the Environments tab asks for them when it opens and every minute while
+  it is open, through `github/refresh/`. The pull request of a branch is the open one, or else the last
+  one. Its checks are the check runs and the commit statuses of its last commit.
+- **History**: `PullRequestStatus` keeps what was seen last for each agent, and changes only through
+  two events. So the history has a change only if someone was looking when it happened.
+
+| Event | When |
+| --- | --- |
+| `github.pull_request.changed` | Another pull request, or a new `state` (`open`, `merged` or `closed`) or `draft`. With `repositoryId`, `number`, `title`, `url`, `previousState`, `baseBranch`, `headBranch` and `headSha` |
+| `github.checks.changed` | The checks of its last commit add up to another `state` (`passing`, `failing`, `pending` or `none`). With `repositoryId`, `number`, `headSha`, `previousState` and the names that are `failing` |
+
+The repository is also remembered: its `remote_url` and its `default_branch`, only when they were empty.
+
+**Changes** (`services/changes.py`) come from Git, not from GitHub, so they work without a connection.
+They are what the folder of the agent has now, committed or not, also new files, compared with the
+point where its branch met its base: its `base_branch`, or else the commit where its worktree began,
+or else the default branch of the codebase or of a remote. A diff is only given for a file of that
+list, so the endpoint cannot read any other file.
 
 ## Runtime
 
@@ -348,6 +377,8 @@ process inside one.
 - The tools of the agents are the exception: `/api/v1/mcp/` needs the token of an open conversation, and
   rejects every request with an `Origin`.
 - Text from agents and providers is data. It never grants permissions.
+- GitHub is read with the login of `gh`, which can allow more than reading. Agentango only sends `GET`
+  requests, to the repository of the folder, and never stores the token.
 
 ## Known limits
 
@@ -356,6 +387,8 @@ process inside one.
 - The worktrees of archived agents and of deleted projects are removed by hand.
 - Worktrees separate the files, not what runs: agents with the same `.env` use the same ports and the
   same databases. Submodules are not downloaded.
+- GitHub means `github.com`. GitHub Enterprise, other hosts and pull requests from forks are not shown.
+- A change of a pull request or its checks is recorded only while its Environments tab is open.
 - Provider processes end with the backend. A turn that was interrupted does not continue on its own:
   it waits for a message.
 - Nothing limits how many agents work at once, and each one uses memory and processor of the computer.

@@ -1,4 +1,5 @@
-import { PackageOpen } from 'lucide-react';
+import { ExternalLink, PackageOpen } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
 
 import { CoordinationCard, type AgentSummary } from '../coordination/CoordinationCard';
 import { itemsOf } from '../coordination/items';
@@ -10,27 +11,32 @@ export type CoordinationProps = {
   agents: ReadonlyMap<string, AgentSummary>;
   onItemAction: (itemId: string, action: ItemAction) => void;
   onReleaseClaim: (claimId: string) => void;
+  /** Resolves with what GitHub could not confirm, or null. Rejects when the issue cannot be claimed. */
+  onClaimIssue: (agentId: string, issue: number) => Promise<string | null>;
 };
 
 /** What an agent sent and received, and the issues that only it works on. */
-export function HandoffTab({ agentId, items, claims, agents, onItemAction, onReleaseClaim }: CoordinationProps & { agentId: string }) {
+export function HandoffTab({ agentId, items, claims, agents, onItemAction, onReleaseClaim, onClaimIssue }: CoordinationProps & { agentId: string }) {
   const own = itemsOf(items, agentId);
   const issues = claims.filter((claim) => claim.agentId === agentId);
   return (
     <div className="inspector-tab-panel" role="tabpanel" aria-label="Handoff">
-      {issues.length > 0 && (
-        <section>
-          <span className="section-eyebrow">Claimed issues</span>
+      <section>
+        <span className="section-eyebrow">Claimed issues</span>
+        {issues.length > 0 && (
           <ul className="claim-list">
             {issues.map((claim) => (
               <li key={claim.id}>
-                <strong>#{claim.issue}</strong>
+                {claim.url
+                  ? <a className="claim-link" href={claim.url} target="_blank" rel="noreferrer" title={claim.title || undefined}><strong>#{claim.issue}</strong>{claim.title && <span>{claim.title}</span>}<ExternalLink size={12} aria-hidden="true" /></a>
+                  : <strong>#{claim.issue}</strong>}
                 <button type="button" title="Let another agent work on it" aria-label={`Release #${claim.issue}`} onClick={() => onReleaseClaim(claim.id)}>Release</button>
               </li>
             ))}
           </ul>
-        </section>
-      )}
+        )}
+        <ClaimForm key={agentId} onClaim={(issue) => onClaimIssue(agentId, issue)} />
+      </section>
       {own.map((item) => <CoordinationCard key={item.id} item={item} agents={agents} onAction={onItemAction} />)}
       {own.length === 0 && (
         <section className="environment-empty">
@@ -40,5 +46,33 @@ export function HandoffTab({ agentId, items, claims, agents, onItemAction, onRel
         </section>
       )}
     </div>
+  );
+}
+
+function ClaimForm({ onClaim }: { onClaim: (issue: number) => Promise<string | null> }) {
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; problem: boolean } | null>(null);
+  const issue = Number(value);
+  const valid = Number.isInteger(issue) && issue >= 1;
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!valid || busy) return;
+    setBusy(true);
+    setNotice(null);
+    onClaim(issue)
+      .then((warning) => {
+        setValue('');
+        if (warning) setNotice({ text: warning, problem: false });
+      })
+      .catch((error: unknown) => setNotice({ text: error instanceof Error ? error.message : 'The issue could not be claimed.', problem: true }))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <form className="claim-form" onSubmit={submit}>
+      <input type="number" min={1} inputMode="numeric" placeholder="Issue number" aria-label="Issue number" value={value} onChange={(event) => setValue(event.target.value.replace(/^#/, ''))} />
+      <button type="submit" disabled={!valid || busy}>{busy ? 'Claiming…' : 'Claim'}</button>
+      {notice && <p className={notice.problem ? 'claim-notice is-problem' : 'claim-notice'} role={notice.problem ? 'alert' : 'status'}>{notice.text}</p>}
+    </form>
   );
 }

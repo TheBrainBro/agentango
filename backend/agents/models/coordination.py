@@ -190,6 +190,9 @@ class TaskClaim(models.Model):
     repository = models.ForeignKey(Repository, on_delete=models.PROTECT, related_name="task_claims")
     agent = models.ForeignKey(Agent, on_delete=models.PROTECT, related_name="task_claims")
     issue = models.PositiveIntegerField()
+    # As GitHub showed the issue when it was claimed. Empty when GitHub could not be asked.
+    title = models.CharField(max_length=500, blank=True)
+    url = models.URLField(max_length=2048, blank=True)
     claimed_at = models.DateTimeField()
     released_at = models.DateTimeField(null=True, blank=True)
     objects = ProjectScopedManager()
