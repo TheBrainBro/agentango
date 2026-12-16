@@ -118,7 +118,7 @@ for raw_line in sys.stdin:
                     },
                 }
             )
-        elif instruction == "ask a question":
+        elif instruction in ("ask a question", "ask a question without secrets"):
             question_request_id = 901
             options = [
                 {"label": "develop", "description": "The default"},
@@ -151,7 +151,7 @@ for raw_line in sys.stdin:
                                 "isSecret": True,
                                 "options": None,
                             },
-                        ],
+                        ][: 1 if instruction.endswith("without secrets") else 2],
                     },
                 }
             )

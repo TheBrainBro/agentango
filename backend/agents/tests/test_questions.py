@@ -266,9 +266,9 @@ class ClaudeCodeQuestionTests(QuestionTestCase):
 class CodexQuestionTests(QuestionTestCase):
     provider_name = "Codex"
 
-    def ask(self, then):
+    def ask(self, then, instruction="ask a question"):
         provider = CodexAppServerProvider(*self.arguments, executable=MOCK_CODEX)
-        self.run_until_asked(provider, "ask a question", then)
+        self.run_until_asked(provider, instruction, then)
 
     def answers(self):
         return json.loads(self.last_reply()["content"].removeprefix("Answers: "))
@@ -289,10 +289,23 @@ class CodexQuestionTests(QuestionTestCase):
                 **self.scope, instruction="You choose", command_id=uuid.uuid4()
             )
 
+        self.ask(then, "ask a question without secrets")
+
+        self.assertEqual(self.answers(), {"base": {"answers": ["user_note: You choose"]}})
+
+    def test_a_message_does_not_answer_a_secret_question(self):
+        async def then(asked):
+            with self.assertRaises(ValidationError):
+                await sync_to_async(send_instruction)(
+                    **self.scope, instruction="hidden-value", command_id=uuid.uuid4()
+                )
+            await asked.arefresh_from_db()
+            self.assertEqual(asked.status, "pending")
+            await self.resolve(resolution="skipped")(asked)
+
         self.ask(then)
 
-        note = {"answers": ["user_note: You choose"]}
-        self.assertEqual(self.answers(), {"base": note, "token": note})
+        self.assertFalse(Event.objects.filter(payload__icontains="hidden-value").exists())
 
     def test_skipping_sends_no_answers(self):
         self.ask(self.resolve(resolution="skipped"))

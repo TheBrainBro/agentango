@@ -4,7 +4,7 @@ import { getInboxItems } from '../inbox/actions';
 import { fixtureAgents } from '../test/fixtures';
 import type { RuntimeEvent } from './contract';
 import { currentEntries, isVisibleEntry } from './presentation';
-import { applyHistory, applyReopenedSession, applyRuntimeEvent, applyStartedSession } from './projection';
+import { applyHistory, applyReopenedSession, applyRuntimeEvent, applyStartedSession, questionAction } from './projection';
 
 const base = {
   schemaVersion: 1 as const,
@@ -97,6 +97,22 @@ describe('runtime projections', () => {
     const [cancelled] = agentOf([requested, waiting, stopped]);
     expect(cancelled.data.actions?.some((action) => action.kind === 'question')).toBe(false);
     expect(cancelled.data.events.at(-1)?.question?.status).toBe('cancelled');
+  });
+
+  it('keeps a cancelled question that is older than the loaded events in the timeline once', () => {
+    const question = { question: 'Which base?', header: 'Base', options: [], multiSelect: false, allowOther: true, isSecret: false };
+    const requested: RuntimeEvent = { ...base, type: 'question.requested', questionId: 'question-1', questions: [question] };
+    const stopped: RuntimeEvent = { ...base, eventId: 'event-2', sequence: 2, type: 'session.status_changed', status: 'waiting_for_input' };
+    // Only the card of the pending question came with the page, not its request.
+    const agents = fixtureAgents.map((agent) => agent.id === base.agentId
+      ? { ...agent, data: { ...agent.data, sessionId: base.sessionId, actions: [...(agent.data.actions ?? []), questionAction({ id: 'question-1', questions: [question] })] } }
+      : agent);
+    const data = applyRuntimeEvent(agents, stopped).find((candidate) => candidate.id === base.agentId)!.data;
+    const questions = (entries: typeof data.events) => entries.filter((entry) => entry.type === 'question');
+
+    expect(data.actions?.some((action) => action.kind === 'question')).toBe(false);
+    expect(questions(data.events).map((entry) => entry.question?.status)).toEqual(['cancelled']);
+    expect(questions(applyHistory(data, base.sessionId, [requested, stopped]).events).map((entry) => entry.question?.status)).toEqual(['cancelled']);
   });
 
   it('keeps the reason of a failed session', () => {
