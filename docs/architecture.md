@@ -316,7 +316,9 @@ The simulator (`services/runtime_simulator.py`) exists only for tests. Its event
 ### Add a provider
 
 Providers are registered in `runtime/registry.py`, which also builds the catalog of `GET providers/`.
-`runtime/service.py` finds the provider of each agent there. See [adapters.md](adapters.md) for the
+`runtime/service.py` finds the provider of each agent there. When the backend starts,
+`runtime/plugins.py` also registers the adapters of installed packages in the `agentango.providers`
+entry point group. See [adapters.md](adapters.md) for the
 interface and a complete example, and test it against a fake of the provider's protocol, as
 `mock_codex_app_server.py` does.
 

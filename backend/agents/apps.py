@@ -9,3 +9,9 @@ class AgentsConfig(AppConfig):
         # Registers the SQLite signal receiver. Not at the top of the file: Django recommends
         # importing receivers here, once the app registry is ready.
         from .db import sqlite  # noqa: F401
+
+        # Not at the top of the file either: the runtime imports the models, which need the app
+        # registry to be ready.
+        from .runtime.plugins import load_installed_providers
+
+        load_installed_providers()
