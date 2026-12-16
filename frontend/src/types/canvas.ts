@@ -1,7 +1,8 @@
 import type { Edge, Node } from '@xyflow/react';
 import type { ContextUsage, DataOrigin, DiscardReason, ReceivedItem, RuntimeStatus } from '../runtime/contract';
 
-export type AgentProvider = 'Claude Code' | 'Codex' | 'Simulator';
+/** The built-in providers, or the name of one that an adapter registered in the backend. */
+export type AgentProvider = 'Claude Code' | 'Codex' | 'Simulator' | (string & {});
 export type AgentStatus = 'Working' | 'Blocked' | 'Idle';
 
 export type ActionKind = 'error' | 'approval' | 'question' | 'blocker' | 'decision' | 'handoff' | 'review';

@@ -129,3 +129,8 @@ export type EnvironmentGraphSuggestion = {
   /** For the file of the codebase: whether it is the saved graph, or null when there is none to compare. */
   matchesSaved?: boolean | null;
 };
+
+/** The BrainBro that the agents of a project use as memory. The API never returns its token. */
+export type BrainBroConnection = { connected: boolean; url: string; hasToken: boolean; updatedAt: string | null };
+/** The tools that BrainBro offers, and the ones that only read and run without asking. */
+export type BrainBroCheck = { tools: string[]; readOnlyTools: string[] };

@@ -3,6 +3,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 
 import { EnvironmentsPanel } from '../environments/EnvironmentsPanel';
 import { useEnvironmentEditor, type EnvironmentEditor, type EnvironmentsApi } from '../environments/useEnvironmentEditor';
+import { MemoryPanel } from '../memory/MemoryPanel';
+import { useMemoryEditor, type MemoryApi, type MemoryEditor } from '../memory/useMemoryEditor';
 import { useEscape } from '../menu/useEscape';
 import { projectSlug } from './slug';
 
@@ -18,21 +20,24 @@ type ProjectDialogProps = {
   existingProjects: Array<{ name: string; slug: string }>;
   /** The environments of the project, in their own tab. Only a project that exists has them. */
   environments?: EnvironmentEditor;
+  /** The BrainBro of the project, in its own tab, with the environments. */
+  memory?: MemoryEditor;
   /** Rejects with the reason when the project cannot be saved. */
   onSave: (draft: ProjectDraft) => Promise<void>;
   onCancel: () => void;
 };
 
-type Tab = 'General' | 'Environments';
-const TABS: Tab[] = ['General', 'Environments'];
+type Tab = 'General' | 'Environments' | 'Memory';
 
-/** The dialog that edits a project, with its environments. */
-export function ProjectEditDialog({ api, projectId, ...props }: Omit<ProjectDialogProps, 'environments'> & { api: EnvironmentsApi; projectId: string }) {
+/** The dialog that edits a project, with its environments and its memory. */
+export function ProjectEditDialog({ api, projectId, ...props }: Omit<ProjectDialogProps, 'environments' | 'memory'> & { api: EnvironmentsApi & MemoryApi; projectId: string }) {
   const environments = useEnvironmentEditor(api, projectId);
-  return <ProjectDialog {...props} environments={environments} />;
+  const memory = useMemoryEditor(api, projectId);
+  return <ProjectDialog {...props} environments={environments} memory={memory} />;
 }
 
-export function ProjectDialog({ project, folderLockedReason, existingProjects, environments, onSave, onCancel }: ProjectDialogProps) {
+export function ProjectDialog({ project, folderLockedReason, existingProjects, environments, memory, onSave, onCancel }: ProjectDialogProps) {
+  const tabs: Tab[] = ['General', ...(environments ? ['Environments' as const] : []), ...(memory ? ['Memory' as const] : [])];
   const [name, setName] = useState(project?.name ?? '');
   const [localPath, setLocalPath] = useState(project?.localPath ?? '');
   const [tab, setTab] = useState<Tab>('General');
@@ -72,6 +77,15 @@ export function ProjectDialog({ project, folderLockedReason, existingProjects, e
         return;
       }
     }
+    if (memory?.dirty) {
+      try {
+        await memory.save();
+      } catch {
+        setTab('Memory');
+        setSubmitting(false);
+        return;
+      }
+    }
     try {
       await onSave(draft);
     } catch (caught) {
@@ -94,11 +108,11 @@ export function ProjectDialog({ project, folderLockedReason, existingProjects, e
           </span>
           <button type="button" aria-label="Close" disabled={submitting} onClick={onCancel}><X size={18} /></button>
         </header>
-        {environments && (
+        {tabs.length > 1 && (
           <nav className="tabs" role="tablist" aria-label="Project sections">
-            {TABS.map((item) => (
+            {tabs.map((item) => (
               <button type="button" role="tab" key={item} aria-selected={tab === item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}>
-                {item}{item === 'Environments' && environments.dirty ? ' •' : ''}
+                {item}{(item === 'Environments' && environments?.dirty) || (item === 'Memory' && memory?.dirty) ? ' •' : ''}
               </button>
             ))}
           </nav>
@@ -119,6 +133,7 @@ export function ProjectDialog({ project, folderLockedReason, existingProjects, e
             </>
           )}
           {tab === 'Environments' && environments && <EnvironmentsPanel editor={environments} folder={folder} onOpenGeneral={() => setTab('General')} />}
+          {tab === 'Memory' && memory && <MemoryPanel editor={memory} />}
           <div className="dialog-actions">
             <button type="button" disabled={submitting} onClick={onCancel}>Cancel</button>
             <button className="primary" type="submit" disabled={submitting}>{project ? (submitting ? 'Saving...' : 'Save') : submitting ? 'Creating project...' : 'Create project'}</button>

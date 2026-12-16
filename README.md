@@ -119,6 +119,8 @@ make format     # format the backend
 - [docs/architecture.md](docs/architecture.md): how it works inside
 - [docs/api.md](docs/api.md): the local API
 - [docs/environments.md](docs/environments.md): the environments file of a project
+- [docs/memory.md](docs/memory.md): optional memory with BrainBro
+- [docs/adapters.md](docs/adapters.md): add a provider adapter
 - [docs/PRODUCT_CONTEXT.md](docs/PRODUCT_CONTEXT.md): product vision and decisions
 
 ## License

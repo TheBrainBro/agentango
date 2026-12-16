@@ -1,4 +1,4 @@
-import type { ActiveEnvironmentGraph, AgentChanges, AgentGitHub, EnvironmentGraphDraft, EnvironmentGraphSuggestion, ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, ProjectBootstrap, FileDiff, PromotionResult, PromotionReview, ProjectUsage, RepositoryWorktrees, WorktreeRemoval } from './contracts';
+import type { ActiveEnvironmentGraph, AgentChanges, BrainBroCheck, BrainBroConnection, AgentGitHub, EnvironmentGraphDraft, EnvironmentGraphSuggestion, ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, ProjectBootstrap, FileDiff, PromotionResult, PromotionReview, ProjectUsage, RepositoryWorktrees, WorktreeRemoval } from './contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { RuntimeEvent } from '../runtime/contract';
 import type { AgentWorkspace, WorkspaceMode } from '../types/canvas';
@@ -86,6 +86,12 @@ export class AgentangoApi {
   async environmentGraphYaml(projectId: string): Promise<string> { return (await this.request<{ yaml: string }>(`/projects/${projectId}/environment-graphs/active/yaml/`)).yaml; }
   async importEnvironmentGraph(projectId: string, yaml: string): Promise<EnvironmentGraphDraft> { return (await this.mutate<{ graph: EnvironmentGraphDraft }>(`/projects/${projectId}/environment-graphs/import/`, { yaml })).graph; }
   async environmentGraphSuggestions(projectId: string): Promise<EnvironmentGraphSuggestion[]> { return (await this.request<{ results: EnvironmentGraphSuggestion[] }>(`/projects/${projectId}/environment-graphs/suggestions/`)).results; }
+  brainbro(projectId: string): Promise<BrainBroConnection> { return this.request(`/projects/${projectId}/brainbro/`); }
+  /** Without a token, the saved one stays. */
+  saveBrainbro(projectId: string, input: { url: string; token?: string }): Promise<BrainBroConnection> { return this.mutate(`/projects/${projectId}/brainbro/`, input, 'PUT'); }
+  deleteBrainbro(projectId: string): Promise<void> { return this.mutate(`/projects/${projectId}/brainbro/`, undefined, 'DELETE'); }
+  /** With what is given, or with what is saved. */
+  checkBrainbro(projectId: string, input: { url?: string; token?: string }): Promise<BrainBroCheck> { return this.mutate(`/projects/${projectId}/brainbro/check/`, input); }
   releaseClaim(projectId: string, claimId: string): Promise<void> { return this.mutate(`/projects/${projectId}/claims/${claimId}/release/`, {}); }
   streamUrl(cursors: { projectId: string; after: number }[]): string { return `${API_BASE}/events/stream/?${cursors.map(({ projectId, after }) => `after=${projectId}:${after}`).join('&')}`; }
   private async mutate<T>(path: string, body: unknown, method = 'POST'): Promise<T> {

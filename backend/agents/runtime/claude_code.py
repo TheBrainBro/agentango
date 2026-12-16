@@ -30,6 +30,8 @@ from django.utils import timezone
 from agents.mcp.claude_code import TOOL_NAMES, TOOL_PREFIX, tools_server
 from agents.mcp.connections import SERVER_NAME, Caller
 from agents.models import Event, Session, TurnOutcome
+from agents.services.brainbro import SERVER_NAME as MEMORY_SERVER
+from agents.services.brainbro import TOKEN_VARIABLE as MEMORY_TOKEN_VARIABLE
 from agents.services.event_writer import EventInput
 
 from .base import SessionProvider, closed_while_working, conversation_gone
@@ -42,6 +44,7 @@ logger = logging.getLogger(__name__)
 warnings.filterwarnings("ignore", category=CanUseToolShadowedWarning)
 
 QUESTION_TOOL = "AskUserQuestion"
+MEMORY_PREFIX = f"mcp__{MEMORY_SERVER}__"
 # Claude Code answers in a fraction of a second. The turn does not wait longer for it.
 CONTEXT_TIMEOUT_SECONDS = 5
 STOPPED_MESSAGE = "The user stopped the agent."
@@ -103,6 +106,8 @@ class ClaudeCodeProvider(SessionProvider):
         self.rejected_calls = set()
         # What Claude Code says that the conversation has cost so far, in this process.
         self.session_cost = None
+        # The tools of BrainBro that only read, once Claude Code says which ones they are.
+        self.memory_read_tools = None
 
     async def resolve_approval(self, approval_id, resolution):
         self._answer(approval_id, resolution)
@@ -122,6 +127,8 @@ class ClaudeCodeProvider(SessionProvider):
 
     async def _open(self, resume_id):
         self.session_cost = None
+        self.memory_read_tools = None
+        servers, env = _memory_server(self.memory)
         self.client = ClaudeSDKClient(
             options=ClaudeAgentOptions(
                 cwd=self.cwd,
@@ -130,7 +137,11 @@ class ClaudeCodeProvider(SessionProvider):
                 permission_mode=_permission_mode(self.preferences),
                 can_use_tool=self._can_use_tool,
                 resume=resume_id,
-                mcp_servers={SERVER_NAME: tools_server(Caller(self.project_id, self.agent_id))},
+                mcp_servers={
+                    SERVER_NAME: tools_server(Caller(self.project_id, self.agent_id)),
+                    **servers,
+                },
+                env=env,
                 # They only write in Agentango, and what matters waits for the user there.
                 allowed_tools=TOOL_NAMES,
                 # Without it, recent models send their reasoning empty. The option `thinking` of
@@ -387,11 +398,31 @@ class ClaudeCodeProvider(SessionProvider):
             if answers_prompt or not began_alone or self.stopping:
                 self.turn_result.set_result(message)
 
+    async def _reads_memory(self, tool_name):
+        """Whether it is a tool of BrainBro that only reads, as BrainBro says. The others ask."""
+        if self.memory is None or not tool_name.startswith(MEMORY_PREFIX):
+            return False
+        if self.memory_read_tools is None:
+            try:
+                async with asyncio.timeout(CONTEXT_TIMEOUT_SECONDS):
+                    status = await self.client.get_mcp_status()
+            except Exception:
+                logger.warning(
+                    "Could not read the tools of BrainBro for session %s",
+                    self.session_id,
+                    exc_info=True,
+                )
+                return False
+            self.memory_read_tools = _read_only_tools(status, MEMORY_SERVER)
+        return tool_name.removeprefix(MEMORY_PREFIX) in self.memory_read_tools
+
     async def _can_use_tool(self, tool_name, input_data, context):
         if self.stopping:
             return PermissionResultDeny(message=STOPPED_MESSAGE)
         if tool_name == QUESTION_TOOL:
             return await self._ask_user(input_data)
+        if await self._reads_memory(tool_name):
+            return PermissionResultAllow()
         approval_id = uuid.uuid4()
         resolution = await self._wait_for_user(
             approval_id,
@@ -548,6 +579,31 @@ def _tool_call(tool_name, input_data):
         detail=detail,
         description=input_data.get("description"),
     )
+
+
+def _memory_server(memory):
+    """The BrainBro of the project and the environment with its token, or nothing.
+
+    Claude Code puts the variable in the header itself, so the token is not in its arguments."""
+    if memory is None:
+        return {}, {}
+    server = {
+        "type": "http",
+        "url": memory.url,
+        "headers": {"Authorization": f"Bearer ${{{MEMORY_TOKEN_VARIABLE}}}"},
+    }
+    return {MEMORY_SERVER: server}, {MEMORY_TOKEN_VARIABLE: memory.token}
+
+
+def _read_only_tools(status, server_name):
+    for server in (status or {}).get("mcpServers") or []:
+        if server.get("name") == server_name:
+            return {
+                tool["name"]
+                for tool in server.get("tools") or []
+                if (tool.get("annotations") or {}).get("readOnly") is True
+            }
+    return set()
 
 
 def _permission_mode(preferences):

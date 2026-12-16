@@ -1,11 +1,9 @@
 import json
 import shutil
 import subprocess
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 
 from .codex_cli import NOT_INSTALLED, find_codex, login_command
-from .model_catalog import claude_models, codex_models
 
 
 @dataclass(frozen=True)
@@ -127,25 +125,3 @@ def codex_availability() -> ProviderAvailability:
             "Codex availability could not be verified.",
             CODEX_CAPABILITIES,
         )
-
-
-def provider_catalog() -> list[dict]:
-    """Every provider with its models. Asking the providers takes a moment, so ask them at once."""
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        return list(
-            pool.map(
-                lambda entry: _with_models(*entry),
-                [
-                    (lambda: shutil.which("claude"), claude_code_availability, claude_models),
-                    (find_codex, codex_availability, codex_models),
-                ],
-            )
-        )
-
-
-def _with_models(find_executable, availability, catalog):
-    provider = availability()
-    executable = find_executable()
-    usable = executable and provider.available and provider.authenticated
-    models = catalog.models(executable, provider.version) if usable else []
-    return {**asdict(provider), "configuration": {"models": models}}

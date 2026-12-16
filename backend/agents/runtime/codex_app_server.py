@@ -8,6 +8,8 @@ from django.utils import timezone
 
 from agents.mcp.connections import SERVER_NAME, Caller, connections
 from agents.models import Session, TurnOutcome
+from agents.services.brainbro import SERVER_NAME as MEMORY_SERVER
+from agents.services.brainbro import TOKEN_VARIABLE as MEMORY_TOKEN_VARIABLE
 from agents.services.event_writer import EventInput
 
 from .base import SessionProvider, closed_while_working, conversation_gone
@@ -22,6 +24,9 @@ APPROVAL_METHODS = {
 # Experimental in Codex. Outside its Plan mode it only asks with the feature
 # `default_mode_request_user_input`, which Agentango does not enable.
 QUESTION_METHOD = "item/tool/requestUserInput"
+# Codex asks for its approval of a call to an MCP tool with an elicitation that says so in `_meta`.
+ELICITATION_METHOD = "mcpServer/elicitation/request"
+MCP_TOOL_APPROVAL_KIND = "mcp_tool_call"
 
 # Codex reads the token from its environment, so it is not in its arguments or its settings.
 TOKEN_VARIABLE = "AGENTANGO_MCP_TOKEN"
@@ -68,11 +73,11 @@ class CodexAppServerProvider(SessionProvider):
         return "auto_review" if self.preferences.approval_mode == "auto_review" else "user"
 
     async def resolve_approval(self, approval_id, resolution):
-        request_id = self.pending_answers.pop(str(approval_id), None)
-        if request_id is None:
+        pending = self.pending_answers.pop(str(approval_id), None)
+        if pending is None:
             return
-        decision = "accept" if resolution == "approved" else "decline"
-        await self._write({"id": request_id, "result": {"decision": decision}})
+        request_id, answer = pending
+        await self._write({"id": request_id, "result": answer(resolution == "approved")})
         await self._events(self._status_after_answer())
 
     async def resolve_question(self, question_id, reply):
@@ -97,7 +102,7 @@ class CodexAppServerProvider(SessionProvider):
             "app-server",
             "--stdio",
             cwd=self.cwd,
-            env={**os.environ, TOKEN_VARIABLE: self.tools_token},
+            env={**os.environ, TOKEN_VARIABLE: self.tools_token, **_memory_env(self.memory)},
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
@@ -121,7 +126,7 @@ class CodexAppServerProvider(SessionProvider):
             "approvalPolicy": "on-request",
             "approvalsReviewer": self._approvals_reviewer,
             "model": self.preferences.model,
-            "config": _tools_config(),
+            "config": _tools_config(self.memory),
         }
         if resume_id:
             try:
@@ -262,6 +267,10 @@ class CodexAppServerProvider(SessionProvider):
         if method == QUESTION_METHOD:
             await self._ask_user(message["id"], message.get("params") or {})
             return
+        params = message.get("params") or {}
+        if method == ELICITATION_METHOD and _is_tool_approval(params):
+            await self._ask_tool_approval(message["id"], params)
+            return
         if method not in APPROVAL_METHODS:
             await self._write(
                 {
@@ -270,9 +279,8 @@ class CodexAppServerProvider(SessionProvider):
                 }
             )
             return
-        params = message.get("params") or {}
         approval_id = uuid.uuid4()
-        self.pending_answers[str(approval_id)] = message["id"]
+        self.pending_answers[str(approval_id)] = (message["id"], _decision)
         action = APPROVAL_METHODS[method]
         await self._events(
             EventInput(
@@ -286,6 +294,35 @@ class CodexAppServerProvider(SessionProvider):
                         "command" if action == "command" else "edit",
                         detail=params.get("command"),
                         description=params.get("reason"),
+                    ),
+                },
+            ),
+            self._status("waiting_for_approval"),
+        )
+
+    async def _ask_tool_approval(self, request_id, params):
+        """A call to a tool of an MCP server that Codex does not run without asking, such as a
+        BrainBro tool that writes."""
+        meta = params.get("_meta") or {}
+        server = str(params.get("serverName") or "an MCP server")
+        name = str(meta.get("tool_name") or "a tool")
+        approval_id = uuid.uuid4()
+        self.pending_answers[str(approval_id)] = (request_id, _elicitation_action)
+        arguments = meta.get("tool_params")
+        detail = json.dumps(arguments, ensure_ascii=False) if arguments else ""
+        await self._events(
+            EventInput(
+                type="approval.requested",
+                occurred_at=timezone.now(),
+                payload={
+                    "approvalId": str(approval_id),
+                    "title": f"Allow Codex to use {name} of {server}?",
+                    "summary": str(params.get("message") or f"Codex wants to use {name}.")[:300],
+                    "tool": tool_call(
+                        "tool",
+                        name=name,
+                        detail=detail,
+                        description=meta.get("tool_description"),
                     ),
                 },
             ),
@@ -495,17 +532,43 @@ def _turn_outcome(turn):
     return TurnOutcome.FAILED if status == "failed" else TurnOutcome.COMPLETED
 
 
-def _tools_config():
-    """The tools of Agentango, only for this thread. The settings of the user do not change."""
-    if connections.url is None:
-        return None
-    server = {
-        "url": connections.url,
-        "bearer_token_env_var": TOKEN_VARIABLE,
-        # They only write in Agentango, and what matters waits for the user there.
-        "default_tools_approval_mode": "approve",
-    }
-    return {"mcp_servers": {SERVER_NAME: server}}
+def _tools_config(memory=None):
+    """The tools of Agentango and the BrainBro of the project, only for this thread. The settings
+    of the user do not change."""
+    servers = {}
+    if connections.url is not None:
+        servers[SERVER_NAME] = {
+            "url": connections.url,
+            "bearer_token_env_var": TOKEN_VARIABLE,
+            # They only write in Agentango, and what matters waits for the user there.
+            "default_tools_approval_mode": "approve",
+        }
+    if memory is not None:
+        servers[MEMORY_SERVER] = {
+            "url": memory.url,
+            "bearer_token_env_var": MEMORY_TOKEN_VARIABLE,
+            # The tools that BrainBro marks as read-only run, and the others wait for the user.
+            "default_tools_approval_mode": "writes",
+        }
+    return {"mcp_servers": servers} if servers else None
+
+
+def _memory_env(memory):
+    return {MEMORY_TOKEN_VARIABLE: memory.token} if memory is not None else {}
+
+
+def _is_tool_approval(params):
+    meta = params.get("_meta")
+    return isinstance(meta, dict) and meta.get("codex_approval_kind") == MCP_TOOL_APPROVAL_KIND
+
+
+def _decision(approved):
+    return {"decision": "accept" if approved else "decline"}
+
+
+def _elicitation_action(approved):
+    # Codex takes an accepted form without answers as approved once.
+    return {"action": "accept", "content": {}} if approved else {"action": "decline"}
 
 
 def _question_answers(questions, reply):

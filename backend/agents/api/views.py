@@ -13,6 +13,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from agents.api.errors import error_response
 from agents.api.pagination import page_limit, positive_cursor
 from agents.api.security import validate_local_origin
 from agents.api.serializers import (
@@ -37,6 +38,7 @@ from agents.models import (
     Agent,
     Approval,
     Attachment,
+    BrainBroConnection,
     CoordinationActor,
     CoordinationItem,
     CoordinationKind,
@@ -76,6 +78,13 @@ from agents.services.agent_lifecycle import (
     delete_agent_worktree,
 )
 from agents.services.attachments import attachment_path, received_attachments
+from agents.services.brainbro import (
+    BrainBroError,
+    check_connection,
+    clean_url,
+    delete_connection,
+    save_connection,
+)
 from agents.services.changes import agent_changes, agent_file_diff
 from agents.services.coordination import (
     OPEN,
@@ -261,6 +270,69 @@ class ProjectDetailView(APIView):
         close_idle_sessions(project_id=project_id)
         delete_project(project_id=project_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class BrainBroInputSerializer(serializers.Serializer):
+    url = serializers.CharField(required=False, allow_blank=True, max_length=2048)
+    token = serializers.CharField(
+        required=False, allow_blank=True, max_length=500, trim_whitespace=True
+    )
+
+
+def brainbro_state(project_id):
+    """What the interface may know: never the token."""
+    connection = BrainBroConnection.objects.for_project(project_id).first()
+    if connection is None:
+        return {"connected": False, "url": "", "hasToken": False, "updatedAt": None}
+    return {
+        "connected": True,
+        "url": connection.url,
+        "hasToken": bool(connection.token),
+        "updatedAt": serializers.DateTimeField().to_representation(connection.updated_at),
+    }
+
+
+class BrainBroView(APIView):
+    def get(self, request, project_id):
+        project_or_404(project_id)
+        return Response(brainbro_state(project_id))
+
+    def put(self, request, project_id):
+        project_or_404(project_id)
+        data = BrainBroInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        save_connection(
+            project_id=project_id,
+            url=data.validated_data.get("url", ""),
+            token=data.validated_data.get("token"),
+        )
+        return Response(brainbro_state(project_id))
+
+    def delete(self, request, project_id):
+        project_or_404(project_id)
+        delete_connection(project_id=project_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class BrainBroCheckView(APIView):
+    """Ask BrainBro for its tools with the address and token given, or with the saved ones."""
+
+    def post(self, request, project_id):
+        project_or_404(project_id)
+        data = BrainBroInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        saved = BrainBroConnection.objects.for_project(project_id).first()
+        url = data.validated_data.get("url") or (saved.url if saved else "")
+        token = data.validated_data.get("token") or (saved.token if saved else "")
+        url = clean_url(url)
+        if not token:
+            raise ValidationError({"token": "Enter a personal token of BrainBro."})
+        try:
+            return Response(check_connection(url, token))
+        except BrainBroError as error:
+            return error_response(
+                "brainbro_unavailable", str(error), status_code=status.HTTP_502_BAD_GATEWAY
+            )
 
 
 class ProjectBootstrapView(APIView):

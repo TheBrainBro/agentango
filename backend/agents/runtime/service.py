@@ -22,6 +22,7 @@ from agents.models import (
 )
 from agents.models.session import TERMINAL_RUNTIME_STATUSES
 from agents.services.active_session import require_no_other_active_session
+from agents.services.brainbro import memory_for
 from agents.services.coordination import next_work
 from agents.services.event_writer import EventInput, append_events
 from agents.services.relationships import follow_relationships
@@ -34,11 +35,9 @@ from agents.services.runtime_simulator import (
 )
 from agents.services.workspace import open_workspace, restore_worktree
 
-from .availability import claude_code_availability, codex_availability
-from .claude_code import ClaudeCodeProvider
-from .codex_app_server import CodexAppServerProvider
 from .preferences import Preferences
 from .questions import QuestionReply, check_answers, recorded_answers
+from .registry import provider_adapter
 from .supervisor import supervisor
 
 logger = logging.getLogger(__name__)
@@ -57,8 +56,6 @@ _preferences_lock = threading.Lock()
 # Starting an agent can take seconds, and its provider cannot wait for it.
 _deliveries = ThreadPoolExecutor(max_workers=4, thread_name_prefix="deliveries")
 _delivery_locks = defaultdict(threading.Lock)
-
-LIVE_PROVIDERS = {"claude code": ClaudeCodeProvider, "codex": CodexAppServerProvider}
 
 
 def start_session(*, project_id, agent_id, instruction, command_id, item_id=None, attachments=()):
@@ -525,17 +522,17 @@ def _connected_provider(session_id):
 
 
 def _require_available_provider(agent):
-    name = agent.provider.lower()
-    if name not in LIVE_PROVIDERS:
+    adapter = provider_adapter(agent.provider)
+    if adapter is None:
         raise ValidationError({"provider": "This runtime provider is not supported."})
-    availability = claude_code_availability() if name == "claude code" else codex_availability()
+    availability = adapter.availability()
     if not availability.available or not availability.authenticated:
         reason = availability.reason or f"{agent.provider} is unavailable."
         raise ValidationError({"provider": reason})
 
 
 def _require_resumable(session):
-    if session.provider.lower() not in LIVE_PROVIDERS or not session.provider_session_id:
+    if provider_adapter(session.provider) is None or not session.provider_session_id:
         raise ValidationError({"session": "This session cannot be resumed."})
     open_workspace(session.agent)
 
@@ -558,12 +555,13 @@ def _connect(session, instruction, command_id, resume=False, item_id=None, attac
         # They can change during the checks of the provider. From here on, `apply_preferences`
         # waits for this provider and finds it.
         agent.refresh_from_db(fields=PREFERENCE_FIELDS)
-        provider = LIVE_PROVIDERS[session.provider.lower()](
+        provider = provider_adapter(session.provider).session_provider(
             session.id,
             session.project_id,
             agent.id,
             agent.working_folder,
             Preferences.of(agent),
+            memory=memory_for(session.project_id),
         )
         provider.on_work_waiting = lambda: deliver_work_soon(session.project_id, agent.id)
         provider.on_turn_completed = lambda item_id, command_id: follow_relationships_soon(

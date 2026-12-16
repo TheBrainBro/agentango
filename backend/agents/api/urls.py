@@ -20,6 +20,8 @@ from .views import (
     ApprovalListView,
     ApprovalResolutionView,
     AttachmentDetailView,
+    BrainBroCheckView,
+    BrainBroView,
     CoordinationItemListView,
     CoordinationItemView,
     CsrfView,
@@ -61,6 +63,8 @@ urlpatterns = [
     path("projects/", ProjectListView.as_view()),
     path("projects/<uuid:project_id>/", ProjectDetailView.as_view()),
     path("projects/<uuid:project_id>/bootstrap/", ProjectBootstrapView.as_view()),
+    path("projects/<uuid:project_id>/brainbro/", BrainBroView.as_view()),
+    path("projects/<uuid:project_id>/brainbro/check/", BrainBroCheckView.as_view()),
     path("projects/<uuid:project_id>/repositories/", RepositoryListView.as_view()),
     path(
         "projects/<uuid:project_id>/repositories/<uuid:repository_id>/",
