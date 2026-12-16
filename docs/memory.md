@@ -32,7 +32,7 @@ so an agent could still read or write elsewhere. Anything that writes still wait
 so you see where before it happens. For a hard limit, use a token limited to some collections in
 BrainBro: it limits every project.
 
-The instruction goes to Claude Code as its system prompt and to Codex as developer instructions.
+The instruction is appended to the system prompt of Claude Code and goes to Codex as developer instructions.
 For Codex, it takes the place of `developer_instructions` in your Codex configuration, for these
 conversations only.
 

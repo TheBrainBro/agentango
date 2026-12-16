@@ -186,6 +186,10 @@ background asyncio loop, independent of the HTTP request. Providers extend `Sess
 failures and cancellation.
 
 - **Claude Code** runs through Anthropic's official Python Agent SDK, with one client per session.
+  It keeps Claude Code's own system prompt, as `claude` in a terminal: Agentango asks the SDK for
+  the `claude_code` preset, because without one the SDK sends an empty prompt that replaces it.
+  What Agentango tells the agent, such as the BrainBro collection of the project, is appended at
+  the end.
 - **Codex** runs through its App Server, with JSON-RPC over stdio.
 
 The images that the user sends with a message (`services/attachments.py`) are saved before the

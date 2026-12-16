@@ -143,9 +143,7 @@ class ClaudeCodeProvider(SessionProvider):
                     **servers,
                 },
                 env=env,
-                # Only the collection of the project. Without it, the SDK sends an empty one, as
-                # before.
-                system_prompt=memory_instructions(self.memory),
+                system_prompt=_system_prompt(self.memory),
                 # They only write in Agentango, and what matters waits for the user there.
                 allowed_tools=TOOL_NAMES,
                 # Without it, recent models send their reasoning empty. The option `thinking` of
@@ -583,6 +581,18 @@ def _tool_call(tool_name, input_data):
         detail=detail,
         description=input_data.get("description"),
     )
+
+
+def _system_prompt(memory):
+    """The default prompt of Claude Code, with the collection of the project at the end.
+
+    Without a system prompt, the SDK sends an empty one, which replaces the instructions of Claude
+    Code."""
+    prompt = {"type": "preset", "preset": "claude_code"}
+    instructions = memory_instructions(memory)
+    if instructions:
+        prompt["append"] = instructions
+    return prompt
 
 
 def _memory_server(memory):

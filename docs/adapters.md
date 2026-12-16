@@ -57,7 +57,8 @@ Each session provider also receives:
   chose one, `collection_id` and `collection_name`, or `None`. If the provider supports remote MCP
   servers, give it this one, with the token in an environment variable and never in its arguments,
   only let the tools that BrainBro marks as read-only run without asking, and give the agent the
-  text of `memory_instructions(self.memory)` from `services/brainbro.py`, when there is one.
+  text of `memory_instructions(self.memory)` from `services/brainbro.py`, when there is one. Add it
+  to the provider's own system prompt, never in its place.
 - The [coordination tools](coordination.md#tools): give the provider the server in
   `agents/mcp/`, as both built-in adapters do.
 
