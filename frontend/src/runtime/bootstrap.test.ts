@@ -22,6 +22,13 @@ function bootstrap(status: RuntimeStatus): ProjectBootstrap {
 }
 
 describe('nodes from the project bootstrap', () => {
+  it('says how many images the task has when it began without text', () => {
+    const data = bootstrap('running');
+    data.events = [{ schemaVersion: 1, eventId: 'event-1', projectId: 'project-1', agentId: 'agent-1', sessionId: 'session-1', sequence: 1, projectSequence: 1, occurredAt: '2026-12-10T10:00:00Z', origin: 'live', type: 'message.created', role: 'user', content: '', commandId: '1', attachments: [{ id: 'image-1', name: 'image.png', mediaType: 'image/png', size: 3 }] }];
+
+    expect(nodesFromBootstrap(data)[0].data.task).toBe('Image');
+  });
+
   it('shows a pending approval whose event is no longer in the replayed activity', () => {
     const [agent] = nodesFromBootstrap(bootstrap('waiting_for_approval'));
 

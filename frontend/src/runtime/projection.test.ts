@@ -186,6 +186,15 @@ describe('runtime projections', () => {
       expect(currentEntries(agentAfter(message('session-1', 1, 'Text')))[0]).not.toHaveProperty('attachments');
     });
 
+    it('says how many images its task has when the first message has no text', () => {
+      const image = { id: 'image-1', name: 'image.png', mediaType: 'image/png', size: 3 };
+      const onlyImages = { ...message('session-1', 1, ''), attachments: [image, { ...image, id: 'image-2' }] } as RuntimeEvent;
+
+      expect(agentAfter(onlyImages).task).toBe('2 images');
+      const loaded = applyHistory({ ...agentAfter(message('session-1', 2, 'Go on')), historyMissing: true }, 'session-1', [onlyImages]);
+      expect(loaded.task).toBe('2 images');
+    });
+
     it('empties the chat when the user closes it', () => {
       expect(shown(agentAfter(message('session-1', 1, 'First task')))).toEqual(['First task']);
       expect(shown(agentAfter(message('session-1', 1, 'First task'), status('session-1', 2, 'cancelled')))).toEqual([]);

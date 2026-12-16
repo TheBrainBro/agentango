@@ -28,6 +28,13 @@ describe('Timeline item', () => {
     expect(screen.getByText('Look at this')).toBeInTheDocument();
   });
 
+  it('shows only the images of a message without text', () => {
+    const { container } = render(<ol><TimelineItem entry={{ id: '1', type: 'user', content: '', attachments: [{ id: 'image-1', name: 'screen.png', url: '/image-1' }] }} /></ol>);
+
+    expect(screen.getByRole('img', { name: 'screen.png' })).toBeInTheDocument();
+    expect(container.querySelector('p')).toBeNull();
+  });
+
   it('says which agent sent a message, so that it does not look like one of the user', () => {
     const { container } = render(<ol><TimelineItem entry={{ id: '1', type: 'user', content: 'Build the page.', received: { itemId: 'item-1', kind: 'handoff', senderName: 'Backend' } }} /></ol>);
     expect(screen.getByText('Handoff from Backend')).toBeInTheDocument();

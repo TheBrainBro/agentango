@@ -120,6 +120,19 @@ describe('Composer with images', () => {
     expect(screen.getAllByRole('img')).toHaveLength(1);
   });
 
+  it('sends images without text', () => {
+    const { input, fileInput, onSubmit } = renderWithImages({ draft: '  ' });
+    const button = screen.getByRole('button', { name: 'Send' });
+    expect(button).toBeDisabled();
+    const image = png();
+
+    fireEvent.change(fileInput, { target: { files: [image] } });
+    expect(button).toBeEnabled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith('', [image]);
+  });
+
   it('does not send a command with images', () => {
     const { input, fileInput, onSubmit } = renderWithImages({ draft: '/compact' });
     fireEvent.change(fileInput, { target: { files: [png()] } });
