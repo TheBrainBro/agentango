@@ -1,0 +1,15 @@
+# Environments and promotions of this repository, for Agentango.
+# Import it from Environments in the menu of the project.
+version: 1
+name: Delivery
+environments:
+- key: develop
+  name: Develop
+  branch: develop
+- key: production
+  name: Production
+  branch: main
+transitions:
+- from: develop
+  to: production
+  requiresApproval: true
