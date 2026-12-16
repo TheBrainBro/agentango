@@ -41,6 +41,7 @@ import { AgentCreationDialog } from './agents/AgentCreationDialog';
 import { CanvasContextMenu } from './agents/CanvasContextMenu';
 import {
   emptyAgentDraft,
+  startFirstTask,
   type AgentDraft,
 } from './agents/creation';
 import type { QueuedMessageAction } from './conversation/AgentConversation';
@@ -323,12 +324,15 @@ function App() {
         // Stay in the project on screen when the agent belongs to it.
         setProject((current) => current === bootstrap.project.id ? current : ALL_PROJECTS);
         openAgent(created.id);
-        // Without a first task it waits, for the user or for the work of another agent.
-        if (!draft.instruction.trim()) return;
         startingAgents.current.add(created.id);
-        const session = await runtime.start({ projectId: bootstrap.project.id, agentId: created.id, provider: created.provider, instruction: draft.instruction.trim() })
-          .finally(() => startingAgents.current.delete(created.id));
-        setNodes((current) => current.map((candidate) => candidate.id === created.id ? { ...candidate, data: applyStartedSession(candidate.data, session, candidate.data.task) } : candidate));
+        const started = await startFirstTask(
+          draft,
+          (message) => runtime.start({ projectId: bootstrap.project.id, agentId: created.id, provider: created.provider, ...message }),
+          (message) => dispatchInspector({ type: 'restore-instruction', agentId: created.id, value: message.instruction, attachments: message.attachments }),
+        ).finally(() => startingAgents.current.delete(created.id));
+        if (!started) return;
+        const { session, message } = started;
+        setNodes((current) => current.map((candidate) => candidate.id === created.id ? { ...candidate, data: applyStartedSession(candidate.data, session, messageSummary(message.instruction, message.attachments)) } : candidate));
       }, (error: unknown) => setCreationError(runtimeErrorMessage(error)))
       .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };

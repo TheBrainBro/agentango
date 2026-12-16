@@ -263,6 +263,11 @@ agent in the same conversation. They apply from the next message, except the app
 Code, which change at once. Codex takes them with each turn. Claude Code cannot change the effort of
 an open process, so another one resumes the conversation.
 
+Images can be chosen, pasted or dropped in the composer and in the first instruction of a new agent,
+which share `conversation/ImageAttachments.tsx` and the limits of `conversation/attachments.ts`. A
+message can be only images. If the agent is created but its first session is rejected, the reason is
+shown and the instruction and its images wait in the composer of the agent, to be sent again.
+
 `runtime/model_catalog.py` asks each installed provider for its models, starting it without sending
 any message, and remembers them for an hour or until its version changes. The interface only offers
 what each model supports. If the list cannot be read, there is a short fallback.

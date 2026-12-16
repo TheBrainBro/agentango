@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { FolderPlus, Sparkles, X } from 'lucide-react';
 import type { ApiProvider, RepositoryWorktrees } from '../api/contracts';
+import { AttachedImages, AttachImagesButton, useImageAttachments } from '../conversation/ImageAttachments';
 import { useEscape } from '../menu/useEscape';
 import { PreferencePicker } from '../preferences/PreferencePicker';
 import { WorkspaceField } from '../workspace/WorkspaceField';
@@ -52,6 +53,10 @@ export function AgentCreationDialog({
   const instructionRef = useRef<HTMLTextAreaElement>(null);
 
   useEscape(onCancel);
+  const images = useImageAttachments({
+    attachments: draft.attachments,
+    onChange: (attachments) => onChange({ ...draft, attachments }),
+  });
 
   const selectedProject = projects.find((project) => project.name === draft.project);
   const selectedProvider = providers.find((provider) => provider.name === draft.provider);
@@ -122,20 +127,26 @@ export function AgentCreationDialog({
           {errors.provider && !providerReady && <span className="field-error" role="alert">{errors.provider}</span>}
           <div className="form-field">
             <label htmlFor="agent-instruction">What should this agent do first?</label>
-            <div className="task-box">
+            <div className={`task-box${images.dragging ? ' is-dropping' : ''}`} {...images.dropTarget}>
+              <AttachedImages files={draft.attachments} onRemove={images.remove} />
               <textarea
                 ref={instructionRef}
                 id="agent-instruction"
                 value={draft.instruction}
                 onChange={(event) => update('instruction', event.target.value)}
                 onKeyDown={submitWithKeys}
+                onPaste={images.paste}
                 aria-invalid={Boolean(errors.instruction)}
                 aria-describedby={errors.instruction ? 'agent-instruction-error' : undefined}
                 autoFocus
                 placeholder="Review the open issues and propose what to do next"
               />
-              <PreferencePicker preferences={draft} models={selectedProvider?.configuration.models ?? []} onChange={({ model, reasoningEffort, approvalMode }) => onChange({ ...draft, model, reasoningEffort, approvalMode })} />
+              <div className="composer-tools">
+                <AttachImagesButton title="Attach images. You can also paste or drop them." onAttach={images.attach} />
+                <PreferencePicker preferences={draft} models={selectedProvider?.configuration.models ?? []} onChange={({ model, reasoningEffort, approvalMode }) => onChange({ ...draft, model, reasoningEffort, approvalMode })} />
+              </div>
             </div>
+            {images.rejected && <p className="composer-rejected" role="alert">{images.rejected}</p>}
             {errors.instruction ? (
               <span id="agent-instruction-error" className="field-error" role="alert">
                 {errors.instruction}
