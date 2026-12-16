@@ -105,6 +105,7 @@ for raw_line in sys.stdin:
         send({"id": request_id, "error": error})
     elif method in {"thread/start", "thread/resume"}:
         tools = params.get("config")
+        developer_instructions = params.get("developerInstructions")
         thread_id = params.get("threadId", "thread-mock")
         send({"id": request_id, "result": {"thread": {"id": thread_id}}})
     elif method == "config/read":
@@ -282,7 +283,8 @@ for raw_line in sys.stdin:
             )
         elif instruction == "say the memory":
             memory_token = os.environ.get("AGENTANGO_BRAINBRO_TOKEN")
-            complete_turn(active_turn_id, json.dumps([tools, memory_token]))
+            reply = [tools, memory_token, developer_instructions]
+            complete_turn(active_turn_id, json.dumps(reply))
         elif instruction == "say the tools":
             complete_turn(active_turn_id, json.dumps([tools, os.environ["AGENTANGO_MCP_TOKEN"]]))
         elif instruction == "wait for cancellation":

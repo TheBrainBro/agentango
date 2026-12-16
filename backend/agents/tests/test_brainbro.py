@@ -16,9 +16,10 @@ from agents.models import (
     Agent,
     Approval,
     ApprovalStatus,
-    BrainBroConnection,
+    BrainBroAccount,
     Event,
     Project,
+    ProjectMemory,
     Repository,
     RuntimeStatus,
     Session,
@@ -31,8 +32,13 @@ from agents.services.brainbro import (
     Memory,
     check_connection,
     clean_url,
+    delete_account,
+    list_collections,
     memory_for,
-    save_connection,
+    memory_instructions,
+    project_memory,
+    save_account,
+    save_project_memory,
 )
 from agents.services.project_lifecycle import delete_project
 
@@ -45,6 +51,13 @@ TOOLS = [
     {"name": "get_item", "annotations": {"readOnlyHint": True}},
 ]
 
+COLLECTIONS = {
+    "collections": [
+        {"id": "c-1", "name": "Agentango", "kind": "project", "parent": None, "item_count": 3},
+        {"id": "c-2", "name": "Decisions", "kind": "resource", "parent": "c-1", "item_count": 0},
+    ]
+}
+
 
 class FakeBrainBro:
     """A local MCP server over Streamable HTTP, like the one of BrainBro.
@@ -52,7 +65,8 @@ class FakeBrainBro:
     `status` answers every request with that HTTP status, and `events` answers with server-sent
     events instead of JSON."""
 
-    def __init__(self, status=200, events=False, body=None):
+    def __init__(self, status=200, events=False, body=None, text_only=False):
+        self.text_only = text_only
         self.status = status
         self.events = events
         self.body = body
@@ -103,6 +117,10 @@ class FakeBrainBro:
             return self.send(handler, self.body.encode(), "text/html")
         if message["method"] == "initialize":
             result = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}}
+        elif message["method"] == "tools/call":
+            result = {"content": [{"type": "text", "text": json.dumps(COLLECTIONS)}]}
+            if not self.text_only:
+                result["structuredContent"] = COLLECTIONS
         elif message["params"].get("cursor"):
             result = {"tools": TOOLS[2:]}
         else:
@@ -177,47 +195,121 @@ class CheckConnectionTests(SimpleTestCase):
                 clean_url(url)
 
 
-class ConnectionTests(TestCase):
+class CollectionTests(SimpleTestCase):
+    def test_lists_the_collections_that_the_token_reaches(self):
+        for text_only in (False, True):
+            with self.subTest(text_only=text_only), FakeBrainBro(text_only=text_only) as brainbro:
+                collections = list_collections(brainbro.url, "secret")
+
+                self.assertEqual(
+                    collections,
+                    [
+                        {"id": "c-1", "name": "Agentango", "kind": "project", "parent": None},
+                        {"id": "c-2", "name": "Decisions", "kind": "resource", "parent": "c-1"},
+                    ],
+                )
+                call, _headers = brainbro.requests[-1]
+                self.assertEqual(call["params"], {"name": "list_collections", "arguments": {}})
+
+    def test_says_why_the_collections_cannot_be_listed(self):
+        with FakeBrainBro(status=401) as brainbro, self.assertRaises(BrainBroError):
+            list_collections(brainbro.url, "secret")
+
+
+class MemoryTests(TestCase):
     def setUp(self):
         self.project, *_ = create_domain()
 
-    def test_keeps_the_token_when_only_the_address_changes(self):
-        save_connection(project_id=self.project.id, url="https://a.example/api/mcp", token="one")
-        save_connection(project_id=self.project.id, url="https://b.example/api/mcp")
-
-        self.assertEqual(memory_for(self.project.id), Memory("https://b.example/api/mcp", "one"))
-
-    def test_a_new_connection_needs_a_token(self):
-        with self.assertRaisesMessage(ValidationError, "personal token"):
-            save_connection(project_id=self.project.id, url="https://a.example/api/mcp")
-
+    def test_without_brainbro_no_project_has_memory(self):
         self.assertIsNone(memory_for(self.project.id))
 
-    def test_belongs_to_one_project(self):
+    def test_every_project_uses_all_of_brainbro_until_it_chooses(self):
+        save_account(url="https://a.example/api/mcp", token="one")
         other, *_ = create_domain("Other")
-        save_connection(project_id=self.project.id, url="https://a.example/api/mcp", token="one")
 
-        self.assertIsNone(memory_for(other.id))
+        for project in (self.project, other):
+            self.assertEqual(memory_for(project.id), Memory("https://a.example/api/mcp", "one"))
 
-    def test_deleting_the_project_deletes_its_connection(self):
+    def test_keeps_the_token_when_only_the_address_changes(self):
+        save_account(url="https://a.example/api/mcp", token="one")
+        save_account(url="https://b.example/api/mcp")
+
+        self.assertEqual(memory_for(self.project.id), Memory("https://b.example/api/mcp", "one"))
+        self.assertEqual(BrainBroAccount.objects.count(), 1)
+
+    def test_the_first_connection_needs_a_token(self):
+        with self.assertRaisesMessage(ValidationError, "personal token"):
+            save_account(url="https://a.example/api/mcp")
+
+    def test_each_project_chooses_its_collection_or_none(self):
+        save_account(url="https://a.example/api/mcp", token="one")
+        other, *_ = create_domain("Other")
+        off, *_ = create_domain("Off")
+
+        save_project_memory(
+            project_id=self.project.id,
+            enabled=True,
+            collection_id="c-1",
+            collection_name="Agentango",
+        )
+        save_project_memory(project_id=off.id, enabled=False, collection_id="c-1")
+
+        self.assertEqual(
+            memory_for(self.project.id),
+            Memory("https://a.example/api/mcp", "one", "c-1", "Agentango"),
+        )
+        self.assertEqual(memory_for(other.id), Memory("https://a.example/api/mcp", "one"))
+        self.assertIsNone(memory_for(off.id))
+        # A project that is off forgets its collection.
+        self.assertEqual(project_memory(off.id).collection_id, "")
+
+    def test_a_collection_needs_its_name(self):
+        with self.assertRaisesMessage(ValidationError, "name of the collection"):
+            save_project_memory(project_id=self.project.id, enabled=True, collection_id="c-1")
+
+    def test_disconnecting_keeps_what_each_project_chose(self):
+        save_account(url="https://a.example/api/mcp", token="one")
+        save_project_memory(
+            project_id=self.project.id, enabled=True, collection_id="c-1", collection_name="A"
+        )
+
+        delete_account()
+
+        self.assertIsNone(memory_for(self.project.id))
+        self.assertEqual(project_memory(self.project.id).collection_id, "c-1")
+
+    def test_instructions_only_with_a_collection(self):
+        self.assertIsNone(memory_instructions(None))
+        self.assertIsNone(memory_instructions(Memory("https://a.example/api/mcp", "one")))
+
+        text = memory_instructions(Memory("https://a.example/api/mcp", "one", "c-1", "Agentango"))
+
+        self.assertIn('"Agentango" (collection_id c-1)', text)
+        self.assertNotIn("one", text.replace("only", ""))
+
+    def test_deleting_the_project_deletes_its_choice(self):
         project, _repository, _agent, session = create_domain("Gone")
         end_session(session)
-        save_connection(project_id=project.id, url="https://a.example/api/mcp", token="one")
+        save_project_memory(project_id=project.id, enabled=False)
 
         delete_project(project_id=project.id)
 
-        self.assertFalse(BrainBroConnection.objects.exists())
+        self.assertFalse(ProjectMemory.objects.exists())
 
 
 class BrainBroApiTests(TestCase):
     origin = "http://127.0.0.1:5173"
+    path = "/api/v1/settings/brainbro/"
 
     def setUp(self):
         self.client = Client(enforce_csrf_checks=True)
         self.project, *_ = create_domain()
-        self.path = f"/api/v1/projects/{self.project.id}/brainbro/"
+        self.memory_path = f"/api/v1/projects/{self.project.id}/memory/"
         response = self.client.get("/api/v1/csrf/", HTTP_ORIGIN=self.origin)
         self.csrf = response.json()["csrfToken"]
+
+    def get(self, path):
+        return self.client.get(path, HTTP_ORIGIN=self.origin)
 
     def send(self, method, path, data=None):
         return getattr(self.client, method)(
@@ -228,57 +320,89 @@ class BrainBroApiTests(TestCase):
             HTTP_X_CSRFTOKEN=self.csrf,
         )
 
-    def test_a_project_without_brainbro(self):
-        response = self.client.get(self.path, HTTP_ORIGIN=self.origin)
+    def connect(self, url="https://brainbro.app/api/mcp", token="brainbro_secret"):
+        return self.send("put", self.path, {"url": url, "token": token})
 
-        self.assertEqual(response.status_code, 200)
+    def test_without_brainbro(self):
         self.assertEqual(
-            response.json(), {"connected": False, "url": "", "hasToken": False, "updatedAt": None}
+            self.get(self.path).json(),
+            {"connected": False, "url": "", "hasToken": False, "updatedAt": None},
+        )
+        self.assertEqual(
+            self.get(self.memory_path).json(),
+            {"enabled": True, "collectionId": None, "collectionName": None, "connected": False},
         )
 
     def test_never_returns_the_token(self):
-        data = {"url": "https://brainbro.app/api/mcp", "token": "brainbro_secret"}
-
-        saved = self.send("put", self.path, data)
-        read = self.client.get(self.path, HTTP_ORIGIN=self.origin)
+        saved = self.connect()
+        read = self.get(self.path)
 
         for response in (saved, read):
             self.assertEqual(response.status_code, 200)
             self.assertNotIn("brainbro_secret", response.content.decode())
             self.assertTrue(response.json()["connected"])
             self.assertTrue(response.json()["hasToken"])
-            self.assertEqual(response.json()["url"], data["url"])
+        self.assertNotIn("brainbro_secret", self.get(self.memory_path).content.decode())
 
     def test_refuses_an_address_that_would_send_the_token_in_the_clear(self):
-        data = {"url": "http://brainbro.app/api/mcp", "token": "secret"}
-
-        response = self.send("put", self.path, data)
+        response = self.connect(url="http://brainbro.app/api/mcp")
 
         self.assertEqual(response.status_code, 422)
         self.assertIn("https", response.json()["error"]["message"])
-        self.assertFalse(BrainBroConnection.objects.exists())
+        self.assertFalse(BrainBroAccount.objects.exists())
 
     def test_disconnects(self):
-        self.send("put", self.path, {"url": "https://brainbro.app/api/mcp", "token": "secret"})
+        self.connect()
 
         response = self.send("delete", self.path)
 
         self.assertEqual(response.status_code, 204)
-        self.assertIsNone(memory_for(self.project.id))
+        self.assertFalse(self.get(self.path).json()["connected"])
 
-    def test_another_project_does_not_see_it(self):
+    def test_a_project_chooses_a_collection(self):
+        self.connect()
         other, *_ = create_domain("Other")
-        self.send("put", self.path, {"url": "https://brainbro.app/api/mcp", "token": "secret"})
+        choice = {"enabled": True, "collectionId": "c-1", "collectionName": "Agentango"}
 
-        response = self.client.get(
-            f"/api/v1/projects/{other.id}/brainbro/", HTTP_ORIGIN=self.origin
+        response = self.send("put", self.memory_path, choice)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {**choice, "connected": True})
+        other_memory = self.get(f"/api/v1/projects/{other.id}/memory/").json()
+        self.assertIsNone(other_memory["collectionId"])
+
+    def test_a_project_turns_it_off(self):
+        response = self.send("put", self.memory_path, {"enabled": False})
+
+        self.assertEqual(response.json()["enabled"], False)
+
+    def test_lists_the_collections_of_the_saved_brainbro(self):
+        with FakeBrainBro() as brainbro:
+            self.connect(url=brainbro.url)
+            response = self.get(f"{self.path}collections/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [item["name"] for item in response.json()["results"]], ["Agentango", "Decisions"]
         )
 
-        self.assertFalse(response.json()["connected"])
+    def test_collections_need_brainbro(self):
+        response = self.get(f"{self.path}collections/")
+
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("Connect BrainBro in Settings", response.json()["error"]["message"])
+
+    def test_collections_say_why_brainbro_cannot_be_used(self):
+        with FakeBrainBro(status=401) as brainbro:
+            self.connect(url=brainbro.url)
+            response = self.get(f"{self.path}collections/")
+
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.json()["error"]["code"], "brainbro_unavailable")
 
     def test_checks_the_saved_connection_or_the_one_given(self):
         with FakeBrainBro() as brainbro:
-            self.send("put", self.path, {"url": brainbro.url, "token": "saved"})
+            self.connect(url=brainbro.url, token="saved")
             saved = self.send("post", f"{self.path}check/", {})
             given = self.send("post", f"{self.path}check/", {"token": "given"})
 
@@ -293,7 +417,6 @@ class BrainBroApiTests(TestCase):
             response = self.send("post", f"{self.path}check/", {"url": brainbro.url, "token": "x"})
 
         self.assertEqual(response.status_code, 502)
-        self.assertEqual(response.json()["error"]["code"], "brainbro_unavailable")
         self.assertIn("did not accept the token", response.json()["error"]["message"])
 
     def test_a_check_needs_a_token(self):
@@ -303,6 +426,7 @@ class BrainBroApiTests(TestCase):
 
 
 MEMORY = Memory("https://brainbro.example/api/mcp", "brainbro_secret")
+IN_COLLECTION = Memory("https://brainbro.example/api/mcp", "brainbro_secret", "c-1", "Agentango")
 
 
 class ClaudeCodeMemoryTests(TransactionTestCase):
@@ -338,6 +462,15 @@ class ClaudeCodeMemoryTests(TransactionTestCase):
         self.assertEqual(server["headers"], {"Authorization": "Bearer ${AGENTANGO_BRAINBRO_TOKEN}"})
         self.assertEqual(options.env, {"AGENTANGO_BRAINBRO_TOKEN": "brainbro_secret"})
         self.assertIn("agentango", options.mcp_servers)
+        # All of BrainBro: nothing is added to the prompt.
+        self.assertIsNone(options.system_prompt)
+
+    def test_tells_the_agent_the_collection_of_its_project(self):
+        provider = ClaudeCodeProvider(*self.scope, memory=IN_COLLECTION)
+
+        async_to_sync(provider.start)("hello", "command-1")
+
+        self.assertEqual(provider.client.options.system_prompt, memory_instructions(IN_COLLECTION))
 
     def test_without_brainbro_nothing_changes(self):
         provider = ClaudeCodeProvider(*self.scope)
@@ -346,6 +479,7 @@ class ClaudeCodeMemoryTests(TransactionTestCase):
 
         self.assertNotIn("brainbro", provider.client.options.mcp_servers)
         self.assertEqual(provider.client.options.env, {})
+        self.assertIsNone(provider.client.options.system_prompt)
 
     def ask(self, provider, *tools, status=None):
         """Use each tool during a turn, approving the ones that ask."""
@@ -455,7 +589,7 @@ class CodexMemoryTests(TransactionTestCase):
     def test_gives_the_agent_brainbro_with_its_token_in_the_environment(self):
         async_to_sync(self.provider().start)("say the memory", "command-1")
 
-        config, token = json.loads(self.reply())
+        config, token, instructions = json.loads(self.reply())
         server = config["mcp_servers"]["brainbro"]
         self.assertEqual(server["url"], MEMORY.url)
         self.assertEqual(server["bearer_token_env_var"], "AGENTANGO_BRAINBRO_TOKEN")
@@ -463,13 +597,21 @@ class CodexMemoryTests(TransactionTestCase):
         self.assertEqual(server["default_tools_approval_mode"], "writes")
         self.assertEqual(token, MEMORY.token)
         self.assertNotIn(MEMORY.token, json.dumps(config))
+        self.assertIsNone(instructions)
+
+    def test_tells_the_agent_the_collection_of_its_project(self):
+        async_to_sync(self.provider(IN_COLLECTION).start)("say the memory", "command-1")
+
+        _config, _token, instructions = json.loads(self.reply())
+        self.assertEqual(instructions, memory_instructions(IN_COLLECTION))
 
     def test_without_brainbro_nothing_changes(self):
         async_to_sync(self.provider(memory=None).start)("say the memory", "command-1")
 
-        config, token = json.loads(self.reply())
+        config, token, instructions = json.loads(self.reply())
         self.assertNotIn("brainbro", (config or {}).get("mcp_servers", {}))
         self.assertIsNone(token)
+        self.assertIsNone(instructions)
 
     def answer_tool_approval(self, resolution):
         async def scenario():
@@ -516,8 +658,11 @@ class StartSessionMemoryTests(TestCase):
         project, repository, agent, session = create_domain()
         end_session(session)
         other, *_ = create_domain("Other")
-        save_connection(project_id=other.id, url="https://other.example/api/mcp", token="other")
-        save_connection(project_id=project.id, url="https://a.example/api/mcp", token="one")
+        save_account(url="https://a.example/api/mcp", token="one")
+        save_project_memory(project_id=other.id, enabled=False)
+        save_project_memory(
+            project_id=project.id, enabled=True, collection_id="c-1", collection_name="Agentango"
+        )
         Agent.objects.filter(id=agent.id).update(provider="Codex")
         Repository.objects.filter(id=repository.id).update(local_path=str(Path(__file__).parent))
         supervisor.connect.side_effect = lambda _id, create, _start: (create(), True)
@@ -530,4 +675,4 @@ class StartSessionMemoryTests(TestCase):
             )
 
         memory = session_provider.call_args.kwargs["memory"]
-        self.assertEqual(memory, Memory("https://a.example/api/mcp", "one"))
+        self.assertEqual(memory, Memory("https://a.example/api/mcp", "one", "c-1", "Agentango"))

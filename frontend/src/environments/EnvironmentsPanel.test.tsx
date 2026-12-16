@@ -41,10 +41,9 @@ function makeApi(active: ActiveEnvironmentGraph, suggestions: EnvironmentGraphSu
     saveEnvironmentGraph: vi.fn().mockResolvedValue(savedDevelopMain),
     environmentGraphYaml: vi.fn().mockResolvedValue('version: 1\n'),
     importEnvironmentGraph: vi.fn(),
-    brainbro: vi.fn().mockResolvedValue({ connected: false, url: '', hasToken: false, updatedAt: null }),
-    saveBrainbro: vi.fn(),
-    deleteBrainbro: vi.fn(),
-    checkBrainbro: vi.fn(),
+    projectMemory: vi.fn().mockResolvedValue({ enabled: true, collectionId: null, collectionName: null, connected: false }),
+    saveProjectMemory: vi.fn(),
+    brainbroCollections: vi.fn(),
   } satisfies EnvironmentsApi & MemoryApi;
 }
 

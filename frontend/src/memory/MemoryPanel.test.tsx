@@ -2,134 +2,122 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/client';
-import type { BrainBroConnection } from '../api/contracts';
+import type { BrainBroCollection, ProjectMemory } from '../api/contracts';
 import type { EnvironmentsApi } from '../environments/useEnvironmentEditor';
 import { ProjectEditDialog } from '../projects/ProjectDialog';
+import { collectionLabels } from './MemoryPanel';
 import type { MemoryApi } from './useMemoryEditor';
 
-const disconnected: BrainBroConnection = { connected: false, url: '', hasToken: false, updatedAt: null };
-const connected: BrainBroConnection = { connected: true, url: 'https://brain.example/api/mcp', hasToken: true, updatedAt: '2026-12-16T10:00:00Z' };
+const allOfIt: ProjectMemory = { enabled: true, collectionId: null, collectionName: null, connected: true };
+const collections: BrainBroCollection[] = [
+  { id: 'c-1', name: 'Projects', kind: 'area', parent: null },
+  { id: 'c-2', name: 'Shop', kind: 'project', parent: 'c-1' },
+];
 
-function makeApi(saved: BrainBroConnection) {
+function makeApi(memory: ProjectMemory) {
   return {
     activeEnvironmentGraph: vi.fn().mockResolvedValue({ graph: null, protectedBranches: [] }),
     environmentGraphSuggestions: vi.fn().mockResolvedValue([]),
     saveEnvironmentGraph: vi.fn(),
     environmentGraphYaml: vi.fn(),
     importEnvironmentGraph: vi.fn(),
-    brainbro: vi.fn().mockResolvedValue(saved),
-    saveBrainbro: vi.fn().mockResolvedValue(connected),
-    deleteBrainbro: vi.fn().mockResolvedValue(undefined),
-    checkBrainbro: vi.fn().mockResolvedValue({ tools: ['capture', 'search_items'], readOnlyTools: ['search_items'] }),
+    projectMemory: vi.fn().mockResolvedValue(memory),
+    saveProjectMemory: vi.fn().mockImplementation(async (_id: string, input: { enabled: boolean; collectionId?: string; collectionName?: string }) => ({
+      enabled: input.enabled, collectionId: input.collectionId ?? null, collectionName: input.collectionName ?? null, connected: true,
+    })),
+    brainbroCollections: vi.fn().mockResolvedValue(collections),
   } satisfies EnvironmentsApi & MemoryApi;
 }
 
-function renderDialog(api: EnvironmentsApi & MemoryApi) {
+function renderDialog(api: EnvironmentsApi & MemoryApi, onOpenSettings = vi.fn()) {
   const onSave = vi.fn().mockResolvedValue(undefined);
-  render(<ProjectEditDialog api={api} projectId="p" project={{ name: 'Shop', slug: 'shop', localPath: '/code/shop' }} existingProjects={[]} onSave={onSave} onCancel={vi.fn()} />);
+  render(<ProjectEditDialog api={api} projectId="p" project={{ name: 'Shop', slug: 'shop', localPath: '/code/shop' }} existingProjects={[]} onSave={onSave} onCancel={vi.fn()} onOpenSettings={onOpenSettings} />);
   return onSave;
 }
 
-const openMemory = async () => {
-  fireEvent.click(screen.getByRole('tab', { name: /Memory/ }));
-  return screen.findByLabelText('MCP address');
-};
+const openMemory = () => fireEvent.click(screen.getByRole('tab', { name: /Memory/ }));
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
 describe('memory of a project', () => {
-  it('connects BrainBro before the project is saved', async () => {
-    const api = makeApi(disconnected);
+  it('uses all of BrainBro until the project chooses a collection, saved before the project', async () => {
+    const api = makeApi(allOfIt);
     const order: string[] = [];
-    api.saveBrainbro.mockImplementation(async () => { order.push('memory'); return connected; });
+    const saveMemory = api.saveProjectMemory.getMockImplementation()!;
+    api.saveProjectMemory.mockImplementation(async (...args) => { order.push('memory'); return saveMemory(...args); });
     const onSave = renderDialog(api);
     onSave.mockImplementation(async () => { order.push('project'); });
 
-    fireEvent.change(await openMemory(), { target: { value: ' https://brain.example/api/mcp ' } });
-    fireEvent.change(screen.getByLabelText('Personal token'), { target: { value: 'brainbro_secret' } });
+    openMemory();
+    const select = await screen.findByLabelText('Memory');
+    expect(select).toHaveValue('all');
+    await screen.findByRole('option', { name: 'Projects / Shop' });
+    fireEvent.change(select, { target: { value: 'c-2' } });
     expect(screen.getByRole('tab', { name: /Memory/ })).toHaveTextContent('Memory •');
     save();
 
     await waitFor(() => expect(order).toEqual(['memory', 'project']));
-    expect(api.saveBrainbro).toHaveBeenCalledWith('p', { url: 'https://brain.example/api/mcp', token: 'brainbro_secret' });
+    expect(api.saveProjectMemory).toHaveBeenCalledWith('p', { enabled: true, collectionId: 'c-2', collectionName: 'Shop' });
   });
 
-  it('keeps the saved token when only the address changes', async () => {
-    const api = makeApi(connected);
+  it('turns it off for the project', async () => {
+    const api = makeApi(allOfIt);
     renderDialog(api);
 
-    const url = await openMemory();
-    expect(url).toHaveValue(connected.url);
-    expect(screen.getByLabelText('Personal token')).toHaveValue('');
-    expect(screen.getByLabelText('Personal token')).toHaveAttribute('placeholder', 'Saved. Enter a new one to replace it.');
-    fireEvent.change(url, { target: { value: 'https://other.example/api/mcp' } });
+    openMemory();
+    fireEvent.change(await screen.findByLabelText('Memory'), { target: { value: 'off' } });
     save();
 
-    await waitFor(() => expect(api.saveBrainbro).toHaveBeenCalledWith('p', { url: 'https://other.example/api/mcp' }));
+    await waitFor(() => expect(api.saveProjectMemory).toHaveBeenCalledWith('p', { enabled: false }));
   });
 
   it('saves nothing when nothing changed', async () => {
-    const api = makeApi(connected);
+    const api = makeApi(allOfIt);
     const onSave = renderDialog(api);
 
-    await openMemory();
+    openMemory();
+    await screen.findByLabelText('Memory');
     save();
 
     await waitFor(() => expect(onSave).toHaveBeenCalled());
-    expect(api.saveBrainbro).not.toHaveBeenCalled();
+    expect(api.saveProjectMemory).not.toHaveBeenCalled();
   });
 
-  it('stays on the tab with the reason when BrainBro cannot be saved', async () => {
-    const api = makeApi(disconnected);
-    api.saveBrainbro.mockRejectedValue(new ApiError('validation_error', 'Use https, because the token travels with every request.', 422));
-    const onSave = renderDialog(api);
+  it('keeps showing a chosen collection that BrainBro no longer lists', async () => {
+    renderDialog(makeApi({ ...allOfIt, collectionId: 'gone', collectionName: 'Old' }));
 
-    fireEvent.change(await openMemory(), { target: { value: 'http://brain.example/api/mcp' } });
-    save();
+    openMemory();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Use https');
-    expect(screen.getByRole('tab', { name: /Memory/ })).toHaveAttribute('aria-selected', 'true');
-    expect(onSave).not.toHaveBeenCalled();
+    expect(await screen.findByRole('option', { name: 'Old (not found)' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Memory')).toHaveValue('gone');
   });
 
-  it('tests the connection and says what BrainBro offers', async () => {
-    const api = makeApi(connected);
+  it('says why the collections could not be loaded', async () => {
+    const api = makeApi(allOfIt);
+    api.brainbroCollections.mockRejectedValue(new ApiError('brainbro_unavailable', 'Could not reach BrainBro at brain.example.', 502));
     renderDialog(api);
 
-    await openMemory();
-    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    openMemory();
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Connected. 2 tools, 1 of them only read and run without asking.');
-    expect(api.checkBrainbro).toHaveBeenCalledWith('p', { url: connected.url });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach BrainBro');
+    expect(screen.getByLabelText('Memory')).toHaveValue('all');
   });
 
-  it('says why the connection failed', async () => {
-    const api = makeApi(connected);
-    api.checkBrainbro.mockRejectedValue(new ApiError('brainbro_unavailable', 'BrainBro did not accept the token.', 502));
-    renderDialog(api);
+  it('sends the user to Settings when BrainBro is not connected', async () => {
+    const api = makeApi({ ...allOfIt, connected: false });
+    const onOpenSettings = vi.fn();
+    renderDialog(api, onOpenSettings);
 
-    await openMemory();
-    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    openMemory();
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Settings' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('BrainBro did not accept the token.');
+    expect(onOpenSettings).toHaveBeenCalled();
+    expect(api.brainbroCollections).not.toHaveBeenCalled();
   });
 
-  it('cannot test without a token', async () => {
-    renderDialog(makeApi(disconnected));
+  it('names each collection with the ones it is in', () => {
+    const loop: BrainBroCollection[] = [{ id: 'a', name: 'A', kind: 'area', parent: 'b' }, { id: 'b', name: 'B', kind: 'area', parent: 'a' }];
 
-    fireEvent.change(await openMemory(), { target: { value: 'https://brain.example/api/mcp' } });
-
-    expect(screen.getByRole('button', { name: 'Test connection' })).toBeDisabled();
-  });
-
-  it('disconnects BrainBro', async () => {
-    const api = makeApi(connected);
-    renderDialog(api);
-
-    await openMemory();
-    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
-
-    await waitFor(() => expect(screen.getByLabelText('MCP address')).toHaveValue(''));
-    expect(api.deleteBrainbro).toHaveBeenCalledWith('p');
-    expect(screen.queryByRole('button', { name: 'Disconnect' })).not.toBeInTheDocument();
+    expect(collectionLabels(collections).get('c-2')).toBe('Projects / Shop');
+    expect(collectionLabels(loop).get('a')).toBe('B / A');
   });
 });
