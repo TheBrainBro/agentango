@@ -79,6 +79,37 @@ its sessions start, receive messages, stop and fail like the others.
 
 The interface shows a generic icon for a provider it does not know.
 
+## Ship it as a package
+
+An adapter does not have to live in Agentango's code. A Python package can declare it in the
+`agentango.providers` [entry point](https://packaging.python.org/en/latest/specifications/entry-points/)
+group, and Agentango registers it when the backend starts:
+
+```toml
+# pyproject.toml of the package
+[project]
+name = "agentango-echo"
+version = "1.0.0"
+
+[project.entry-points."agentango.providers"]
+echo = "agentango_echo.adapter:ECHO"
+```
+
+The entry point names a `ProviderAdapter`, or a function without arguments that returns one or a
+list of them, for a package with several providers or one that decides when the backend starts
+which ones it offers.
+
+Install it in the backend's environment and restart the backend:
+
+```sh
+backend/.venv/bin/pip install agentango-echo    # or: pip install -e path/to/agentango-echo
+```
+
+A package that fails to import, or returns something that is not a `ProviderAdapter`, is logged and
+skipped: the backend and the other providers keep working. A package never replaces a provider that
+is already registered: one named `Claude Code`, `Codex` or like another package's provider is
+skipped with a warning, and the first one stays.
+
 ## A complete example
 
 `backend/agents/tests/echo_provider.py` is the smallest adapter: it answers each message with what it
