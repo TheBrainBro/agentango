@@ -85,6 +85,12 @@ class FakeBrainBro:
         self.server.server_close()
 
     def answer(self, handler, message):
+        # Like Cloudflare, which blocks the default user agent of Python as a bot.
+        if handler.headers.get("User-Agent", "").startswith("Python-urllib"):
+            handler.send_response(403)
+            handler.end_headers()
+            handler.wfile.write(b"error code: 1010")
+            return
         if self.status != 200:
             handler.send_response(self.status)
             handler.end_headers()
@@ -143,6 +149,7 @@ class CheckConnectionTests(SimpleTestCase):
     def test_says_why_brainbro_cannot_be_used(self):
         cases = [
             (FakeBrainBro(status=401), "did not accept the token"),
+            (FakeBrainBro(status=403), "refused the request (403)"),
             (FakeBrainBro(status=404), "did not answer as an MCP server"),
             (FakeBrainBro(body="<html>Hello</html>"), "did not answer as an MCP server"),
             (FakeBrainBro(status=500), "answered with an error (500)"),
