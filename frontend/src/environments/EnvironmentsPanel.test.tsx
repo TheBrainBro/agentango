@@ -90,7 +90,8 @@ describe('environments of a project', () => {
     renderDialog(api);
     openEnvironments();
 
-    expect(await screen.findByText('Version 3. Saving a change creates version 4.')).toBeInTheDocument();
+    expect(await screen.findByText('Version 3')).toBeInTheDocument();
+    expect(screen.getByText(/Saving a change creates version 4/)).toBeInTheDocument();
     expect(screen.getByLabelText('Branch of environment 2')).toHaveValue('main');
     fireEvent.click(screen.getByRole('button', { name: 'Load it' }));
     expect(screen.getByLabelText('Branch of environment 2')).toHaveValue('staging');
@@ -109,6 +110,19 @@ describe('environments of a project', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Staging: Enter its branch.');
     expect(screen.getByLabelText('Name of environment 1')).toHaveValue('Staging');
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('explains the empty states, and links to the format of the file', async () => {
+    renderDialog(makeApi(nothingSaved, [template]));
+    openEnvironments();
+
+    expect(await screen.findByText('No environments yet')).toBeInTheDocument();
+    expect(screen.getByText(/Add environments first/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Full reference/ })).toHaveAttribute('href', expect.stringContaining('docs/environments.md'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add environment' }));
+    fireEvent.change(screen.getByLabelText('Branch of environment 1'), { target: { value: 'trunk' } });
+    expect(screen.getByText(/work merges straight to trunk/)).toBeInTheDocument();
   });
 
   it('starts from a template, with promotions to main always approved', async () => {
@@ -144,6 +158,8 @@ describe('environments of a project', () => {
   it('says where it looks for the file when the project has no folder', async () => {
     renderDialog(makeApi(nothingSaved, [template]), '');
     openEnvironments();
-    expect(await screen.findByText(/Add the folder of the project in General/)).toBeInTheDocument();
+    expect(await screen.findByText(/Add the folder of the project/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Go to General' }));
+    expect(screen.getByLabelText('Project location')).toHaveValue('');
   });
 });
