@@ -21,6 +21,8 @@ SERVER_NAME = "brainbro"
 # The providers read the token from their environment, so it is not in their arguments.
 TOKEN_VARIABLE = "AGENTANGO_BRAINBRO_TOKEN"
 PROTOCOL_VERSION = "2025-06-18"
+# Proxies such as Cloudflare block the default one of Python as a bot.
+USER_AGENT = "Agentango/0.1"
 CHECK_TIMEOUT_SECONDS = 10
 # Enough for every page of tools of a real server.
 MAX_TOOL_PAGES = 20
@@ -150,6 +152,7 @@ class _McpSession:
             "Authorization": f"Bearer {self.token}",
             "Content-Type": "application/json",
             "Accept": "application/json, text/event-stream",
+            "User-Agent": USER_AGENT,
         }
         if self.session_id:
             headers["Mcp-Session-Id"] = self.session_id
@@ -172,10 +175,16 @@ class _McpSession:
 
 
 def _http_error(status):
-    if status in {401, 403}:
+    if status == 401:
         return (
             "BrainBro did not accept the token. Create a personal token in BrainBro, "
             "under Settings, AI assistants."
+        )
+    if status == 403:
+        # BrainBro answers 401 for a token it does not know, so this is often a proxy.
+        return (
+            "BrainBro or a proxy in front of it, such as Cloudflare, refused the request (403). "
+            "Check that the token can use MCP and that the proxy allows /api/mcp."
         )
     if status in {404, 405}:
         return NOT_MCP
