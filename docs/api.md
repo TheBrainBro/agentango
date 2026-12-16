@@ -283,6 +283,8 @@ goes back to an environment it came from. The error names the field, as in `tran
 
 Each suggestion has an `id`, its `source` (`template`, `repository` or `dotclaude`), a `label`, a
 `description`, and its `graph`, or `null` with the `problem` when the file of the codebase cannot be read.
+The file of the codebase also has `matchesSaved`: whether it describes the active graph, whatever the
+order of its transitions, or `null` when there is no active graph or the file cannot be read.
 
 Session statuses: `starting`, `running`, `waiting_for_input`, `waiting_for_approval`,
 `cancelling`, `cancelled`, `completed`, `failed` and `disconnected`. A `disconnected` session lost its
