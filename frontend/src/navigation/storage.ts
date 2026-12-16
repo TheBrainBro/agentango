@@ -4,7 +4,7 @@ const STORAGE_KEY = 'agentango.navigation.v1';
 
 export type NavigationState = {
   version: 1;
-  view: 'Canvas' | 'Focus' | 'Inbox';
+  view: 'Canvas' | 'Focus' | 'Inbox' | 'Usage';
   project: string;
   selectedAgentId: string | null;
   selectedActionId: string | null;
@@ -23,7 +23,7 @@ function isNavigationState(value: unknown): value is NavigationState {
   const candidate = value as Partial<NavigationState>;
   return (
     candidate.version === 1 &&
-    ['Canvas', 'Focus', 'Inbox'].includes(candidate.view ?? '') &&
+    ['Canvas', 'Focus', 'Inbox', 'Usage'].includes(candidate.view ?? '') &&
     typeof candidate.project === 'string' &&
     (candidate.selectedAgentId === null || typeof candidate.selectedAgentId === 'string') &&
     (candidate.selectedActionId === null || typeof candidate.selectedActionId === 'string')

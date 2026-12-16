@@ -1,4 +1,4 @@
-import type { ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, ProjectBootstrap, RepositoryWorktrees, WorktreeRemoval } from './contracts';
+import type { ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, ProjectBootstrap, ProjectUsage, RepositoryWorktrees, WorktreeRemoval } from './contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { RuntimeEvent } from '../runtime/contract';
 import type { AgentWorkspace, WorkspaceMode } from '../types/canvas';
@@ -47,6 +47,8 @@ export class AgentangoApi {
   async conversations(projectId: string, agentId: string): Promise<ApiConversation[]> { return (await this.request<{ results: ApiConversation[] }>(`/projects/${projectId}/sessions/?agentId=${agentId}&limit=${PAGE_SIZE}`)).results; }
   reopenSession(projectId: string, sessionId: string): Promise<ApiSession> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/reopen/`, {}); }
   /** Every event of a conversation, from the first one. */
+  /** What the agents of a project used since a moment, or since always without one. */
+  async usage(projectId: string, since: Date | null): Promise<ProjectUsage> { return this.request<ProjectUsage>(`/projects/${projectId}/usage/${since ? `?since=${encodeURIComponent(since.toISOString())}` : ''}`); }
   async sessionEvents(projectId: string, sessionId: string): Promise<RuntimeEvent[]> {
     const events: RuntimeEvent[] = [];
     for (let cursor = 0; ;) {
