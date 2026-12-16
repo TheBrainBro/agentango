@@ -1,4 +1,4 @@
-.PHONY: install migrate dev dev-frontend dev-backend lint format test build check
+.PHONY: install migrate dev dev-frontend dev-backend lint format test tests build check
 
 install:
 	cd frontend && npm ci
@@ -30,6 +30,8 @@ format:
 test:
 	cd frontend && npm test
 	cd backend && .venv/bin/python manage.py test
+
+tests: test
 
 build:
 	cd frontend && npm run build
