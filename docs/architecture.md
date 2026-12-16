@@ -120,6 +120,25 @@ point where its branch met its base: its `base_branch`, or else the commit where
 or else the default branch of the codebase or of a remote. A diff is only given for a file of that
 list, so the endpoint cannot read any other file.
 
+## Environments
+
+Each project has its own environment graph: the environments, the branch that holds each one, the
+same in every codebase, and the transitions that promote work from one to another. Develop, staging,
+preproduction and production on `main`, a simpler flow or trunk-based development, with one
+environment and no transitions, are all graphs. Agentango imposes none: a project has no graph until
+the user picks a template or writes one, from the Environments item of the menu of the project.
+
+`services/environment_graphs.py` checks a graph and saves it as a new version: the one before stays,
+inactive, so that what was promoted with it keeps its meaning. Only one version is active. Promotions
+always move forward, so a graph with a circle is rejected. Each transition says whether it needs the
+approval of the user, and the ones to `main`, `master` or the default branch of a codebase always do.
+
+Django keeps the graph. YAML is how it is versioned with Git: the user exports it and commits
+`.agentango/environments.yml`, and Agentango reads that file, when the user asks, only to fill the
+editor. It never writes to the codebase. The `Branch flow:` line of `.claude/workflow.md`, as
+[dotclaude](https://github.com/CarlosLugones/dotclaude) writes it, is offered as one more starting
+point. Neither file is needed.
+
 ## Runtime
 
 `runtime/service.py` validates each command and `runtime/supervisor.py` runs the provider in a

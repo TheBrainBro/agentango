@@ -60,7 +60,11 @@ Paths after `projects/{id}/` only return data of that project.
 | `PATCH projects/{id}/relationships/{id}/` | Change its `instructions`, or pause it and resume it with `paused` |
 | `DELETE projects/{id}/relationships/{id}/` | Delete it. What it already sent goes on |
 | `GET projects/{id}/usage/` | What the agents of the project used and the last reading of each quota limit. Optional `since`: an ISO 8601 time with its time zone. See [usage](#usage) |
-| `GET projects/{id}/environment-graphs/` | Environments and their transitions |
+| `GET projects/{id}/environment-graphs/` | Every version of the [environment graph](#environments), with its environments and transitions |
+| `GET, PUT projects/{id}/environment-graphs/active/` | The active graph, or `null`, and the `protectedBranches`. `PUT` saves a graph as a new version. Returns 422 with the reason when it is not valid |
+| `GET projects/{id}/environment-graphs/active/yaml/` | The active graph as `yaml`, to keep at `.agentango/environments.yml`. 404 without one |
+| `POST projects/{id}/environment-graphs/import/` | Read `yaml` and return its `graph`, checked but not saved |
+| `GET projects/{id}/environment-graphs/suggestions/` | Graphs to start from: the templates, the environments file and the dotclaude branch flow of each codebase |
 
 The two commands of [coordination items](coordination.md) return the `item` and a `problem`: the reason
 why its agent could not start, or `null`. The item is saved in both cases, and keeps waiting if there
@@ -254,6 +258,31 @@ that kind, and `estimatedCostUsd` adds up only the `turnsWithCost` turns that re
 are the latest 100, newest first. `rateLimits` has the last reading of each limit of each provider in
 this project, newest first: quotas belong to the account, but a project only shows what its own agents
 reported, so a reading can be old. Usage is never added up across projects.
+
+### Environments
+
+A graph has a `name`, its `environments`, each one with a `key`, a `name` and the `branch` that holds it,
+and its `transitions`, the promotions from one environment to another. `PUT active/` and `import/` take
+it in the same format as the YAML file, where transitions name environments by their key:
+
+```yaml
+version: 1
+name: Delivery
+environments:
+  - {key: develop, name: Develop, branch: develop}
+  - {key: production, name: Production, branch: main}
+transitions:
+  - {from: develop, to: production, requiresApproval: true}
+```
+
+`key` is optional and comes from the name. `requiresApproval` is `true` unless it says otherwise, and
+cannot be `false` for a transition to one of the `protectedBranches`: `main`, `master` and the default
+branch of each codebase. A graph is rejected when two environments share a key or a branch, a branch
+name is not valid, a transition points to an environment that does not exist, repeats another one or
+goes back to an environment it came from. The error names the field, as in `transitions.0.requiresApproval`.
+
+Each suggestion has an `id`, its `source` (`template`, `repository` or `dotclaude`), a `label`, a
+`description`, and its `graph`, or `null` with the `problem` when the file of the codebase cannot be read.
 
 Session statuses: `starting`, `running`, `waiting_for_input`, `waiting_for_approval`,
 `cancelling`, `cancelled`, `completed`, `failed` and `disconnected`. A `disconnected` session lost its
