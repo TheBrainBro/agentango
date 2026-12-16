@@ -449,13 +449,16 @@ def _answer_with_message(session, instruction, command_id):
     """Answer the oldest pending question with a message. Returns False when there is none."""
     pending = (
         Question.objects.select_for_update()
-        .select_related("session")
+        .select_related("session", "requested_event")
         .filter(session=session, status=QuestionStatus.PENDING)
         .order_by("requested_at", "id")
         .first()
     )
     if pending is None:
         return False
+    if any(item["isSecret"] for item in pending.requested_event.payload["questions"]):
+        # A message is stored as it was written, and a secret answer must never be stored.
+        raise ValidationError({"instruction": "Answer the secret question in its card."})
     message = EventInput(
         type="message.created",
         occurred_at=timezone.now(),

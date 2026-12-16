@@ -40,6 +40,12 @@ function applyEvent(current: AgentData, event: RuntimeEvent): AgentData {
     // an earlier failure of the same session no longer explains its state.
     if (isBusy({ status: data.status, sessionStatus: event.status })) data.lastFailure = undefined;
     else {
+      // A question can be older than the events that were loaded, and then only its card shows it.
+      for (const action of data.actions ?? []) {
+        if (action.kind === 'question' && action.questions && !data.events.some((entry) => entry.id === action.id)) {
+          appendEntry(data, questionEntry(action.id, { questions: action.questions, status: 'pending' }));
+        }
+      }
       data.actions = data.actions?.filter((action) => !action.resolvable);
       data.events = data.events.map((entry) => entry.question?.status === 'pending'
         ? { ...entry, question: { ...entry.question, status: 'cancelled' } }

@@ -143,6 +143,7 @@ without errors.
 Each item of `questions` has `question`, `header`, `options` (with `label` and `description`),
 `multiSelect`, `allowOther` (a text that is not an option is valid) and `isSecret`. `answers` has a
 list for each question, empty for a secret one. `response` is the message that answered all of them.
+A message never answers a secret question: `instructions/` returns 400 while one is pending.
 A session with a pending question is `waiting_for_approval`.
 
 The process of an idle session closes after a while, or can end on its own. The session stays

@@ -177,8 +177,9 @@ the questions of every provider one format.
   needs the Codex feature `default_mode_request_user_input`, and Agentango does not enable it. This
   is only tested with the mock server.
 
-The answer to a secret question goes to the provider and is not stored. A message that answers it
-from the composer is stored like any other message.
+The answer to a secret question goes to the provider and is not stored. A message answers the oldest
+pending question, but not a secret one: it is refused, because a message is stored as it was written,
+and the user answers in the card.
 
 A tool call is an `activity.reported` event when it begins and a `tool.completed` event when it ends,
 with the same `callId`. `runtime/tools.py` gives the results of every provider one format and cuts the
