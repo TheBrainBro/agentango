@@ -5,6 +5,7 @@ import { AgentFace } from '../agents/AgentFace';
 import type { AgentNode, TimelineEntry } from '../types/canvas';
 import type { CommandsApi, QueuedMessageAction } from '../conversation/AgentConversation';
 import { AgentState } from '../conversation/AgentState';
+import { ContextUsage } from '../conversation/ContextUsage';
 import type { ModelOption } from '../api/contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { QuestionReply } from '../conversation/PendingQuestion';
@@ -116,6 +117,7 @@ export function AgentInspector({
         <div className="grow">
           <div className="inspector-title"><strong id="agent-inspector-title">{agent.data.name}</strong><AgentState data={agent.data} /></div>
           <small>{agent.data.projectName ?? agent.data.project}</small>
+          <ContextUsage data={agent.data} />
         </div>
         {busy && (
           <button type="button" className="danger-ghost" title="Stop the agent and keep the conversation" disabled={agent.data.sessionStatus === 'cancelling'} onClick={() => onStop(agent.id)}>

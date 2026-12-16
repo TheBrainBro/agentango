@@ -20,6 +20,40 @@ export function currentTask(data: AgentData): string | null {
   return data.status === 'Idle' && needsNewSession(data) ? null : data.task;
 }
 
+/** From here on, the provider will soon summarize the conversation by itself, or run out of room. */
+export const CONTEXT_ALMOST_FULL_PERCENTAGE = 80;
+
+export type ContextPresentation = {
+  label: string;
+  /** The tokens, or why there is no number. */
+  detail: string;
+  almostFull: boolean;
+  /** What the user can do about it, when it is almost full. */
+  hint?: string;
+};
+
+/** How full the context of the open conversation is, or null without one. What the provider did
+ * not report is unavailable: it is never estimated. */
+export function presentContextUsage(data: Pick<AgentData, 'provider' | 'sessionId' | 'sessionStatus' | 'status' | 'contextUsage'>): ContextPresentation | null {
+  if (!data.sessionId || needsNewSession(data)) return null;
+  const usage = data.contextUsage;
+  if (!usage || usage.percentage === null) {
+    const detail = usage ? `${data.provider} did not say how full the context is.` : 'It is known after the first turn ends.';
+    return { label: 'Context unavailable', detail, almostFull: false };
+  }
+  const percentage = Math.round(usage.percentage);
+  const detail = `${formatTokens(usage.usedTokens)} of ${formatTokens(usage.maxTokens)} tokens, after the last turn.`;
+  if (usage.percentage < CONTEXT_ALMOST_FULL_PERCENTAGE) return { label: `Context ${percentage}%`, detail, almostFull: false };
+  const hint = data.provider === 'Claude Code'
+    ? 'Start a new conversation, or send /compact to summarize this one.'
+    : 'Start a new conversation to keep working with room to spare.';
+  return { label: `Context ${percentage}%, almost full`, detail, almostFull: true, hint };
+}
+
+function formatTokens(tokens: number): string {
+  return tokens.toLocaleString('en-US');
+}
+
 /** What the agent does right now, or null when it is not working. */
 export function progressLabel({ status, sessionStatus }: Pick<AgentData, 'status' | 'sessionStatus'>, lastEntry?: TimelineEntry): string | null {
   if (status !== 'Working' || sessionStatus === 'cancelling') return null;

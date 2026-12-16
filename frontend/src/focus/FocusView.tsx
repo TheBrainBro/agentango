@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { AgentConversation, type CommandsApi, type QueuedMessageAction } from '../conversation/AgentConversation';
 import { AgentState } from '../conversation/AgentState';
+import { ContextUsage } from '../conversation/ContextUsage';
 import type { ModelOption } from '../api/contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { QuestionReply } from '../conversation/PendingQuestion';
@@ -81,6 +82,7 @@ export function FocusView({
             <div className="focus-meta">
               <span><Bot size={14} /> {agent.data.provider}</span>
               <span><FolderGit2 size={14} /> {agent.data.repository}</span>
+              <ContextUsage data={agent.data} />
             </div>
             <WorkspaceInfo workspace={agent.data.workspace} onRestore={() => onRestoreWorkspace(agent.id)} />
           </div>

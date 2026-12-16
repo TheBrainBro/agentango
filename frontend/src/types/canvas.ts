@@ -1,5 +1,5 @@
 import type { Edge, Node } from '@xyflow/react';
-import type { DataOrigin, DiscardReason, ReceivedItem, RuntimeStatus } from '../runtime/contract';
+import type { ContextUsage, DataOrigin, DiscardReason, ReceivedItem, RuntimeStatus } from '../runtime/contract';
 
 export type AgentProvider = 'Claude Code' | 'Codex' | 'Simulator';
 export type AgentStatus = 'Working' | 'Blocked' | 'Idle';
@@ -107,6 +107,8 @@ export type AgentData = {
   sessionStatus?: RuntimeStatus;
   /** The last failure. It can belong to an older session than the current one. */
   lastFailure?: SessionFailure;
+  /** How full the context of the current conversation is. Without it, nobody said yet. */
+  contextUsage?: ContextUsage;
 };
 
 export type AgentNode = Node<AgentData, 'agent'>;

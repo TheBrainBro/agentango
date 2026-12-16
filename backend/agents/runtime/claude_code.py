@@ -42,6 +42,8 @@ logger = logging.getLogger(__name__)
 warnings.filterwarnings("ignore", category=CanUseToolShadowedWarning)
 
 QUESTION_TOOL = "AskUserQuestion"
+# Claude Code answers in a fraction of a second. The turn does not wait longer for it.
+CONTEXT_TIMEOUT_SECONDS = 5
 STOPPED_MESSAGE = "The user stopped the agent."
 
 TOOL_KINDS = {
@@ -172,7 +174,22 @@ class ClaudeCodeProvider(SessionProvider):
             return
         if result.is_error and not self.stopping:
             raise RuntimeError(_turn_error(result))
-        await self._events(self._status("waiting_for_input"))
+        await self._events(await self._context_usage(), self._status("waiting_for_input"))
+
+    async def _context_usage(self):
+        """How full the context is after the turn. Compacting it makes it smaller.
+
+        Not knowing it never makes the turn fail."""
+        try:
+            async with asyncio.timeout(CONTEXT_TIMEOUT_SECONDS):
+                usage = await self.client.get_context_usage()
+            # `maxTokens` leaves out the room that Claude Code keeps to compact it.
+            return self._context(usage["totalTokens"], usage["maxTokens"], usage["percentage"])
+        except Exception:
+            logger.warning(
+                "Could not read the context usage of session %s", self.session_id, exc_info=True
+            )
+            return self._context()
 
     async def _read_messages(self, client):
         """Receive everything, also between turns: what nobody reads would answer the next one."""

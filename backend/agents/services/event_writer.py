@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -39,6 +40,9 @@ PREVIOUS_MESSAGE_STATUSES = {
     MessageStatus.WITHDRAWN: {MessageStatus.QUEUED},
     MessageStatus.DISCARDED: {MessageStatus.QUEUED, MessageStatus.DELIVERED},
 }
+
+# How full the context of the conversation is. All of them are null when the provider did not say.
+CONTEXT_FIELDS = ("usedTokens", "maxTokens", "percentage")
 
 # Why the agent never received a message that waited for it.
 DISCARD_REASONS = {"stopped", "failed", "cancelled", "restarted"}
@@ -149,6 +153,12 @@ def _apply_projection(event: Event):
         message.save(force_insert=True)
     elif event.type == "message.status_changed":
         _change_message_status(event)
+    elif event.type == "context.reported":
+        _require_payload(event, set(CONTEXT_FIELDS))
+        if not _is_context_reading(payload):
+            raise ValidationError({"payload": "Invalid context usage."})
+        event.session.context_usage = {field: payload[field] for field in CONTEXT_FIELDS}
+        event.session.save(update_fields=["context_usage", "updated_at"])
     elif event.type == "tool.completed":
         _require_payload(event, {"callId", "status", "output", "truncated"})
         if payload["status"] not in TOOL_STATUSES:
@@ -223,6 +233,20 @@ def _apply_projection(event: Event):
         question.resolved_at = event.occurred_at
         question.full_clean()
         question.save(update_fields=["status", "resolved_event", "resolved_at"])
+
+
+def _is_context_reading(payload):
+    values = [payload[field] for field in CONTEXT_FIELDS]
+    if all(value is None for value in values):
+        return True
+    return all(_is_count(value) for value in values) and payload["maxTokens"] > 0
+
+
+def _is_count(value):
+    # `bool` is an `int` in Python.
+    if not isinstance(value, int | float) or isinstance(value, bool):
+        return False
+    return math.isfinite(value) and value >= 0
 
 
 def _status_of_new_message(payload):

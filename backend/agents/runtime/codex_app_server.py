@@ -350,6 +350,14 @@ class CodexAppServerProvider(SessionProvider):
             turn = params.get("turn") or {}
             if self.turn_completed and not self.turn_completed.done():
                 self.turn_completed.set_result(turn)
+        elif method == "thread/tokenUsage/updated":
+            # `total` adds up every request of the thread, and `last` is what the model read and
+            # wrote the last time: what its context holds now.
+            usage = params.get("tokenUsage") or {}
+            last = usage.get("last") or {}
+            await self._events(
+                self._context(last.get("totalTokens"), usage.get("modelContextWindow"))
+            )
         elif method == "account/rateLimits/updated":
             await self._emit_rate_limits(params)
         elif method == "error":
