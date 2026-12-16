@@ -18,6 +18,7 @@ from agents.models import (
     Session,
     TaskClaim,
 )
+from agents.services.attachments import message_summary
 
 # Enough to recognize a conversation in a list.
 FIRST_MESSAGE_LENGTH = 200
@@ -172,7 +173,9 @@ class SessionSummarySerializer(SessionSerializer):
         fields = (*SessionSerializer.Meta.fields, "firstMessage")
 
     def get_firstMessage(self, session):
-        return Truncator(session.first_message or "").chars(FIRST_MESSAGE_LENGTH)
+        message = session.first_message or {}
+        summary = message_summary(message.get("content", ""), message.get("attachments"))
+        return Truncator(summary).chars(FIRST_MESSAGE_LENGTH)
 
 
 class EventSerializer(serializers.ModelSerializer):

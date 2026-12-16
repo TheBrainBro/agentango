@@ -120,7 +120,9 @@ for raw_line in sys.stdin:
             }
         )
     elif method == "turn/start":
-        instruction = params["input"][0]["text"]
+        # A message with only images has no text.
+        text = [item["text"] for item in params["input"] if item["type"] == "text"]
+        instruction = text[0] if text else ""
         active_turn_id = "turn-mock"
         send({"id": request_id, "result": {"turn": {"id": active_turn_id}}})
         if instruction == "invalid json":
@@ -194,7 +196,7 @@ for raw_line in sys.stdin:
         elif instruction.startswith("report token usage"):
             report_token_usage(active_turn_id, instruction)
             complete_turn(active_turn_id)
-        elif instruction == "say the input":
+        elif instruction in ("say the input", ""):
             complete_turn(active_turn_id, json.dumps(params["input"]))
         elif instruction == "say the model":
             complete_turn(active_turn_id, f"Model: {params['model']}")

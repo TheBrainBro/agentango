@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { fixtureAgents } from '../test/fixtures';
 import type { AgentData, TimelineEntry, ToolCall } from '../types/canvas';
-import { currentTask, entryLabel, isVisibleEntry, presentActivity, presentAgentState, presentContextUsage, progressLabel } from './presentation';
+import { currentTask, entryLabel, messageSummary, isVisibleEntry, presentActivity, presentAgentState, presentContextUsage, progressLabel } from './presentation';
 
 describe('timeline entries', () => {
   it('hides provider hook plumbing, but not a message with the same text', () => {
@@ -46,6 +46,15 @@ describe('progress', () => {
     ['Idle', 'completed'],
   ] as const)('is not shown when the agent is %s (%s)', (status, sessionStatus) => {
     expect(progressLabel({ status, sessionStatus })).toBeNull();
+  });
+});
+
+describe('message summary', () => {
+  it('is the text, or how many images a message without text has', () => {
+    expect(messageSummary('Look at this', [{}])).toBe('Look at this');
+    expect(messageSummary('', [{}])).toBe('Image');
+    expect(messageSummary('', [{}, {}])).toBe('2 images');
+    expect(messageSummary('')).toBe('');
   });
 });
 

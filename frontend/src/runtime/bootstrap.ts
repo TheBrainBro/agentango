@@ -3,6 +3,7 @@ import type { XYPosition } from '@xyflow/react';
 import type { ApiAgent, ProjectBootstrap } from '../api/contracts';
 import type { AgentNode } from '../types/canvas';
 import { agentStatusByRuntimeStatus, applyRuntimeEvent, approvalAction, questionAction } from './projection';
+import { messageSummary } from './presentation';
 import { isSessionEnded } from './session';
 
 export function nodeFromApi(agent: ApiAgent, bootstrap: ProjectBootstrap, position: XYPosition): AgentNode {
@@ -36,7 +37,7 @@ export function nodeFromApi(agent: ApiAgent, bootstrap: ProjectBootstrap, positi
         canRestore: false,
       },
       status: session ? agentStatusByRuntimeStatus[session.status] : 'Idle',
-      task: firstTask?.type === 'message.created' ? firstTask.content : agent.definition.split('\n')[0] || 'Ready for a new task',
+      task: firstTask?.type === 'message.created' ? messageSummary(firstTask.content, firstTask.attachments) : agent.definition.split('\n')[0] || 'Ready for a new task',
       definition: agent.definition,
       events: [],
       // Events only cover the latest activity of the project, and an approval or a question can be older.

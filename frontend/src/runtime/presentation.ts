@@ -15,6 +15,12 @@ export function currentEntries({ events, sessionStatus }: Pick<AgentData, 'event
   return sessionStatus === 'cancelled' ? [] : events.filter(isVisibleEntry);
 }
 
+/** What a message says, or how many images it has when it has no text. */
+export function messageSummary(content: string, attachments: readonly unknown[] = []): string {
+  if (content || attachments.length === 0) return content;
+  return attachments.length === 1 ? 'Image' : `${attachments.length} images`;
+}
+
 /** The task of the open session, or null when the agent can take a new one. */
 export function currentTask(data: AgentData): string | null {
   return data.status === 'Idle' && needsNewSession(data) ? null : data.task;

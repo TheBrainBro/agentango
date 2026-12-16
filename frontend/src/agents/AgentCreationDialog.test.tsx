@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ApiProvider, RepositoryWorktrees } from '../api/contracts';
 import { fixtureModel, fixtureProvider } from '../test/fixtures';
@@ -41,6 +41,47 @@ describe('agent creation', () => {
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Sonnet 5.5' }));
     fireEvent.keyDown(task, { key: 'Enter', metaKey: true });
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Dev', provider: 'Claude Code', model: 'sonnet', instruction: 'Review the issues' }));
+  });
+
+  describe('with images', () => {
+    const png = (name = 'screen.png') => new File(['png'], name, { type: 'image/png' });
+
+    beforeEach(() => {
+      vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() }));
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('attaches chosen, pasted and dropped images, and creates the agent with them', () => {
+      const { onCreate } = renderDialog({ name: 'Dev' });
+      const task = screen.getByLabelText('What should this agent do first?');
+      const chosen = png('chosen.png');
+      const pasted = png('pasted.png');
+      const dropped = png('dropped.png');
+
+      fireEvent.change(document.querySelector<HTMLInputElement>('input[type=file]')!, { target: { files: [chosen] } });
+      fireEvent.paste(task, { clipboardData: { files: [pasted] } });
+      fireEvent.drop(task.closest('.task-box')!, { dataTransfer: { files: [dropped], types: ['Files'] } });
+
+      expect(screen.getAllByRole('img').map((image) => image.getAttribute('alt'))).toEqual(['chosen.png', 'pasted.png', 'dropped.png']);
+      fireEvent.click(screen.getByRole('button', { name: 'Create agent' }));
+      expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ instruction: '', attachments: [chosen, pasted, dropped] }));
+    });
+
+    it('removes an image, and says why a file cannot go', () => {
+      const { onCreate } = renderDialog({ name: 'Dev' });
+      const kept = png('kept.png');
+      const tooMany = Array.from({ length: 11 }, (_, index) => png(`${index}.png`));
+
+      fireEvent.change(document.querySelector<HTMLInputElement>('input[type=file]')!, { target: { files: [png('removed.png'), kept, new File(['text'], 'notes.txt', { type: 'text/plain' })] } });
+      expect(screen.getByRole('alert')).toHaveTextContent('notes.txt is not a PNG, JPEG, GIF or WebP image.');
+      fireEvent.click(screen.getByRole('button', { name: 'Remove removed.png' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Create agent' }));
+      expect(onCreate).toHaveBeenLastCalledWith(expect.objectContaining({ attachments: [kept] }));
+
+      fireEvent.change(document.querySelector<HTMLInputElement>('input[type=file]')!, { target: { files: tooMany } });
+      expect(screen.getByRole('alert')).toHaveTextContent('A message can have up to 10 images.');
+      expect(screen.getAllByRole('img')).toHaveLength(10);
+    });
   });
 
   it('forgets the model of one provider when another one is chosen', () => {

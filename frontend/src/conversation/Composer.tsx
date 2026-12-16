@@ -1,12 +1,12 @@
-import { ArrowUp, ImagePlus, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from 'react';
+import { ArrowUp } from 'lucide-react';
+import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 
 import type { ApiCommand, ModelOption } from '../api/contracts';
 import { PreferencePicker } from '../preferences/PreferencePicker';
 import type { AgentPreferences } from '../preferences/preferences';
-import { addAttachments, IMAGE_TYPES } from './attachments';
 import { CommandList, commandOptionId } from './CommandList';
 import { commandQuery, matchCommands } from './commands';
+import { AttachedImages, AttachImagesButton, useImageAttachments } from './ImageAttachments';
 import { useCommands } from './useCommands';
 
 type ComposerProps = {
@@ -36,12 +36,14 @@ const NO_ATTACHMENTS: File[] = [];
 export function Composer({ draft, preferences, models, provider, startsNewSession, answersQuestion, loadCommands, attachments = NO_ATTACHMENTS, onAttachmentsChange, onDraftChange, onPreferencesChange, onSubmit }: ComposerProps) {
   const inputId = useId();
   const listId = useId();
-  const fileInput = useRef<HTMLInputElement>(null);
-  // Why the last files could not be added, or why the message cannot be sent with its images.
-  const [rejected, setRejected] = useState<string | null>(null);
-  const [dragging, setDragging] = useState(false);
   // An answer to a question is only text.
   const canAttach = onAttachmentsChange !== undefined && !answersQuestion;
+  // `rejected` also says why the message cannot be sent with its images.
+  const { rejected, setRejected, dragging, attach, remove, paste, dropTarget } = useImageAttachments({
+    attachments,
+    onChange: onAttachmentsChange,
+    blocked: answersQuestion ? 'Answer the question of the agent before you send images.' : null,
+  });
   const [active, setActive] = useState(0);
   // The text for which the user closed the list.
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -62,7 +64,7 @@ export function Composer({ draft, preferences, models, provider, startsNewSessio
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const instruction = draft.trim();
-    if (!instruction) return;
+    if (!instruction && attachments.length === 0) return;
     if (attachments.length === 0) {
       onSubmit(instruction);
     } else if (answersQuestion) {
@@ -73,45 +75,6 @@ export function Composer({ draft, preferences, models, provider, startsNewSessio
       setRejected(null);
       onSubmit(instruction, attachments);
     }
-  };
-
-  const attach = (files: File[]) => {
-    if (!onAttachmentsChange || files.length === 0) return;
-    if (!canAttach) {
-      setRejected('Answer the question of the agent before you send images.');
-      return;
-    }
-    const result = addAttachments(attachments, files);
-    setRejected(result.rejected);
-    if (result.attachments.length !== attachments.length) onAttachmentsChange(result.attachments);
-  };
-
-  const remove = (index: number) => {
-    setRejected(null);
-    onAttachmentsChange?.(attachments.filter((_, position) => position !== index));
-  };
-
-  const paste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    const files = Array.from(event.clipboardData.files);
-    // Text that comes with an image, such as its name, is not pasted.
-    if (files.length === 0 || !onAttachmentsChange) return;
-    event.preventDefault();
-    attach(files);
-  };
-
-  const carriesFiles = (event: DragEvent) => onAttachmentsChange !== undefined && event.dataTransfer.types.includes('Files');
-
-  const dragOver = (event: DragEvent<HTMLFormElement>) => {
-    if (!carriesFiles(event)) return;
-    event.preventDefault();
-    setDragging(true);
-  };
-
-  const drop = (event: DragEvent<HTMLFormElement>) => {
-    setDragging(false);
-    if (!carriesFiles(event)) return;
-    event.preventDefault();
-    attach(Array.from(event.dataTransfer.files));
   };
 
   const changeDraft = (value: string) => {
@@ -158,16 +121,10 @@ export function Composer({ draft, preferences, models, provider, startsNewSessio
     <form
       className={`conversation-composer${dragging ? ' is-dropping' : ''}`}
       onSubmit={submit}
-      onDragOver={dragOver}
-      onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
-      onDrop={drop}
+      {...dropTarget}
     >
       {listed && <CommandList id={listId} commands={matches} active={selected} notice={notice} onActiveChange={setActive} onPick={pick} />}
-      {attachments.length > 0 && (
-        <ul className="composer-attachments" aria-label="Attached images">
-          {attachments.map((file, index) => <AttachedImage key={`${file.name}-${file.size}-${file.lastModified}-${index}`} file={file} onRemove={() => remove(index)} />)}
-        </ul>
-      )}
+      <AttachedImages files={attachments} onRemove={remove} />
       {rejected && <p className="composer-rejected" role="alert">{rejected}</p>}
       <label className="sr-only" htmlFor={inputId}>What should this agent do next?</label>
       <textarea
@@ -187,52 +144,17 @@ export function Composer({ draft, preferences, models, provider, startsNewSessio
       <div className="composer-footer">
         <div className="composer-tools">
         {onAttachmentsChange && (
-          <>
-            <input
-              ref={fileInput}
-              className="sr-only"
-              type="file"
-              accept={IMAGE_TYPES.join(',')}
-              multiple
-              tabIndex={-1}
-              aria-hidden="true"
-              onChange={(event) => {
-                attach(Array.from(event.target.files ?? []));
-                // The same image can be chosen again after removing it.
-                event.target.value = '';
-              }}
-            />
-            <button
-              className="composer-attach"
-              type="button"
-              aria-label="Attach images"
-              title={canAttach ? 'Attach images. You can also paste or drop them.' : 'Answer the question of the agent first'}
-              disabled={!canAttach}
-              onClick={() => fileInput.current?.click()}
-            >
-              <ImagePlus size={16} aria-hidden="true" />
-            </button>
-          </>
+          <AttachImagesButton
+            disabled={!canAttach}
+            title={canAttach ? 'Attach images. You can also paste or drop them.' : 'Answer the question of the agent first'}
+            onAttach={attach}
+          />
         )}
         <PreferencePicker preferences={preferences} models={models} note="From your next message" approvalsNote={approvalsNote} onChange={onPreferencesChange} />
         </div>
-        <button className="primary composer-send" type="submit" aria-label={submitLabel} title={`${submitLabel} (Enter)`} disabled={!draft.trim()}><ArrowUp size={17} aria-hidden="true" /></button>
+        <button className="primary composer-send" type="submit" aria-label={submitLabel} title={`${submitLabel} (Enter)`} disabled={!draft.trim() && attachments.length === 0}><ArrowUp size={17} aria-hidden="true" /></button>
       </div>
     </form>
   );
 }
 
-function AttachedImage({ file, onRemove }: { file: File; onRemove: () => void }) {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    const created = URL.createObjectURL(file);
-    setUrl(created);
-    return () => URL.revokeObjectURL(created);
-  }, [file]);
-  return (
-    <li className="composer-attachment" title={file.name}>
-      {url && <img src={url} alt={file.name} />}
-      <button className="composer-attachment-remove" type="button" aria-label={`Remove ${file.name}`} onClick={onRemove}><X size={12} aria-hidden="true" /></button>
-    </li>
-  );
-}

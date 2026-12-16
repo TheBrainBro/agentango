@@ -100,6 +100,7 @@ html[data-theme='dark'] .provider-card:has(input:checked) { border-color: var(--
 .task-box { border: 1px solid #e3ddea; border-radius: 14px; padding: 4px 6px 6px; }
 .task-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .task-box:has([aria-invalid='true']) { border-color: #d85858; }
+.task-box.is-dropping { border-color: var(--accent); border-style: dashed; }
 .form-field .task-box textarea,
 .onboarding-field .task-box textarea { min-height: 96px; border: 0 !important; outline: 0; background: transparent; box-shadow: none; resize: none; field-sizing: content; max-height: 34vh; }
 html[data-theme='dark'] .task-box { border-color: #3f344e; background: #150f1d; }

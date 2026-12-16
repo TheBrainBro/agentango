@@ -14,6 +14,7 @@ from agents.models import (
     Agent,
     Attachment,
     Event,
+    Message,
     Project,
     Question,
     Repository,
@@ -134,6 +135,64 @@ class AttachmentApiTests(AttachmentFolderMixin, TestCase):
         self.assertEqual(response.status_code, 201, response.content)
         message = Event.objects.get(session_id=response.json()["id"], type="message.created")
         self.assertEqual(message.payload["attachments"][0]["name"], "screen.png")
+
+    def test_a_message_can_be_only_images(self):
+        response = self.send("", image())
+
+        self.assertEqual(response.status_code, 202, response.content)
+        message = Message.objects.get(session=self.session, role="user")
+        self.assertEqual(message.content, "")
+        self.assertEqual(message.event.payload["attachments"][0]["name"], "screen.png")
+
+    def test_starting_a_task_can_be_only_images(self):
+        end_session(self.session)
+
+        response = self.start("", image())
+
+        self.assertEqual(response.status_code, 201, response.content)
+        message = Event.objects.get(session_id=response.json()["id"], type="message.created")
+        self.assertEqual(message.payload["content"], "")
+        self.assertEqual(len(message.payload["attachments"]), 1)
+
+    @patch("agents.api.views.resume_session")
+    def test_resuming_can_be_only_images(self, resume_session):
+        resume_session.return_value = self.session
+
+        response = self.resume("", image())
+
+        self.assertEqual(response.status_code, 202, response.content)
+        sent = resume_session.call_args.kwargs
+        self.assertEqual(sent["instruction"], "")
+        self.assertEqual([attachment.name for attachment in sent["attachments"]], ["screen.png"])
+
+    def test_a_message_needs_text_or_images(self):
+        end_session(self.session)
+        for name, request in (("send", self.send), ("start", self.start), ("resume", self.resume)):
+            with self.subTest(name):
+                response = request("  ")
+
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertEqual(
+                    response.json()["error"]["fields"]["instruction"],
+                    ["Write a message or attach an image."],
+                )
+        self.assertFalse(Event.objects.filter(type="message.created").exists())
+
+    def start(self, instruction, *files):
+        return self.post(
+            "sessions/", {"agentId": str(self.agent.id), "instruction": instruction}, files
+        )
+
+    def resume(self, instruction, *files):
+        return self.post(f"sessions/{self.session.id}/resume/", {"instruction": instruction}, files)
+
+    def post(self, path, data, files):
+        return self.client.post(
+            f"/api/v1/projects/{self.project.id}/{path}",
+            data={**data, "commandId": str(uuid.uuid4()), "attachments": files},
+            HTTP_ORIGIN=self.origin,
+            HTTP_X_CSRFTOKEN=self.csrf,
+        )
 
     def test_rejects_what_cannot_be_sent_and_keeps_nothing(self):
         too_large = b"\x89PNG\r\n\x1a\n" + b"\x00" * MAX_ATTACHMENT_BYTES
@@ -292,6 +351,41 @@ class ProviderAttachmentTests(AttachmentFolderMixin, TransactionTestCase):
         self.assertEqual(
             provider.client.contents[-1],
             [{"type": "image", "source": source}, {"type": "text", "text": "What is wrong?"}],
+        )
+        self.assert_recorded(session, attachments)
+
+    def test_claude_code_receives_only_the_images_of_a_message_without_text(self):
+        agent, session, attachments = self.session_of("Claude Code")
+        client = patch("agents.runtime.claude_code.ClaudeSDKClient", ClientWithImages)
+        client.start()
+        self.addCleanup(client.stop)
+        provider = ClaudeCodeProvider(
+            session.id, self.project.id, agent.id, self.repository.local_path
+        )
+
+        async_to_sync(provider.start)("", "command-1", attachments=attachments)
+
+        self.assertEqual([block["type"] for block in provider.client.contents[-1]], ["image"])
+        self.assert_recorded(session, attachments)
+
+    def test_codex_receives_only_the_images_of_a_message_without_text(self):
+        agent, session, attachments = self.session_of("Codex")
+        provider = CodexAppServerProvider(
+            session.id,
+            self.project.id,
+            agent.id,
+            self.repository.local_path,
+            executable=str(Path(__file__).with_name("mock_codex_app_server.py")),
+        )
+
+        async_to_sync(provider.start)("", "command-1", attachments=attachments)
+
+        reply = Event.objects.get(
+            session=session, type="message.created", payload__role="assistant"
+        )
+        self.assertEqual(
+            json.loads(reply.payload["content"]),
+            [{"type": "localImage", "path": str(attachments[0].path)}],
         )
         self.assert_recorded(session, attachments)
 

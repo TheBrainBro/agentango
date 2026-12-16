@@ -13,6 +13,8 @@ export type AgentDraft = {
   /** Empty is the branch that the project folder is in. */
   baseBranch: string;
   instruction: string;
+  /** The images of the first instruction. */
+  attachments: File[];
 };
 
 export type AgentDraftErrors = Partial<Record<keyof AgentDraft, string>>;
@@ -28,7 +30,32 @@ export const emptyAgentDraft: AgentDraft = {
   ownWorktree: true,
   baseBranch: '',
   instruction: '',
+  attachments: [],
 };
+
+/** What a new agent is asked first. */
+export type FirstMessage = { instruction: string; attachments?: File[] };
+
+/**
+ * Starts the first session of a new agent, if it was given text or images. The agent exists already,
+ * so a rejected message goes to `restore`, to be sent again from its composer, and the error goes on.
+ */
+export async function startFirstTask<Session>(
+  draft: Pick<AgentDraft, 'instruction' | 'attachments'>,
+  start: (message: FirstMessage) => Promise<Session>,
+  restore: (message: FirstMessage) => void,
+): Promise<{ session: Session; message: FirstMessage } | null> {
+  const message: FirstMessage = { instruction: draft.instruction.trim() };
+  if (draft.attachments.length > 0) message.attachments = draft.attachments;
+  // Without it, the agent waits for the user or for the work of another agent.
+  if (!message.instruction && !message.attachments) return null;
+  try {
+    return { session: await start(message), message };
+  } catch (error) {
+    restore(message);
+    throw error;
+  }
+}
 
 export function validateAgentDraft(draft: AgentDraft): AgentDraftErrors {
   const errors: AgentDraftErrors = {};

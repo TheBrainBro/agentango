@@ -41,6 +41,7 @@ import { AgentCreationDialog } from './agents/AgentCreationDialog';
 import { CanvasContextMenu } from './agents/CanvasContextMenu';
 import {
   emptyAgentDraft,
+  startFirstTask,
   type AgentDraft,
 } from './agents/creation';
 import type { QueuedMessageAction } from './conversation/AgentConversation';
@@ -76,6 +77,7 @@ import { isReady, selectedAfterCheck } from './agents/providers';
 import { useProviders } from './agents/useProviders';
 import { findModel, preferencesOf, type AgentPreferences } from './preferences/preferences';
 import { RemoteRuntimeAdapter } from './runtime/RemoteRuntimeAdapter';
+import { messageSummary } from './runtime/presentation';
 import { isBusy, needsNewSession } from './runtime/session';
 import { AgentangoApi } from './api/client';
 import type { ApiProvider, ProjectBootstrap } from './api/contracts';
@@ -322,12 +324,15 @@ function App() {
         // Stay in the project on screen when the agent belongs to it.
         setProject((current) => current === bootstrap.project.id ? current : ALL_PROJECTS);
         openAgent(created.id);
-        // Without a first task it waits, for the user or for the work of another agent.
-        if (!draft.instruction.trim()) return;
         startingAgents.current.add(created.id);
-        const session = await runtime.start({ projectId: bootstrap.project.id, agentId: created.id, provider: created.provider, instruction: draft.instruction.trim() })
-          .finally(() => startingAgents.current.delete(created.id));
-        setNodes((current) => current.map((candidate) => candidate.id === created.id ? { ...candidate, data: applyStartedSession(candidate.data, session, candidate.data.task) } : candidate));
+        const started = await startFirstTask(
+          draft,
+          (message) => runtime.start({ projectId: bootstrap.project.id, agentId: created.id, provider: created.provider, ...message }),
+          (message) => dispatchInspector({ type: 'restore-instruction', agentId: created.id, value: message.instruction, attachments: message.attachments }),
+        ).finally(() => startingAgents.current.delete(created.id));
+        if (!started) return;
+        const { session, message } = started;
+        setNodes((current) => current.map((candidate) => candidate.id === created.id ? { ...candidate, data: applyStartedSession(candidate.data, session, messageSummary(message.instruction, message.attachments)) } : candidate));
       }, (error: unknown) => setCreationError(runtimeErrorMessage(error)))
       .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
@@ -599,7 +604,7 @@ function App() {
 
   const submitInstruction = (agentId: string, instruction: string, attachments?: File[]) => {
     const target = nodes.find((node) => node.id === agentId);
-    if (!target || !instruction) return;
+    if (!target || (!instruction && !attachments?.length)) return;
     setRuntimeError(null);
     const handleRejection = (error: unknown) => {
       setRuntimeError(runtimeErrorMessage(error));
@@ -623,7 +628,7 @@ function App() {
       void preferencesSaved.then(() => runtime.start({ projectId: target.data.project, agentId, provider: target.data.provider, instruction, attachments }))
         .then((session) => setNodes((current) => current.map((candidate) => candidate.id === agentId ? {
           ...candidate,
-          data: applyStartedSession(candidate.data, session, instruction),
+          data: applyStartedSession(candidate.data, session, messageSummary(instruction, attachments)),
         } : candidate)))
         .catch(handleRejection)
         .finally(() => startingAgents.current.delete(agentId));

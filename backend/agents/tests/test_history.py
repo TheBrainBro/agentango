@@ -114,6 +114,23 @@ class SessionListTests(HistoryTestCase):
         self.assertEqual(len(messages[str(self.old.id)]), 200)
         self.assertTrue(messages[str(self.old.id)].startswith("xxx"))
 
+    def test_says_how_many_images_a_first_message_without_text_had(self):
+        images = [{"id": str(uuid.uuid4()), "name": "a.png", "mediaType": "image/png", "size": 1}]
+        for session, attachments in ((self.old, images), (self.current, images * 2)):
+            self.append(
+                session,
+                (
+                    "message.created",
+                    {"role": "user", "content": "", "commandId": "1", "attachments": attachments},
+                ),
+            )
+
+        response = self.client.get(f"{self.path}/sessions/?agentId={self.agent.id}")
+
+        messages = {item["id"]: item["firstMessage"] for item in response.json()["results"]}
+        self.assertEqual(messages[str(self.old.id)], "Image")
+        self.assertEqual(messages[str(self.current.id)], "2 images")
+
 
 class ReopenTests(HistoryTestCase):
     def reopen(self, session):

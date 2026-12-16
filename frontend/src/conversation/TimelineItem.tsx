@@ -41,7 +41,7 @@ export function TimelineItem({ entry, onEdit, onRemove }: { entry: TimelineEntry
         <div className="user-message">
           <span className="sr-only">{label}: </span>
           {entry.attachments?.length ? <SentImages entry={entry} /> : null}
-          <p>{entry.content}</p>
+          {entry.content && <p>{entry.content}</p>}
           <div className="queued-note">
             <span>{queue.status === 'queued' ? 'Waiting for the agent to finish' : discardNotes[queue.reason]}</span>
             {onEdit && <button type="button" className="text-button" onClick={() => onEdit(entry)}>{queue.status === 'queued' ? 'Edit' : 'Edit and send'}</button>}
@@ -58,7 +58,8 @@ export function TimelineItem({ entry, onEdit, onRemove }: { entry: TimelineEntry
         <div className="user-message">
           <span className="sr-only">{label}: </span>
           <SentImages entry={entry} />
-          <p>{entry.content}</p>
+          {/* A message can be only images. */}
+          {entry.content && <p>{entry.content}</p>}
         </div>
       </li>
     );
