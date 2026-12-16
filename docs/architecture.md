@@ -18,7 +18,7 @@ Runtime supervisor ---> at most one provider process per active session
 ## Domain
 
 Everything belongs to a project: repositories, agents, sessions, events, messages, approvals,
-questions, coordination items, artifacts, claims and environment graphs. Ids are UUIDs, and references between projects are rejected.
+questions, coordination items, artifacts, claims, the usage of each turn and environment graphs. Ids are UUIDs, and references between projects are rejected.
 
 An **agent** is a reusable identity: a name, a provider, a codebase and its preferences. A
 **session** is one run of that agent. When a session ends (`completed`, `cancelled` or `failed`),
@@ -74,7 +74,8 @@ change runtime state. In one transaction it:
 
 1. Reserves the next `session_sequence` and `project_sequence`.
 2. Stores the events.
-3. Updates what is derived from them: the session status, messages, approvals and questions.
+3. Updates what is derived from them: the session status, messages, approvals, questions and the
+   usage of each turn.
 
 `project_sequence` never repeats within a project, so a client can always ask for what comes after
 the last one it saw. Deleting an agent deletes its events, so there can be gaps.
@@ -214,7 +215,13 @@ The reasoning is stored when the provider shares it. Codex sends a summary. Clau
 `--thinking-display summarized`: without it, recent models send the reasoning empty.
 
 Usage and rate limits are stored only when the provider reports them. What it does not report is
-shown as unavailable, never estimated.
+shown as unavailable, never estimated. At the end of each turn the provider records a `usage.reported`
+event in one format for both (see [usage](api.md#usage)), and `TurnUsage` (`models/usage.py`) keeps one
+row for each, so `services/usage.py` adds them up by provider, agent and conversation without reading
+the payload of every event. Rate limits are read from their latest events. Claude Code reports the cost
+of the conversation so far, and `runtime/claude_code.py` turns it into the cost of the turn. Codex
+reports each request to the model, and `runtime/codex_app_server.py` adds up those of the turn. The
+migration `0016_backfill_turn_usage` creates the rows of the turns that Claude Code reported before.
 
 The simulator (`services/runtime_simulator.py`) exists only for tests. Its events have the origin
 `simulated`.
@@ -253,6 +260,11 @@ outside a transaction. They never mix, and a busy project does not hold back the
 An agent needs attention when its session waits for an approval or an answer, failed or lost its
 connection. Inbox lists all of them. The item of a stopped session is derived from the session status, not
 stored, so it goes away when the agent reconnects or starts another session.
+
+Usage (`usage/UsageView.tsx`) shows one project at a time: the quota limits with their reset time, the
+tokens by provider, agent and conversation for a period, and the latest turns. It loads them again when
+the stream brings a `usage.reported` or `rate_limit.reported` event. Token counts are measured, the cost
+is marked as an estimate at API prices, and what a provider did not report says so.
 
 Focus and the inspector share `conversation/AgentConversation.tsx`: only the timeline scrolls, and
 the pending approvals, the questions and the composer stay below it. In a window too short for both, the whole
