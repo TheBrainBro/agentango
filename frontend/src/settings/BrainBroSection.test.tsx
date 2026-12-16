@@ -1,13 +1,15 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/client';
 import type { BrainBroConnection } from '../api/contracts';
 import { BrainBroSection } from './BrainBroSection';
 import type { BrainBroApi } from './useBrainBroSettings';
 
-const disconnected: BrainBroConnection = { connected: false, url: '', hasToken: false, updatedAt: null };
-const connected: BrainBroConnection = { connected: true, url: 'https://brain.example/api/mcp', hasToken: true, updatedAt: '2026-12-16T10:00:00Z' };
+const disconnected: BrainBroConnection = { connected: false, url: '', auth: null, hasToken: false, signedOut: false, updatedAt: null };
+const connected: BrainBroConnection = { connected: true, url: 'https://brain.example/api/mcp', auth: 'token', hasToken: true, signedOut: false, updatedAt: '2026-12-16T10:00:00Z' };
+const signedIn: BrainBroConnection = { ...connected, auth: 'oauth', updatedAt: '2026-12-16T11:00:00Z' };
+const AUTHORIZATION_URL = 'https://brain.example/oauth/authorize?client_id=client-1';
 
 function makeApi(saved: BrainBroConnection) {
   return {
@@ -15,15 +17,94 @@ function makeApi(saved: BrainBroConnection) {
     saveBrainbro: vi.fn().mockResolvedValue(connected),
     deleteBrainbro: vi.fn().mockResolvedValue(undefined),
     checkBrainbro: vi.fn().mockResolvedValue({ tools: ['capture', 'search_items'], readOnlyTools: ['search_items'] }),
+    signInBrainbro: vi.fn().mockResolvedValue(AUTHORIZATION_URL),
   } satisfies BrainBroApi;
 }
 
+function fakeTab() {
+  const tab = { opener: window as Window | null, location: { href: '' }, close: vi.fn() };
+  const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+  return { tab, open };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
 describe('BrainBro in Settings', () => {
-  it('connects BrainBro once for every project', async () => {
+  it('connects by signing in with BrainBro, without a token', async () => {
+    const api = makeApi(disconnected);
+    const { tab, open } = fakeTab();
+    render(<BrainBroSection api={api} />);
+
+    fireEvent.change(await screen.findByLabelText('MCP address'), { target: { value: ' https://brain.example/api/mcp ' } });
+    expect(screen.queryByLabelText('Personal token')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect with BrainBro' }));
+
+    await waitFor(() => expect(tab.location.href).toBe(AUTHORIZATION_URL));
+    expect(api.signInBrainbro).toHaveBeenCalledWith('https://brain.example/api/mcp');
+    expect(open).toHaveBeenCalledWith('', '_blank');
+    expect(tab.opener).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('Waiting for BrainBro');
+
+    // The user allows Agentango in BrainBro and comes back.
+    api.brainbro.mockResolvedValue(signedIn);
+    await waitFor(() => {
+      act(() => { window.dispatchEvent(new Event('focus')); });
+      expect(screen.getByText('Signed in. Your agents now use BrainBro as memory.')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: 'Disconnect' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Connect again' })).toBeInTheDocument();
+  });
+
+  it('says why the sign-in could not start', async () => {
+    const api = makeApi(disconnected);
+    api.signInBrainbro.mockRejectedValue(new ApiError('brainbro_unavailable', 'This BrainBro does not offer sign-in for apps. Use a personal token instead.', 502));
+    const { tab } = fakeTab();
+    render(<BrainBroSection api={api} />);
+
+    fireEvent.change(await screen.findByLabelText('MCP address'), { target: { value: 'https://brain.example/api/mcp' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Connect with BrainBro' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('does not offer sign-in for apps');
+    expect(tab.close).toHaveBeenCalled();
+  });
+
+  it('says when the sign-in expired or was disconnected in BrainBro', async () => {
+    render(<BrainBroSection api={makeApi({ ...signedIn, signedOut: true })} />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The BrainBro sign-in expired or was disconnected in BrainBro.');
+    expect(screen.getByRole('button', { name: 'Connect again' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Test connection' })).not.toBeInTheDocument();
+  });
+
+  it('tests a signed-in connection with what is saved', async () => {
+    const api = makeApi(signedIn);
+    render(<BrainBroSection api={api} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Test connection' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Connected. 2 tools');
+    expect(api.checkBrainbro).toHaveBeenCalledWith({ url: signedIn.url });
+  });
+
+  it('reminds that BrainBro still lists Agentango after disconnecting', async () => {
+    const api = makeApi(signedIn);
+    render(<BrainBroSection api={api} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('disconnect it in BrainBro under Connected apps');
+    expect(api.deleteBrainbro).toHaveBeenCalled();
+  });
+
+  it('connects with a personal token instead', async () => {
     const api = makeApi(disconnected);
     render(<BrainBroSection api={api} />);
 
     fireEvent.change(await screen.findByLabelText('MCP address'), { target: { value: ' https://brain.example/api/mcp ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Use a personal token instead' }));
     fireEvent.change(screen.getByLabelText('Personal token'), { target: { value: 'brainbro_secret' } });
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
 
@@ -45,19 +126,20 @@ describe('BrainBro in Settings', () => {
     await waitFor(() => expect(api.saveBrainbro).toHaveBeenCalledWith({ url: 'https://other.example/api/mcp' }));
   });
 
-  it('says why it could not be saved', async () => {
+  it('says why the token could not be saved', async () => {
     const api = makeApi(disconnected);
     api.saveBrainbro.mockRejectedValue(new ApiError('validation_error', 'Use https, because the token travels with every request.', 422));
     render(<BrainBroSection api={api} />);
 
     fireEvent.change(await screen.findByLabelText('MCP address'), { target: { value: 'http://brain.example/api/mcp' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Use a personal token instead' }));
     fireEvent.change(screen.getByLabelText('Personal token'), { target: { value: 'x' } });
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Use https');
   });
 
-  it('tests the connection and says what BrainBro offers', async () => {
+  it('tests the token and says what BrainBro offers', async () => {
     const api = makeApi(connected);
     render(<BrainBroSection api={api} />);
 
@@ -79,10 +161,11 @@ describe('BrainBro in Settings', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('BrainBro did not accept the token.');
   });
 
-  it('cannot test without a token', async () => {
+  it('cannot test a personal token without one', async () => {
     render(<BrainBroSection api={makeApi(disconnected)} />);
 
     fireEvent.change(await screen.findByLabelText('MCP address'), { target: { value: 'https://brain.example/api/mcp' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Use a personal token instead' }));
 
     expect(screen.getByRole('button', { name: 'Test connection' })).toBeDisabled();
   });
