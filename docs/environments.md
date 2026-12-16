@@ -86,6 +86,7 @@ transitions:
 
 ## Without the file
 
-Edit project also offers templates, and the `Branch flow:` line of `.claude/workflow.md` as
+While a project has no environments, Edit project offers templates to start from, the file, and the
+`Branch flow:` line of `.claude/workflow.md` as
 [dotclaude](https://github.com/CarlosLugones/dotclaude) writes it, such as
 ``- **Branch flow:** `develop` -> `staging` -> `main`.`` Neither file is needed.
