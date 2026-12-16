@@ -22,6 +22,7 @@ from agents.models import (
     Repository,
     Session,
     TaskClaim,
+    TurnUsage,
 )
 from agents.models.session import TERMINAL_RUNTIME_STATUSES
 
@@ -73,6 +74,7 @@ def delete_project(*, project_id):
         Approval,
         Question,
         Message,
+        TurnUsage,
         Event,
         Session,
         Agent,

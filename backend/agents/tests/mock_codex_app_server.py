@@ -9,7 +9,7 @@ def send(message):
     print(json.dumps(message, separators=(",", ":")), flush=True)
 
 
-def complete_turn(turn_id, content="Mock Codex response"):
+def complete_turn(turn_id, content="Mock Codex response", status="completed"):
     send(
         {
             "method": "item/agentMessage/delta",
@@ -36,10 +36,31 @@ def complete_turn(turn_id, content="Mock Codex response"):
             "method": "turn/completed",
             "params": {
                 "threadId": "thread-mock",
-                "turn": {"id": turn_id, "items": [], "status": "completed"},
+                "turn": {"id": turn_id, "items": [], "status": status},
             },
         }
     )
+
+
+def report_requests(turn_id, *requests):
+    """Each request to the model in a turn, with what the thread used so far."""
+    total = {}
+    for request in requests:
+        total = {name: total.get(name, 0) + value for name, value in request.items()}
+        usage = {"total": total, "last": request, "modelContextWindow": 258400}
+        params = {"threadId": "thread-mock", "turnId": turn_id, "tokenUsage": usage}
+        send({"method": "thread/tokenUsage/updated", "params": params})
+
+
+def request_usage(input_tokens, cached, output, reasoning):
+    return {
+        "totalTokens": input_tokens + output,
+        "inputTokens": input_tokens,
+        "cachedInputTokens": cached,
+        "cacheWriteInputTokens": 0,
+        "outputTokens": output,
+        "reasoningOutputTokens": reasoning,
+    }
 
 
 def report_token_usage(turn_id, instruction):
@@ -114,7 +135,16 @@ for raw_line in sys.stdin:
                 "result": {
                     "rateLimits": {
                         "limitId": "codex",
-                        "primary": {"usedPercent": 25, "resetsAt": 4102444800},
+                        "primary": {
+                            "usedPercent": 25,
+                            "resetsAt": 4102444800,
+                            "windowDurationMins": 300,
+                        },
+                        "secondary": {
+                            "usedPercent": 100,
+                            "resetsAt": 4103049600,
+                            "windowDurationMins": 10080,
+                        },
                     }
                 },
             }
@@ -193,6 +223,16 @@ for raw_line in sys.stdin:
                 }
             )
             complete_turn(active_turn_id)
+        elif instruction == "use tokens in two requests":
+            # A turn from before the thread resumed is not this one.
+            report_requests("turn-earlier", request_usage(900, 0, 90, 0))
+            report_requests(
+                active_turn_id, request_usage(1000, 800, 50, 10), request_usage(1200, 1100, 70, 0)
+            )
+            complete_turn(active_turn_id)
+        elif instruction == "fail after using tokens":
+            report_requests(active_turn_id, request_usage(500, 100, 20, 5))
+            complete_turn(active_turn_id, status="failed")
         elif instruction.startswith("report token usage"):
             report_token_usage(active_turn_id, instruction)
             complete_turn(active_turn_id)

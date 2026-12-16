@@ -55,6 +55,7 @@ Paths after `projects/{id}/` only return data of that project.
 | `POST projects/{id}/relationships/` | Create a [relationship that lasts](coordination.md#relationships): `kind` (`message`, `handoff` or `review`), `sourceId`, `targetId` and `instructions` |
 | `PATCH projects/{id}/relationships/{id}/` | Change its `instructions`, or pause it and resume it with `paused` |
 | `DELETE projects/{id}/relationships/{id}/` | Delete it. What it already sent goes on |
+| `GET projects/{id}/usage/` | What the agents of the project used and the last reading of each quota limit. Optional `since`: an ISO 8601 time with its time zone. See [usage](#usage) |
 | `GET projects/{id}/environment-graphs/` | Environments and their transitions |
 
 The two commands of [coordination items](coordination.md) return the `item` and a `problem`: the reason
@@ -139,9 +140,9 @@ and `type`, plus the fields of its type:
 | `approval.resolved` | `approvalId`, `resolution` |
 | `question.requested` | `questionId`, `questions` |
 | `question.resolved` | `questionId`, `resolution`, and `answers` or `response` when it is `answered` |
-| `usage.reported` | `usage`, `estimatedCostUsd`: what the turn used, not how full the context is |
+| `usage.reported` | `tokens`, `estimatedTurnCostUsd`, `outcome`, `providerUsage`: what the turn used, not how full the context is. See [usage](#usage) |
 | `context.reported` | `usedTokens`, `maxTokens`, `percentage`: how full the [context](#context-usage) is after the turn |
-| `rate_limit.reported` | `status`, `rateLimitType`, `resetsAt`, `utilization` |
+| `rate_limit.reported` | `status`, `rateLimitType`, `resetsAt`, `utilization`, and `windowMinutes` and `limitName` from Codex. See [usage](#usage) |
 
 The [events of the coordination](coordination.md#events) between agents also arrive here. They belong to
 no conversation, so their `sessionId` and `sequence` are `null`.
@@ -198,6 +199,56 @@ Agentango never estimates it. A failed reading never makes the turn fail.
   adds up the whole thread, so it is not used. Without `modelContextWindow` the reading is `null`.
 
 The interface warns from 80%.
+
+### Usage
+
+At the end of each turn, `usage.reported` says what that turn used, in the same format for every
+provider:
+
+- `tokens`: `input` (read without a cache), `output`, `cacheRead`, `cacheWrite` and `reasoning` (part of
+  `output`). Each one is a count the provider measured, or `null` when it did not report it, never `0`
+  in its place.
+- `estimatedTurnCostUsd`: what the turn would cost at API prices, or `null`. It is an estimate, not what
+  a subscription bills.
+- `outcome`: `completed`, `failed` or `interrupted`. A failed or stopped turn also used tokens.
+- `providerUsage`: what the provider sent, as it sent it.
+
+Claude Code reports it in the `ResultMessage` of the turn. Its `usage` is the turn, but
+`total_cost_usd` adds up the whole conversation in that process, so the cost of the turn is the
+difference with the last total. A new process can begin from zero or bring back the cost of the
+conversation it resumes: when its `modelUsage` counters already hold more output than the turn, the last
+total of the session is taken away. Codex sends `thread/tokenUsage/updated` after each request to the
+model: the `last` readings of the turn are added up, and its cached input is taken out of `input`. It
+reports no cost.
+
+Events from before this format have `usage` (what Claude Code sent) and `estimatedCostUsd`, which was
+the total of the conversation, not of the turn.
+
+`rate_limit.reported` is the last state of a quota: `status` (`allowed`, `allowed_warning` or
+`rejected`), `rateLimitType`, `resetsAt` (Unix seconds), and `utilization` from 0 to 1, or `null` when
+the provider did not say it. Claude Code names its limits (`five_hour`, `seven_day`, ...). Codex has two
+windows, `primary` and `secondary`, each one a limit of its own (`codex_primary`, `codex_secondary`)
+with `windowMinutes`. Earlier Codex readings said `available` and `limited`, and gave both windows the
+same type.
+
+`GET projects/{id}/usage/` adds up the turns of the project since `since` (always without it):
+
+```json
+{
+  "totals": {"turns": 3, "tokens": {"input": 15, "output": 30, "cacheRead": 100, "cacheWrite": 5, "reasoning": null}, "estimatedCostUsd": 0.75, "turnsWithCost": 2},
+  "providers": [{"provider": "Claude Code", "turns": 2, "tokens": {}, "estimatedCostUsd": 0.75, "turnsWithCost": 2}],
+  "agents": [{"agentId": "...", "agentName": "Builder", "provider": "Claude Code", "turns": 2}],
+  "sessions": [{"sessionId": "...", "agentId": "...", "agentName": "Builder", "provider": "Claude Code", "firstTurnAt": "...", "lastTurnAt": "...", "turns": 2}],
+  "turns": [{"id": "...", "occurredAt": "...", "agentId": "...", "agentName": "Builder", "sessionId": "...", "provider": "Claude Code", "outcome": "completed", "tokens": {}, "estimatedCostUsd": 0.5}],
+  "rateLimits": [{"provider": "Claude Code", "rateLimitType": "seven_day", "status": "allowed_warning", "utilization": 0.8, "resetsAt": 1797530400, "windowMinutes": null, "limitName": null, "reportedAt": "..."}]
+}
+```
+
+Every group has the same totals as `totals`. A token total is `null` when no turn of the group reported
+that kind, and `estimatedCostUsd` adds up only the `turnsWithCost` turns that reported a cost. `turns`
+are the latest 100, newest first. `rateLimits` has the last reading of each limit of each provider in
+this project, newest first: quotas belong to the account, but a project only shows what its own agents
+reported, so a reading can be old. Usage is never added up across projects.
 
 Session statuses: `starting`, `running`, `waiting_for_input`, `waiting_for_approval`,
 `cancelling`, `cancelled`, `completed`, `failed` and `disconnected`. A `disconnected` session lost its

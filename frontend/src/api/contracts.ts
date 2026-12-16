@@ -26,3 +26,19 @@ export type ProjectBootstrap = { project: ApiProject; repositories: ApiRepositor
 export type ItemResponse = { item: CoordinationItem; problem: string | null };
 export type NewRelationship = Pick<Relationship, 'kind' | 'sourceId' | 'targetId' | 'instructions'>;
 export type NewItem = { commandId: string; kind: CoordinationKind; senderId: string; recipientId: string; content: string; artifacts: ArtifactReference[] };
+/** What a turn used, by kind of token. Null is a count that the provider did not report. */
+export type TokenCounts = { input: number | null; output: number | null; cacheRead: number | null; cacheWrite: number | null; reasoning: number | null };
+export type TurnOutcome = 'completed' | 'failed' | 'interrupted' | 'unknown';
+/** `estimatedCostUsd` is an estimate at API prices for the `turnsWithCost` turns that reported one. */
+export type UsageTotals = { turns: number; tokens: TokenCounts; estimatedCostUsd: number | null; turnsWithCost: number };
+export type UsageTurn = { id: string; occurredAt: string; agentId: string; agentName: string; sessionId: string; provider: string; outcome: TurnOutcome; tokens: TokenCounts; estimatedCostUsd: number | null };
+/** The last reading of a quota. `utilization` goes from 0 to 1, and `resetsAt` is in Unix seconds. */
+export type RateLimitReading = { provider: string; rateLimitType: string | null; status: string | null; utilization: number | null; resetsAt: number | null; windowMinutes: number | null; limitName: string | null; reportedAt: string };
+export type ProjectUsage = {
+  totals: UsageTotals;
+  providers: Array<UsageTotals & { provider: string }>;
+  agents: Array<UsageTotals & { agentId: string; agentName: string; provider: string }>;
+  sessions: Array<UsageTotals & { sessionId: string; agentId: string; agentName: string; provider: string; firstTurnAt: string; lastTurnAt: string }>;
+  turns: UsageTurn[];
+  rateLimits: RateLimitReading[];
+};

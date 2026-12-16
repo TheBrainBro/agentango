@@ -19,6 +19,8 @@ from agents.models import (
     Question,
     QuestionStatus,
     Session,
+    TurnOutcome,
+    TurnUsage,
 )
 from agents.models.session import TERMINAL_RUNTIME_STATUSES, RuntimeStatus
 
@@ -43,6 +45,16 @@ PREVIOUS_MESSAGE_STATUSES = {
 
 # How full the context of the conversation is. All of them are null when the provider did not say.
 CONTEXT_FIELDS = ("usedTokens", "maxTokens", "percentage")
+
+# What a turn used, by kind of token, and the field of `TurnUsage` that keeps it. A count is null
+# when the provider did not report it.
+TOKEN_FIELDS = {
+    "input": "input_tokens",
+    "output": "output_tokens",
+    "cacheRead": "cache_read_tokens",
+    "cacheWrite": "cache_write_tokens",
+    "reasoning": "reasoning_tokens",
+}
 
 # Why the agent never received a message that waited for it.
 DISCARD_REASONS = {"stopped", "failed", "cancelled", "restarted"}
@@ -159,6 +171,8 @@ def _apply_projection(event: Event):
             raise ValidationError({"payload": "Invalid context usage."})
         event.session.context_usage = {field: payload[field] for field in CONTEXT_FIELDS}
         event.session.save(update_fields=["context_usage", "updated_at"])
+    elif event.type == "usage.reported":
+        _record_turn_usage(event)
     elif event.type == "tool.completed":
         _require_payload(event, {"callId", "status", "output", "truncated"})
         if payload["status"] not in TOOL_STATUSES:
@@ -233,6 +247,38 @@ def _apply_projection(event: Event):
         question.resolved_at = event.occurred_at
         question.full_clean()
         question.save(update_fields=["status", "resolved_event", "resolved_at"])
+
+
+def _record_turn_usage(event: Event):
+    payload = event.payload
+    _require_payload(event, {"tokens", "estimatedTurnCostUsd", "outcome"})
+    tokens = payload["tokens"]
+    if not isinstance(tokens, dict) or set(tokens) != set(TOKEN_FIELDS):
+        raise ValidationError({"payload": "Invalid token counts."})
+    if not all(value is None or _is_whole_count(value) for value in tokens.values()):
+        raise ValidationError({"payload": "Invalid token counts."})
+    cost = payload["estimatedTurnCostUsd"]
+    if cost is not None and not _is_count(cost):
+        raise ValidationError({"payload": "Invalid estimated cost."})
+    if payload["outcome"] not in TurnOutcome.values:
+        raise ValidationError({"payload": "Unknown turn outcome."})
+    usage = TurnUsage(
+        project=event.project,
+        agent=event.agent,
+        session=event.session,
+        event=event,
+        provider=event.session.provider,
+        outcome=payload["outcome"],
+        estimated_cost_usd=cost,
+        occurred_at=event.occurred_at,
+        **{field: tokens[name] for name, field in TOKEN_FIELDS.items()},
+    )
+    usage.full_clean()
+    usage.save(force_insert=True)
+
+
+def _is_whole_count(value):
+    return _is_count(value) and isinstance(value, int)
 
 
 def _is_context_reading(payload):

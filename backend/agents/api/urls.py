@@ -37,6 +37,7 @@ from .views import (
     SessionResumeView,
     SessionStopView,
     TaskClaimReleaseView,
+    UsageView,
     event_stream_view,
 )
 
@@ -133,6 +134,7 @@ urlpatterns = [
         "projects/<uuid:project_id>/claims/<uuid:claim_id>/release/",
         TaskClaimReleaseView.as_view(),
     ),
+    path("projects/<uuid:project_id>/usage/", UsageView.as_view()),
     path(
         "projects/<uuid:project_id>/environment-graphs/",
         EnvironmentGraphListView.as_view(),

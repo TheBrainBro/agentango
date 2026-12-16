@@ -51,6 +51,7 @@ import { FocusView } from './focus/FocusView';
 import { selectFocusAgent } from './focus/selection';
 import { getInboxItems } from './inbox/actions';
 import { InboxView } from './inbox/InboxView';
+import { UsageView } from './usage/UsageView';
 import { Onboarding } from './onboarding/Onboarding';
 import { isClearCommand } from './conversation/commands';
 import { AgentInspector } from './inspector/AgentInspector';
@@ -87,7 +88,7 @@ import { keptWorktree } from './workspace/text';
 import { DeleteAgentDialog } from './agents/DeleteAgentDialog';
 import { SettingsDialog } from './settings/SettingsDialog';
 
-const views = ['Inbox', 'Canvas', 'Focus'] as const;
+const views = ['Inbox', 'Canvas', 'Focus', 'Usage'] as const;
 type View = (typeof views)[number];
 function App() {
   const initialNavigation = useMemo(() => loadNavigationState(), []);
@@ -101,6 +102,8 @@ function App() {
   const [selected, setSelected] = useState<string | null>(initialNavigation.selectedAgentId);
   const [selectedAction, setSelectedAction] = useState<string | null>(initialNavigation.selectedActionId);
   const [view, setView] = useState<View>(initialNavigation.view);
+  // Grows when a project reports usage or a limit, so the Usage view reads it again.
+  const [usageRevision, setUsageRevision] = useState(0);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorState, dispatchInspector] = useReducer(
     inspectorReducer,
@@ -251,6 +254,7 @@ function App() {
       setNodes((current) => applyRuntimeEvent(current, event));
       setItems((current) => applyItemEvent(current, event));
       setClaims((current) => applyClaimEvent(current, event));
+      if (event.type === 'usage.reported' || event.type === 'rate_limit.reported') setUsageRevision((value) => value + 1);
     });
   }, [projectSubscriptionKey, runtime]);
 
@@ -861,6 +865,14 @@ function App() {
             onResolveApproval={resolveApproval}
             onQueuedMessage={changeQueuedMessage}
             onResolveQuestion={resolveQuestion}
+          />
+        ) : view === 'Usage' ? (
+          <UsageView
+            api={api}
+            project={project === ALL_PROJECTS ? null : { id: project, name: projectLabels.get(project) ?? project }}
+            projects={projects.map((item) => ({ id: item.id, name: item.name }))}
+            revision={usageRevision}
+            onChooseProject={setProject}
           />
         ) : (
           <InboxView

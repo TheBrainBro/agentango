@@ -29,7 +29,7 @@ from django.utils import timezone
 
 from agents.mcp.claude_code import TOOL_NAMES, TOOL_PREFIX, tools_server
 from agents.mcp.connections import SERVER_NAME, Caller
-from agents.models import Session
+from agents.models import Event, Session, TurnOutcome
 from agents.services.event_writer import EventInput
 
 from .base import SessionProvider, closed_while_working, conversation_gone
@@ -45,6 +45,8 @@ QUESTION_TOOL = "AskUserQuestion"
 # Claude Code answers in a fraction of a second. The turn does not wait longer for it.
 CONTEXT_TIMEOUT_SECONDS = 5
 STOPPED_MESSAGE = "The user stopped the agent."
+# How Claude Code says that the user stopped the turn.
+INTERRUPTED_REASONS = {"aborted_streaming", "aborted_tools"}
 
 TOOL_KINDS = {
     "Bash": "command",
@@ -99,6 +101,8 @@ class ClaudeCodeProvider(SessionProvider):
         # The kind of each tool call without a result, and the calls that the user rejected.
         self.open_calls = {}
         self.rejected_calls = set()
+        # What Claude Code says that the conversation has cost so far, in this process.
+        self.session_cost = None
 
     async def resolve_approval(self, approval_id, resolution):
         self._answer(approval_id, resolution)
@@ -117,6 +121,7 @@ class ClaudeCodeProvider(SessionProvider):
                 future.set_result("stopped")
 
     async def _open(self, resume_id):
+        self.session_cost = None
         self.client = ClaudeSDKClient(
             options=ClaudeAgentOptions(
                 cwd=self.cwd,
@@ -310,16 +315,7 @@ class ClaudeCodeProvider(SessionProvider):
                 await self._events(self._activity(SYSTEM_ACTIVITIES[message.subtype]))
         elif isinstance(message, ResultMessage):
             if message.usage:
-                await self._events(
-                    EventInput(
-                        type="usage.reported",
-                        occurred_at=timezone.now(),
-                        payload={
-                            "usage": message.usage,
-                            "estimatedCostUsd": message.total_cost_usd,
-                        },
-                    )
-                )
+                await self._events(await self._turn_usage(message))
             self._turn_ends(message)
         elif isinstance(message, RateLimitEvent):
             info = message.rate_limit_info
@@ -335,6 +331,33 @@ class ClaudeCodeProvider(SessionProvider):
                     },
                 )
             )
+
+    async def _turn_usage(self, message):
+        """The tokens of the result are those of the turn, but its cost adds up the conversation."""
+        usage = message.usage
+        total = message.total_cost_usd
+        cost = None
+        if isinstance(total, int | float) and not isinstance(total, bool) and total >= 0:
+            earlier = self.session_cost
+            if earlier is None and _counted_before(message):
+                # A process that resumes the last conversation of the folder brings its cost back.
+                earlier = await sync_to_async(_last_session_cost)(self.session_id)
+            # Less than before: the process began again from zero.
+            cost = total - earlier if earlier is not None and total >= earlier else total
+            self.session_cost = total
+        tokens = {
+            "input": usage.get("input_tokens"),
+            "output": usage.get("output_tokens"),
+            "cacheRead": usage.get("cache_read_input_tokens"),
+            "cacheWrite": usage.get("cache_creation_input_tokens"),
+            "reasoning": (usage.get("output_tokens_details") or {}).get("thinking_tokens"),
+        }
+        provider_usage = {
+            "usage": usage,
+            "totalCostUsd": total,
+            "modelUsage": message.model_usage,
+        }
+        return self._usage(tokens, cost, _turn_outcome(message), provider_usage)
 
     def _tool_result(self, block):
         kind = self.open_calls.pop(block.tool_use_id)
@@ -461,6 +484,39 @@ def _question_result(input_data, reply):
         for item, values in zip(questions, reply.answers, strict=True)
     }
     return {"questions": questions, "answers": answers}
+
+
+def _turn_outcome(result):
+    if result.terminal_reason in INTERRUPTED_REASONS:
+        return TurnOutcome.INTERRUPTED
+    return TurnOutcome.FAILED if result.is_error else TurnOutcome.COMPLETED
+
+
+def _counted_before(result):
+    """Whether the counters of the process hold more than this turn: it did not begin from zero.
+
+    Without them, it is safer to take the last cost of the conversation into account."""
+    model_usage = result.model_usage
+    if not model_usage:
+        return True
+    output = sum(model.get("outputTokens") or 0 for model in model_usage.values())
+    return output > ((result.usage or {}).get("output_tokens") or 0)
+
+
+def _last_session_cost(session_id):
+    """The cost of the conversation in its last turn, as Claude Code said it."""
+    event = (
+        Event.objects.filter(session_id=session_id, type="usage.reported")
+        .order_by("-session_sequence")
+        .first()
+    )
+    if event is None:
+        return None
+    payload = event.payload
+    # Before Agentango reported each turn apart, `estimatedCostUsd` kept the total.
+    reported = payload.get("providerUsage") or {}
+    total = reported.get("totalCostUsd", payload.get("estimatedCostUsd"))
+    return total if isinstance(total, int | float) and not isinstance(total, bool) else None
 
 
 def _turn_error(result):

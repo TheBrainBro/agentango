@@ -1,3 +1,4 @@
+import type { TokenCounts, TurnOutcome } from '../api/contracts';
 import type { AgentQuestion, ToolCall, ToolResult } from '../types/canvas';
 import type { CoordinationItem, CoordinationKind, CoordinationStatus } from '../types/coordination';
 
@@ -78,9 +79,10 @@ export type RuntimeEvent =
   | (EventBase & { type: 'session.cancelled' })
   | (EventBase & { type: 'session.completed' })
   | (EventBase & { type: 'session.failed'; code: string; message: string; recoverable: boolean })
-  | (EventBase & { type: 'usage.reported'; usage: Record<string, number>; estimatedCostUsd: number | null })
+  // Events from before each turn had its own usage only have `usage` and `estimatedCostUsd`, the total of the conversation.
+  | (EventBase & { type: 'usage.reported'; tokens?: TokenCounts; estimatedTurnCostUsd?: number | null; outcome?: TurnOutcome; providerUsage?: Record<string, unknown>; usage?: Record<string, unknown>; estimatedCostUsd?: number | null })
   | (EventBase & { type: 'context.reported' } & ContextUsage)
-  | (EventBase & { type: 'rate_limit.reported'; status: string; rateLimitType: string | null; resetsAt: number | null; utilization: number | null });
+  | (EventBase & { type: 'rate_limit.reported'; status: string; rateLimitType: string | null; resetsAt: number | null; utilization: number | null; windowMinutes?: number | null; limitName?: string | null });
 
 /** What another agent sent, when its agent receives it. The user did not write that message. */
 /** What another agent sent. The rest of the fields come with the ones sent after relationships. */
