@@ -134,6 +134,8 @@ describe('environments of a project', () => {
 
     expect(screen.getByRole('checkbox', { name: 'Needs approval' })).toBeDisabled();
     expect(screen.getByRole('list', { name: 'Flow' })).toHaveTextContent(/Develop.*develop.*Production.*main/);
+    // Once there are environments, the starting points are gone: removing them all brings them back.
+    expect(screen.queryByRole('button', { name: /Develop and main/ })).not.toBeInTheDocument();
   });
 
   it('imports a YAML file without pasting it, and copies the saved one', async () => {
