@@ -61,3 +61,26 @@ export type ChangedFile = { path: string; status: 'added' | 'deleted' | 'modifie
 /** What an agent changed from where its work began, committed or not. */
 export type AgentChanges = { base: { name: string; commit: string } | null; files: ChangedFile[]; truncated: boolean; problem: string | null };
 export type FileDiff = { path: string; patch: string; truncated: boolean; binary: boolean };
+
+export type ApiEnvironment = { id: string; key: string; name: string; branch: string; position: number; metadata: Record<string, unknown> };
+export type ApiEnvironmentTransition = { id: string; sourceId: string; targetId: string; name: string; requiresApproval: boolean };
+export type ApiEnvironmentGraph = { id: string; name: string; version: number; isActive: boolean; environments: ApiEnvironment[]; transitions: ApiEnvironmentTransition[] };
+/** The active graph of a project, and the branches whose promotions always need approval. */
+export type ActiveEnvironmentGraph = { graph: ApiEnvironmentGraph | null; protectedBranches: string[] };
+/** A graph as the editor and the YAML file write it: transitions name environments by their key. */
+export type EnvironmentGraphDraft = {
+  name: string;
+  environments: { key: string; name: string; branch: string }[];
+  transitions: { from: string; to: string; requiresApproval: boolean }[];
+};
+export type EnvironmentGraphSuggestion = {
+  id: string;
+  source: 'template' | 'repository' | 'dotclaude';
+  label: string;
+  description: string;
+  graph: EnvironmentGraphDraft | null;
+  /** Why the file of the codebase cannot be used. */
+  problem: string | null;
+  /** For the file of the codebase: whether it is the saved graph, or null when there is none to compare. */
+  matchesSaved?: boolean | null;
+};

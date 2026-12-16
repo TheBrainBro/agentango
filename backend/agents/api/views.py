@@ -82,6 +82,14 @@ from agents.services.coordination import (
     last_turn_of,
     release_issue,
 )
+from agents.services.environment_graphs import (
+    active_graph,
+    graph_yaml,
+    parse_yaml,
+    protected_branches,
+    save_graph,
+    suggestions,
+)
 from agents.services.event_stream import stream_events
 from agents.services.github_sync import agent_github, reserve_issue
 from agents.services.project_lifecycle import (
@@ -857,6 +865,54 @@ class EnvironmentGraphListView(APIView):
             .order_by("name", "version")[: page_limit(request)]
         )
         return Response({"results": EnvironmentGraphSerializer(queryset, many=True).data})
+
+
+def _active_graph_response(project_id, graph):
+    return Response(
+        {
+            "graph": EnvironmentGraphSerializer(graph).data if graph else None,
+            "protectedBranches": protected_branches(project_id),
+        }
+    )
+
+
+class ActiveEnvironmentGraphView(APIView):
+    def get(self, request, project_id):
+        project_or_404(project_id)
+        return _active_graph_response(project_id, active_graph(project_id))
+
+    def put(self, request, project_id):
+        project_or_404(project_id)
+        return _active_graph_response(project_id, save_graph(project_id, request.data))
+
+
+class ActiveEnvironmentGraphYamlView(APIView):
+    def get(self, request, project_id):
+        project_or_404(project_id)
+        graph = active_graph(project_id)
+        if graph is None:
+            raise Http404("The project has no environments yet.")
+        return Response({"yaml": graph_yaml(graph)})
+
+
+class EnvironmentGraphYamlSerializer(serializers.Serializer):
+    yaml = serializers.CharField(allow_blank=False, trim_whitespace=False)
+
+
+class EnvironmentGraphImportView(APIView):
+    """Read a graph from YAML, for the editor. Nothing is saved."""
+
+    def post(self, request, project_id):
+        project_or_404(project_id)
+        serializer = EnvironmentGraphYamlSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response({"graph": parse_yaml(serializer.validated_data["yaml"], project_id)})
+
+
+class EnvironmentGraphSuggestionsView(APIView):
+    def get(self, request, project_id):
+        project_or_404(project_id)
+        return Response({"results": suggestions(project_id)})
 
 
 def stream_cursors(request):

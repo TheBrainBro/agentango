@@ -1,4 +1,4 @@
-import type { AgentChanges, AgentGitHub, ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, ProjectBootstrap, FileDiff, ProjectUsage, RepositoryWorktrees, WorktreeRemoval } from './contracts';
+import type { ActiveEnvironmentGraph, AgentChanges, AgentGitHub, EnvironmentGraphDraft, EnvironmentGraphSuggestion, ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, ProjectBootstrap, FileDiff, ProjectUsage, RepositoryWorktrees, WorktreeRemoval } from './contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { RuntimeEvent } from '../runtime/contract';
 import type { AgentWorkspace, WorkspaceMode } from '../types/canvas';
@@ -75,6 +75,11 @@ export class AgentangoApi {
   agentGitHub(projectId: string, agentId: string): Promise<AgentGitHub> { return this.mutate(`/projects/${projectId}/agents/${agentId}/github/refresh/`, {}); }
   agentChanges(projectId: string, agentId: string): Promise<AgentChanges> { return this.request(`/projects/${projectId}/agents/${agentId}/changes/`); }
   agentFileDiff(projectId: string, agentId: string, path: string): Promise<FileDiff> { return this.request(`/projects/${projectId}/agents/${agentId}/changes/file/?path=${encodeURIComponent(path)}`); }
+  activeEnvironmentGraph(projectId: string): Promise<ActiveEnvironmentGraph> { return this.request(`/projects/${projectId}/environment-graphs/active/`); }
+  saveEnvironmentGraph(projectId: string, draft: EnvironmentGraphDraft): Promise<ActiveEnvironmentGraph> { return this.mutate(`/projects/${projectId}/environment-graphs/active/`, draft, 'PUT'); }
+  async environmentGraphYaml(projectId: string): Promise<string> { return (await this.request<{ yaml: string }>(`/projects/${projectId}/environment-graphs/active/yaml/`)).yaml; }
+  async importEnvironmentGraph(projectId: string, yaml: string): Promise<EnvironmentGraphDraft> { return (await this.mutate<{ graph: EnvironmentGraphDraft }>(`/projects/${projectId}/environment-graphs/import/`, { yaml })).graph; }
+  async environmentGraphSuggestions(projectId: string): Promise<EnvironmentGraphSuggestion[]> { return (await this.request<{ results: EnvironmentGraphSuggestion[] }>(`/projects/${projectId}/environment-graphs/suggestions/`)).results; }
   releaseClaim(projectId: string, claimId: string): Promise<void> { return this.mutate(`/projects/${projectId}/claims/${claimId}/release/`, {}); }
   streamUrl(cursors: { projectId: string; after: number }[]): string { return `${API_BASE}/events/stream/?${cursors.map(({ projectId, after }) => `after=${projectId}:${after}`).join('&')}`; }
   private async mutate<T>(path: string, body: unknown, method = 'POST'): Promise<T> {

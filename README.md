@@ -118,6 +118,7 @@ make format     # format the backend
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to work on the project
 - [docs/architecture.md](docs/architecture.md): how it works inside
 - [docs/api.md](docs/api.md): the local API
+- [docs/environments.md](docs/environments.md): the environments file of a project
 - [docs/PRODUCT_CONTEXT.md](docs/PRODUCT_CONTEXT.md): product vision and decisions
 
 ## License

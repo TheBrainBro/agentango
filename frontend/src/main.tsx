@@ -65,7 +65,7 @@ import { useAttentionSound } from './notifications/useAttentionSound';
 import { loadStoredValue } from './storage';
 import { loadNavigationState, saveNavigationState } from './navigation/storage';
 import { MenuButton, type MenuItem } from './menu/Menu';
-import { ProjectDialog, type ProjectDraft } from './projects/ProjectDialog';
+import { ProjectDialog, ProjectEditDialog, type ProjectDraft } from './projects/ProjectDialog';
 import { ALL_PROJECTS, ProjectList } from './projects/ProjectList';
 import { loadProjectOrder, saveProjectOrder, sortProjects } from './projects/order';
 import { normalizeTheme, type Theme } from './theme';
@@ -971,8 +971,10 @@ function App() {
         />
       )}
       {editedProject && (
-        <ProjectDialog
+        <ProjectEditDialog
           key={editedProject.project.id}
+          api={api}
+          projectId={editedProject.project.id}
           project={{ ...editedProject.project, localPath: editedProject.repositories[0]?.localPath ?? '' }}
           folderLockedReason={folderLockedReason(editedProject.project.id)}
           existingProjects={projects.filter((item) => item.id !== editedProject.project.id)}

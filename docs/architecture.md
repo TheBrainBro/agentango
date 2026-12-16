@@ -120,6 +120,30 @@ point where its branch met its base: its `base_branch`, or else the commit where
 or else the default branch of the codebase or of a remote. A diff is only given for a file of that
 list, so the endpoint cannot read any other file.
 
+## Environments
+
+Each project has its own environment graph: the environments, the branch that holds each one, the
+same in every codebase, and the transitions that promote work from one to another. Develop, staging,
+preproduction and production on `main`, a simpler flow or trunk-based development, with one
+environment and no transitions, are all graphs. Agentango imposes none: a project has no graph until
+the user saves one, in the Environments tab of Edit project. One Save keeps the project and its
+environments: the environments first, only when they changed, because saving the project closes the
+dialog.
+
+`services/environment_graphs.py` checks a graph and saves it as a new version: the one before stays,
+inactive, so that what was promoted with it keeps its meaning. Only one version is active. Promotions
+always move forward, so a graph with a circle is rejected. Each transition says whether it needs the
+approval of the user, and the ones to `main`, `master` or the default branch of a codebase always do.
+
+Django keeps the graph. YAML is how it is versioned with Git: the user copies it and commits
+`.agentango/environments.yml` in the folder of the project. When nothing is saved, the editor opens
+with that file loaded, and it is saved only if the user opened the tab and pressed Save. When the file
+differs from the saved version, the editor says so and loads it on request. Any other YAML file can be
+imported from the disk. Agentango never writes to the codebase. The format is in
+[environments.md](environments.md). The `Branch flow:` line of `.claude/workflow.md`, as
+[dotclaude](https://github.com/CarlosLugones/dotclaude) writes it, is offered as one more starting
+point. Neither file is needed.
+
 ## Runtime
 
 `runtime/service.py` validates each command and `runtime/supervisor.py` runs the provider in a
