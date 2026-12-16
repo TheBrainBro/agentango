@@ -2,7 +2,7 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Count, F, OuterRef, Q, RowRange, Subquery, Window
+from django.db.models import Count, F, JSONField, OuterRef, Q, RowRange, Subquery, Window
 from django.http import FileResponse, Http404, StreamingHttpResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
@@ -148,13 +148,13 @@ class CommandSerializer(serializers.Serializer):
     commandId = serializers.UUIDField(source="command_id")
 
 
-class StartSessionSerializer(CommandSerializer):
-    agentId = serializers.UUIDField(source="agent_id")
-    instruction = serializers.CharField(allow_blank=False)
-
-
 class InstructionSerializer(CommandSerializer):
-    instruction = serializers.CharField(allow_blank=False)
+    # Empty when the message only has images, which come apart in a multipart request.
+    instruction = serializers.CharField(allow_blank=True)
+
+
+class StartSessionSerializer(InstructionSerializer):
+    agentId = serializers.UUIDField(source="agent_id")
 
 
 class ApprovalResolutionSerializer(CommandSerializer):
@@ -422,13 +422,15 @@ class SessionListView(APIView):
     def get(self, request, project_id):
         project_or_404(project_id)
         messages = Message.objects.filter(session=OuterRef("pk"), role="user")
-        first_message = messages.order_by("event__session_sequence").values("content")[:1]
+        first_message = messages.order_by("event__session_sequence").values("event__payload")[:1]
         queryset = filtered(
             Session.objects.for_project(project_id),
             request,
             {"agentId": "agent_id", "status": "status"},
         ).order_by("-started_at", "id")[: page_limit(request)]
-        queryset = queryset.annotate(first_message=Subquery(first_message))
+        queryset = queryset.annotate(
+            first_message=Subquery(first_message, output_field=JSONField())
+        )
         return Response({"results": SessionSummarySerializer(queryset, many=True).data})
 
     def post(self, request, project_id):
@@ -485,8 +487,11 @@ class SessionResumeView(APIView):
 
 def _attachments(request, project_id, agent_id, serializer):
     """The images sent with the instruction, in a multipart request. They go if it fails."""
+    files = request.FILES.getlist("attachments")
+    if not serializer.validated_data["instruction"] and not files:
+        raise serializers.ValidationError({"instruction": ["Write a message or attach an image."]})
     return received_attachments(
-        request.FILES.getlist("attachments"),
+        files,
         project_id=project_id,
         agent_id=agent_id,
         instruction=serializer.validated_data["instruction"],

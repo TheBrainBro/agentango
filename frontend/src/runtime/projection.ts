@@ -2,6 +2,7 @@ import { attachmentUrl } from '../api/client';
 import type { ApiApproval, ApiQuestion } from '../api/contracts';
 import type { AgentAction, AgentData, AgentNode, AgentStatus, QuestionRecord, TimelineEntry } from '../types/canvas';
 import type { ContextUsage, RuntimeEvent, RuntimeSession, RuntimeStatus, StreamEvent } from './contract';
+import { messageSummary } from './presentation';
 import { isBusy } from './session';
 
 export const agentStatusByRuntimeStatus: Record<RuntimeStatus, AgentStatus> = {
@@ -55,7 +56,7 @@ function applyEvent(current: AgentData, event: RuntimeEvent): AgentData {
     }
   }
   // A conversation that another agent began has its task here, because nobody wrote it in this browser.
-  if (event.type === 'message.created' && event.role === 'user' && !data.historyMissing && !data.events.some((entry) => entry.type === 'user')) data.task = event.content;
+  if (event.type === 'message.created' && event.role === 'user' && !data.historyMissing && !data.events.some((entry) => entry.type === 'user')) data.task = messageSummary(event.content, event.attachments);
   if (event.type === 'message.created') {
     const attachments = event.attachments?.map(({ id, name }) => ({ id, name, url: attachmentUrl(event.projectId, id) }));
     appendEntry(data, {
@@ -146,7 +147,8 @@ export function applyHistory(data: AgentData, sessionId: string, events: Runtime
   const loaded = new Set(entries.map((entry) => entry.id));
   // Something can have arrived while the others were loading.
   const later = data.events.filter((entry) => !loaded.has(entry.id));
-  const task = entries.find((entry) => entry.type === 'user')?.content ?? data.task;
+  const first = entries.find((entry) => entry.type === 'user');
+  const task = first ? messageSummary(first.content, first.attachments) : data.task;
   return { ...data, task, events: [...entries, ...later], historyMissing: false };
 }
 

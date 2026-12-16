@@ -76,6 +76,7 @@ import { isReady, selectedAfterCheck } from './agents/providers';
 import { useProviders } from './agents/useProviders';
 import { findModel, preferencesOf, type AgentPreferences } from './preferences/preferences';
 import { RemoteRuntimeAdapter } from './runtime/RemoteRuntimeAdapter';
+import { messageSummary } from './runtime/presentation';
 import { isBusy, needsNewSession } from './runtime/session';
 import { AgentangoApi } from './api/client';
 import type { ApiProvider, ProjectBootstrap } from './api/contracts';
@@ -599,7 +600,7 @@ function App() {
 
   const submitInstruction = (agentId: string, instruction: string, attachments?: File[]) => {
     const target = nodes.find((node) => node.id === agentId);
-    if (!target || !instruction) return;
+    if (!target || (!instruction && !attachments?.length)) return;
     setRuntimeError(null);
     const handleRejection = (error: unknown) => {
       setRuntimeError(runtimeErrorMessage(error));
@@ -623,7 +624,7 @@ function App() {
       void preferencesSaved.then(() => runtime.start({ projectId: target.data.project, agentId, provider: target.data.provider, instruction, attachments }))
         .then((session) => setNodes((current) => current.map((candidate) => candidate.id === agentId ? {
           ...candidate,
-          data: applyStartedSession(candidate.data, session, instruction),
+          data: applyStartedSession(candidate.data, session, messageSummary(instruction, attachments)),
         } : candidate)))
         .catch(handleRejection)
         .finally(() => startingAgents.current.delete(agentId));

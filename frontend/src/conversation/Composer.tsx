@@ -62,7 +62,7 @@ export function Composer({ draft, preferences, models, provider, startsNewSessio
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const instruction = draft.trim();
-    if (!instruction) return;
+    if (!instruction && attachments.length === 0) return;
     if (attachments.length === 0) {
       onSubmit(instruction);
     } else if (answersQuestion) {
@@ -216,7 +216,7 @@ export function Composer({ draft, preferences, models, provider, startsNewSessio
         )}
         <PreferencePicker preferences={preferences} models={models} note="From your next message" approvalsNote={approvalsNote} onChange={onPreferencesChange} />
         </div>
-        <button className="primary composer-send" type="submit" aria-label={submitLabel} title={`${submitLabel} (Enter)`} disabled={!draft.trim()}><ArrowUp size={17} aria-hidden="true" /></button>
+        <button className="primary composer-send" type="submit" aria-label={submitLabel} title={`${submitLabel} (Enter)`} disabled={!draft.trim() && attachments.length === 0}><ArrowUp size={17} aria-hidden="true" /></button>
       </div>
     </form>
   );

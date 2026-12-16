@@ -35,7 +35,7 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET projects/{id}/agents/{id}/workspace/` | Where the agent works now, read from Git: `mode`, `path`, `branch`, `uncommittedChanges`, `problem`, the reason why its folder cannot be used, and `canRestore`, if it can be created again |
 | `GET projects/{id}/agents/{id}/workspace/removal/` | Whether its worktree can be deleted: `available`, or the `reason` why not, the `ignoredFiles` that are only there and the `keptBranches` |
 | `POST projects/{id}/agents/{id}/workspace/restore/` | Create again the worktree of an agent whose folder was deleted. Returns the same as `workspace/` |
-| `GET, POST projects/{id}/sessions/` | List sessions, or start one with `agentId`, `instruction`, `commandId` and optional [images](#images). The ones of the list have `firstMessage`, the beginning of what the user asked first. Filters: `agentId`, `status` |
+| `GET, POST projects/{id}/sessions/` | List sessions, or start one with `agentId`, `instruction`, `commandId` and optional [images](#images). The ones of the list have `firstMessage`, the beginning of what the user asked first, or `Image` or `2 images` when it only had images. Filters: `agentId`, `status` |
 | `GET projects/{id}/sessions/{id}/` | One session. Every session has `contextUsage`, its last [context reading](#context-usage), or `null` before the first one |
 | `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction`, `commandId` and optional [images](#images). Reconnects the session if its process ended, with the backend or after a failure. While the agent works, the message [waits for its turn](#queued-messages) |
 | `POST projects/{id}/sessions/{id}/messages/{eventId}/withdraw/` | Take back a [queued message](#queued-messages), with `commandId`. `eventId` is its `message.created` event. Returns 422 once the agent received it |
@@ -96,6 +96,9 @@ and one `attachments` part for each image. Up to 10 PNG, JPEG, GIF or WebP image
 and 20 MB together. The type comes from the content of the file, not from its name. Anything else is
 rejected with `422` and the reason, and nothing is kept. A command (`/...`) cannot have images, and
 neither can a message that answers a pending question.
+
+With images, `instruction` can be empty: the provider receives only the images. A message with neither
+text nor images is rejected with `400`.
 
 The files are kept in `AGENTANGO_ATTACHMENTS_DIR`, one folder per project, and are deleted with their
 agent or their project.

@@ -65,6 +65,14 @@ class SentAttachment:
         return {"id": self.id, "name": self.name, "mediaType": self.media_type, "size": self.size}
 
 
+def message_summary(content, attachments):
+    """What a message says, or how many images it has when it has no text."""
+    if content or not attachments:
+        return content
+    count = len(attachments)
+    return "Image" if count == 1 else f"{count} images"
+
+
 def check_uploads(files):
     """Read the uploaded files, or say why they cannot be sent."""
     if len(files) > MAX_ATTACHMENTS:

@@ -119,7 +119,8 @@ class Message(models.Model):
     session = models.ForeignKey(Session, on_delete=models.PROTECT, related_name="messages")
     event = models.OneToOneField(Event, on_delete=models.PROTECT, related_name="message")
     role = models.CharField(max_length=16, choices=MessageRole)
-    content = models.TextField()
+    # Empty when the user only sent images.
+    content = models.TextField(blank=True)
     command_id = models.CharField(max_length=255)
     status = models.CharField(max_length=16, choices=MessageStatus, default=MessageStatus.DELIVERED)
     created_at = models.DateTimeField()
