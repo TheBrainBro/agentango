@@ -243,12 +243,10 @@ html[data-theme='dark'] .field-notice { border-color: #5a3238; color: #f2868a; }
 .environments-empty > span { flex: 1; }
 .environments-empty strong { display: block; color: #281f34; font-size: 13px; }
 .environments-empty button { flex: none; border: 1px solid #e3ddea; padding: 6px 10px; font-size: 12px; }
-.start-from summary, .environments-format summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; }
-.start-from summary::-webkit-details-marker, .environments-format summary::-webkit-details-marker { display: none; }
-.start-from summary > svg, .environments-format summary > svg { flex: none; color: #8a8097; transition: transform .15s ease; }
-.start-from[open] summary > svg, .environments-format[open] summary > svg { transform: rotate(90deg); }
-.start-from summary .section-eyebrow { margin: 0; }
-.start-from[open] summary { margin-bottom: 10px; }
+.environments-format summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; }
+.environments-format summary::-webkit-details-marker { display: none; }
+.environments-format summary > svg { flex: none; color: #8a8097; transition: transform .15s ease; }
+.environments-format[open] summary > svg { transform: rotate(90deg); }
 .environment-suggestions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .environment-suggestion { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 4px; min-height: 76px; border: 1px solid #e3ddea; padding: 10px 12px; text-align: left; }
 .environment-suggestion strong { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }

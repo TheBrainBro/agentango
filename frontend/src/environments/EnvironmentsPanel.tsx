@@ -63,7 +63,7 @@ export function EnvironmentsPanel({ editor, folder, onOpenGeneral }: Environment
         </div>
       )}
 
-      <StartFrom key={empty ? 'empty' : 'filled'} suggestions={suggestions} open={empty} onApply={applySuggestion} />
+      {empty && <StartFrom suggestions={suggestions} onApply={applySuggestion} />}
 
       <section className="environments-section" aria-labelledby="environments-list">
         <h3 id="environments-list" className="section-eyebrow">Environments</h3>
@@ -201,14 +201,11 @@ function FlowSummary({ graph, version }: { graph: EditorGraph; version: number |
   );
 }
 
-/** The templates and the files of the codebase. Folded once there are environments, since applying one replaces them. */
-function StartFrom({ suggestions, open, onApply }: { suggestions: EnvironmentGraphSuggestion[]; open: boolean; onApply: (suggestion: EnvironmentGraphSuggestion) => void }) {
+/** The templates and the files of the codebase, to begin with. Only shown while there are no environments. */
+function StartFrom({ suggestions, onApply }: { suggestions: EnvironmentGraphSuggestion[]; onApply: (suggestion: EnvironmentGraphSuggestion) => void }) {
   return (
-    <details className="start-from" open={open}>
-      <summary>
-        <ChevronRight size={14} aria-hidden="true" />
-        <span className="section-eyebrow">{open ? 'Start from' : 'Replace with a template or a file'}</span>
-      </summary>
+    <section className="environments-section" aria-labelledby="environments-start">
+      <h3 id="environments-start" className="section-eyebrow">Start from</h3>
       <div className="environment-suggestions">
         {suggestions.map((suggestion) => {
           const Icon = SOURCE_ICON[suggestion.source];
@@ -227,7 +224,7 @@ function StartFrom({ suggestions, open, onApply }: { suggestions: EnvironmentGra
           );
         })}
       </div>
-    </details>
+    </section>
   );
 }
 
