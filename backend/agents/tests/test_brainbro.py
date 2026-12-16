@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from asgiref.sync import async_to_sync, sync_to_async
 from claude_agent_sdk import PermissionResultAllow
+from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
 from django.core.exceptions import ValidationError
 from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase
 from django.utils import timezone
@@ -57,6 +58,16 @@ COLLECTIONS = {
         {"id": "c-2", "name": "Decisions", "kind": "resource", "parent": "c-1", "item_count": 0},
     ]
 }
+
+
+DEFAULT_PROMPT = {"type": "preset", "preset": "claude_code"}
+
+
+def cli_command(options):
+    """The arguments that the SDK gives the claude CLI for these options."""
+    transport = SubprocessCLITransport(prompt="", options=options)
+    transport._cli_path = "claude"
+    return transport._build_command()
 
 
 class FakeBrainBro:
@@ -463,14 +474,20 @@ class ClaudeCodeMemoryTests(TransactionTestCase):
         self.assertEqual(options.env, {"AGENTANGO_BRAINBRO_TOKEN": "brainbro_secret"})
         self.assertIn("agentango", options.mcp_servers)
         # All of BrainBro: nothing is added to the prompt.
-        self.assertIsNone(options.system_prompt)
+        self.assertEqual(options.system_prompt, DEFAULT_PROMPT)
 
     def test_tells_the_agent_the_collection_of_its_project(self):
         provider = ClaudeCodeProvider(*self.scope, memory=IN_COLLECTION)
 
         async_to_sync(provider.start)("hello", "command-1")
 
-        self.assertEqual(provider.client.options.system_prompt, memory_instructions(IN_COLLECTION))
+        self.assertEqual(
+            provider.client.options.system_prompt,
+            {**DEFAULT_PROMPT, "append": memory_instructions(IN_COLLECTION)},
+        )
+        command = cli_command(provider.client.options)
+        self.assertNotIn("--system-prompt", " ".join(command))
+        self.assertIn(memory_instructions(IN_COLLECTION), " ".join(command))
 
     def test_without_brainbro_nothing_changes(self):
         provider = ClaudeCodeProvider(*self.scope)
@@ -479,7 +496,17 @@ class ClaudeCodeMemoryTests(TransactionTestCase):
 
         self.assertNotIn("brainbro", provider.client.options.mcp_servers)
         self.assertEqual(provider.client.options.env, {})
-        self.assertIsNone(provider.client.options.system_prompt)
+        self.assertEqual(provider.client.options.system_prompt, DEFAULT_PROMPT)
+
+    def test_keeps_the_default_prompt_of_claude_code(self):
+        provider = ClaudeCodeProvider(*self.scope)
+
+        async_to_sync(provider.start)("hello", "command-1")
+
+        # An empty --system-prompt would replace the instructions of Claude Code.
+        command = " ".join(cli_command(provider.client.options))
+        self.assertNotIn("--system-prompt", command)
+        self.assertNotIn("--append-system-prompt", command)
 
     def ask(self, provider, *tools, status=None):
         """Use each tool during a turn, approving the ones that ask."""
