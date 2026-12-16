@@ -11,6 +11,8 @@ function renderInspector(data: Partial<AgentData>) {
     <AgentInspector
       agent={{ ...fixtureAgents[1], data: { ...fixtureAgents[1].data, sessionId: 'session-1', ...data } }}
       coordination={{ items: [], claims: [], agents: new Map(), onItemAction: vi.fn(), onReleaseClaim: vi.fn(), onClaimIssue: vi.fn() }}
+      promotions={[]}
+      onPromotionChange={vi.fn()}
       docked={false}
       models={[]}
       session={{ activeTab: 'Activity', instructionDraft: '', attachmentDraft: [], answerDrafts: {} }}
