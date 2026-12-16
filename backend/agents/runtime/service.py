@@ -464,13 +464,16 @@ def _answer_with_message(session, instruction, command_id, attachments=()):
     An answer is only text, so a message with images cannot be one."""
     pending = (
         Question.objects.select_for_update()
-        .select_related("session")
+        .select_related("session", "requested_event")
         .filter(session=session, status=QuestionStatus.PENDING)
         .order_by("requested_at", "id")
         .first()
     )
     if pending is None:
         return False
+    if any(item["isSecret"] for item in pending.requested_event.payload["questions"]):
+        # A message is stored as it was written, and a secret answer must never be stored.
+        raise ValidationError({"instruction": "Answer the secret question in its card."})
     if attachments:
         raise ValidationError(
             {"attachments": "Answer the question of the agent before you send images."}
