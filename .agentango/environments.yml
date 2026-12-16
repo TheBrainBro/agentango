@@ -1,5 +1,5 @@
 # Environments and promotions of this repository, for Agentango.
-# Import it from Environments in the menu of the project.
+# Agentango finds it in the folder of the project: Edit project, Environments.
 version: 1
 name: Delivery
 environments:
