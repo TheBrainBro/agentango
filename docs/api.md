@@ -25,7 +25,7 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET events/stream/` | Live events of the projects in `after` |
 | `GET, POST projects/` | List or create projects. With `localPath`, the folder of its code, it also adds the codebase, or creates nothing if the folder does not exist |
 | `GET, PATCH, DELETE projects/{id}/` | Read, change or delete a project. `PATCH` with `localPath` changes its folder, or adds the first one, and fails while one of its conversations is open or an agent that is not archived has a worktree of the current folder. `DELETE` also removes its agents and their history, fails while one of them works, and never touches the folder or the worktrees |
-| `GET projects/{id}/bootstrap/` | Everything needed to draw the project, the current session of each agent, which is the open one or the last that ended, the last 500 events of each of those sessions with the results of their tools, the `coordination` items that are open and the last 100 that ended, the `claims`, the `relationships`, and the `cursor` |
+| `GET projects/{id}/bootstrap/` | Everything needed to draw the project, the current session of each agent, which is the open one or the last that ended, the last 500 events of each of those sessions with the results of their tools, the `coordination` items that are open and the last 100 that ended, the `claims`, the `relationships`, the `promotions` that are not over (`awaiting_approval`, `approved` or `opened`), and the `cursor` |
 | `GET, POST projects/{id}/repositories/` | List or add codebases. Filter: `status` |
 | `GET projects/{id}/repositories/{id}/` | One codebase |
 | `GET projects/{id}/repositories/{id}/worktrees/` | Whether agents can have their own worktree of it: `available`, or the `reason` why not, `currentBranch` (`null` without one), `branches` and the number of `uncommittedChanges` |
@@ -35,6 +35,8 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET projects/{id}/agents/{id}/workspace/` | Where the agent works now, read from Git: `mode`, `path`, `branch`, `uncommittedChanges`, `problem`, the reason why its folder cannot be used, and `canRestore`, if it can be created again |
 | `POST projects/{id}/agents/{id}/claims/` | Give an issue to an agent, with `issue`. Returns 201 with the `claim` and a `warning` or `null`. See [GitHub](architecture.md#github) |
 | `POST projects/{id}/agents/{id}/github/refresh/` | Ask GitHub again for the pull request of the branch of the agent: `repository` (`fullName`, `url`, `defaultBranch`), `branch`, `pullRequest`, `checks` (`state` and `runs`), `problem` (`code` and `message`) and `checkedAt`. A change is recorded as an event, so it is a `POST` |
+| `POST projects/{id}/agents/{id}/promotions/refresh/` | Ask GitHub what each [promotion](#promotions) of the active environments would move for the codebase of the agent. A pull request of a promotion that was merged or closed is recorded as an event, so it is a `POST` |
+| `POST projects/{id}/agents/{id}/promotions/` | Ask for a promotion, with `transitionId` and an optional `summary`. Returns 201 with the `promotion`, `created` and a `problem` or `null`, or 200 with the promotion that is already active between those branches |
 | `GET projects/{id}/agents/{id}/changes/` | What the agent changed from where its work began, committed or not: `base` (`name` and `commit`), `files` (`path`, `status`, `additions`, `deletions`, `binary`), `truncated` after 500 files, and `problem` |
 | `GET projects/{id}/agents/{id}/changes/file/?path=` | The diff of one of those files: `path`, `patch`, `truncated` after 400,000 characters and `binary`. Any other path returns 422 |
 | `GET projects/{id}/agents/{id}/workspace/removal/` | Whether its worktree can be deleted: `available`, or the `reason` why not, the `ignoredFiles` that are only there and the `keptBranches` |
@@ -56,6 +58,8 @@ Paths after `projects/{id}/` only return data of that project.
 | `POST projects/{id}/coordination/` | Send work from one agent to another in the name of the user: `commandId`, `kind` (`message`, `handoff` or `review`), `senderId`, `recipientId`, `content` and `artifacts`, each one with `kind`, `reference` and an optional `title`. A handoff or a review also carries the branch and the last turn of the sender, as `senderRequest` and `senderResponse` |
 | `POST projects/{id}/coordination/{id}/` | Change an item with `action`: `approve`, `decline`, `cancel`, `complete`, `resend`, or `deliver` to try again now. `note` is optional |
 | `POST projects/{id}/claims/{id}/release/` | Release an issue that an agent claimed |
+| `POST projects/{id}/promotions/{id}/approve/`, `reject/` | Approve or reject a promotion that waits, with an optional `note`. Approving opens its pull request. Returns the `promotion` and a `problem` or `null`. 422 when it does not wait |
+| `POST projects/{id}/promotions/{id}/open/` | Try again to open the pull request of an approved promotion. Returns the `promotion` and a `problem` or `null` |
 | `POST projects/{id}/relationships/` | Create a [relationship that lasts](coordination.md#relationships): `kind` (`message`, `handoff` or `review`), `sourceId`, `targetId` and `instructions` |
 | `PATCH projects/{id}/relationships/{id}/` | Change its `instructions`, or pause it and resume it with `paused` |
 | `DELETE projects/{id}/relationships/{id}/` | Delete it. What it already sent goes on |
@@ -152,8 +156,8 @@ and `type`, plus the fields of its type:
 | `context.reported` | `usedTokens`, `maxTokens`, `percentage`: how full the [context](#context-usage) is after the turn |
 | `rate_limit.reported` | `status`, `rateLimitType`, `resetsAt`, `utilization`, and `windowMinutes` and `limitName` from Codex. See [usage](#usage) |
 
-The [events of the coordination](coordination.md#events) between agents and the [GitHub
-events](architecture.md#github) also arrive here. They belong to no conversation, so their `sessionId`
+The [events of the coordination](coordination.md#events) between agents, the [GitHub
+events](architecture.md#github) and the [promotion events](architecture.md#promotions) also arrive here. They belong to no conversation, so their `sessionId`
 and `sequence` are `null`.
 
 `tool` has `kind` (`command`, `read`, `edit`, `search`, `web`, `agent`, `reasoning` or `tool`),
@@ -271,6 +275,22 @@ Each suggestion has an `id`, its `source` (`template`, `repository` or `dotclaud
 `description`, and its `graph`, or `null` with the `problem` when the file of the codebase cannot be read.
 The file of the codebase also has `matchesSaved`: whether it describes the active graph, whatever the
 order of its transitions, or `null` when there is no active graph or the file cannot be read.
+
+### Promotions
+
+The review has the `repositoryId` and `repository` of the agent, a `problem` when nothing can be
+compared (`no_environments`, `no_remote` or what GitHub said) and its `transitions`, in the order of
+the environments. Each one has its `id`, its `source` and `target` (`key`, `name`, `branch`),
+`requiresApproval`, which is also `true` when the target is a protected branch, `comparison`
+(`aheadBy`, `behindBy`, the first 50 `commits`, oldest first, with `sha`, `title`, `author` and
+`url`, `files`, `additions`, `deletions` and `url`), the `checks` of the last commit of the source,
+its open `pullRequest`, the last `promotion` between those branches and its own `problem`. Checks and
+pull request are only asked for when there is something to move.
+
+A `promotion` has `id`, `agentId`, `repositoryId`, `transitionId`, `sourceBranch`, `targetBranch`,
+`requiresApproval`, `requestedBy` (`user` or `agent`), `summary`, `status`, `note`, `pullRequest`
+(`number` and `url`, or `null`), `createdAt` and `updatedAt`. Its statuses are `awaiting_approval`,
+`approved` (its pull request is not open yet), `rejected`, `opened`, `merged` and `closed`.
 
 Session statuses: `starting`, `running`, `waiting_for_input`, `waiting_for_approval`,
 `cancelling`, `cancelled`, `completed`, `failed` and `disconnected`. A `disconnected` session lost its

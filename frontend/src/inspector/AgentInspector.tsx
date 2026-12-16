@@ -6,14 +6,14 @@ import type { AgentNode, TimelineEntry } from '../types/canvas';
 import type { CommandsApi, QueuedMessageAction } from '../conversation/AgentConversation';
 import { AgentState } from '../conversation/AgentState';
 import { ContextUsage } from '../conversation/ContextUsage';
-import type { ModelOption } from '../api/contracts';
+import type { ModelOption, Promotion } from '../api/contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { QuestionReply } from '../conversation/PendingQuestion';
 import { ConversationHistory, type HistoryApi } from '../history/ConversationHistory';
 import { MenuButton, type MenuItem } from '../menu/Menu';
 import { isBusy, needsNewSession } from '../runtime/session';
 import { ActivityTab } from './ActivityTab';
-import { EnvironmentsTab, type ChangesApi } from './EnvironmentsTab';
+import { EnvironmentsTab, type EnvironmentsApi } from './EnvironmentsTab';
 import { HandoffTab, type CoordinationProps } from './HandoffTab';
 import {
   inspectorTabs,
@@ -22,9 +22,11 @@ import {
 } from './state';
 
 type AgentInspectorProps = {
-  api: HistoryApi & CommandsApi & ChangesApi;
+  api: HistoryApi & CommandsApi & EnvironmentsApi;
   agent: AgentNode;
   coordination: CoordinationProps;
+  promotions: Promotion[];
+  onPromotionChange: (promotion: Promotion) => void;
   docked: boolean;
   models: ModelOption[];
   session: AgentInspectorSession;
@@ -54,6 +56,8 @@ export function AgentInspector({
   api,
   agent,
   coordination,
+  promotions,
+  onPromotionChange,
   docked,
   models,
   session,
@@ -184,7 +188,7 @@ export function AgentInspector({
 onQueuedMessage={(entry, action) => onQueuedMessage(agent.id, entry, action)}
           />
         )}
-        {session.activeTab === 'Environments' && <EnvironmentsTab key={agent.id} api={api} projectId={agent.data.project} agentId={agent.id} />}
+        {session.activeTab === 'Environments' && <EnvironmentsTab key={agent.id} api={api} projectId={agent.data.project} agentId={agent.id} promotions={promotions} onPromotionChange={onPromotionChange} />}
         {session.activeTab === 'Handoff' && <HandoffTab agentId={agent.id} {...coordination} />}
       </div>
     </section>

@@ -10,6 +10,7 @@ from agents.models import (
     CoordinationItem,
     Event,
     Message,
+    Promotion,
     PullRequestStatus,
     Question,
     Relationship,
@@ -53,6 +54,7 @@ def delete_agent(*, project_id, agent_id):
     Artifact.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     TaskClaim.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     PullRequestStatus.objects.filter(project_id=project_id, agent_id=agent_id).delete()
+    Promotion.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     Approval.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     Question.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     Message.objects.filter(project_id=project_id, agent_id=agent_id).delete()

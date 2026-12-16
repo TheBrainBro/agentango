@@ -129,6 +129,7 @@ all, and they are the same for every provider.
 | `report_blocker` | Tell the user what blocks the agent |
 | `get_handoff` | Read an item that the agent sent or received |
 | `respond_handoff` | Accept, reject or complete a handoff or a review |
+| `request_promotion` | Ask to [promote](architecture.md#promotions) one environment to the next for the codebase of the agent, by key or branch. It waits for the user when the promotion needs approval. No tool approves or merges |
 
 A handoff and a review carry the branch of the sender on their own. If its folder has uncommitted
 changes, the agent gets a warning, because an agent in another worktree cannot see them.
@@ -140,7 +141,8 @@ changes, the agent gets a warning, because an agent in another worktree cannot s
   endpoint rejects any request from a browser. The settings of Codex do not change.
 
 The tools do not ask for permission, because they only write in Agentango. What gives work to another
-agent waits for the user anyway.
+agent waits for the user anyway. The exception is `request_promotion` for a transition that the user
+configured without approval: it opens its pull request on GitHub at once.
 
 ## Events
 

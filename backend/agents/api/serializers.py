@@ -12,6 +12,7 @@ from agents.models import (
     Event,
     Message,
     Project,
+    Promotion,
     Question,
     Relationship,
     Repository,
@@ -352,6 +353,45 @@ class TaskClaimSerializer(serializers.ModelSerializer):
     class Meta:
         model = TaskClaim
         fields = ("id", "projectId", "agentId", "issue", "title", "url", "claimedAt")
+
+
+class PromotionSerializer(serializers.ModelSerializer):
+    projectId = serializers.UUIDField(source="project_id")
+    agentId = serializers.UUIDField(source="agent_id")
+    repositoryId = serializers.UUIDField(source="repository_id")
+    transitionId = serializers.UUIDField(source="transition_id")
+    sourceBranch = serializers.CharField(source="source_branch")
+    targetBranch = serializers.CharField(source="target_branch")
+    requiresApproval = serializers.BooleanField(source="requires_approval")
+    requestedBy = serializers.CharField(source="requested_by")
+    pullRequest = serializers.SerializerMethodField()
+    createdAt = serializers.DateTimeField(source="created_at")
+    updatedAt = serializers.DateTimeField(source="updated_at")
+
+    class Meta:
+        model = Promotion
+        fields = (
+            "id",
+            "projectId",
+            "agentId",
+            "repositoryId",
+            "transitionId",
+            "sourceBranch",
+            "targetBranch",
+            "requiresApproval",
+            "requestedBy",
+            "summary",
+            "status",
+            "note",
+            "pullRequest",
+            "createdAt",
+            "updatedAt",
+        )
+
+    def get_pullRequest(self, promotion):
+        if promotion.pull_request_number is None:
+            return None
+        return {"number": promotion.pull_request_number, "url": promotion.pull_request_url}
 
 
 class ArtifactReferenceSerializer(serializers.Serializer):

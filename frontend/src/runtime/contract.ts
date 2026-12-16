@@ -1,4 +1,4 @@
-import type { TokenCounts, TurnOutcome } from '../api/contracts';
+import type { PromotionStatus, TokenCounts, TurnOutcome } from '../api/contracts';
 import type { AgentQuestion, ToolCall, ToolResult } from '../types/canvas';
 import type { CoordinationItem, CoordinationKind, CoordinationStatus } from '../types/coordination';
 
@@ -100,7 +100,10 @@ export type CoordinationEvent =
   | (CoordinationEventBase & { type: 'task.released'; claimId: string; issue: number })
   // What changed of the pull request of the branch of an agent, the last time that someone looked.
   | (CoordinationEventBase & { type: 'github.pull_request.changed'; repositoryId: string; number: number; title: string; url: string; state: 'open' | 'merged' | 'closed'; previousState: 'open' | 'merged' | 'closed' | null; draft: boolean; baseBranch: string; headBranch: string; headSha: string })
-  | (CoordinationEventBase & { type: 'github.checks.changed'; repositoryId: string; number: number; headSha: string; state: 'passing' | 'failing' | 'pending' | 'none'; previousState: 'passing' | 'failing' | 'pending' | 'none'; failing: string[] });
+  | (CoordinationEventBase & { type: 'github.checks.changed'; repositoryId: string; number: number; headSha: string; state: 'passing' | 'failing' | 'pending' | 'none'; previousState: 'passing' | 'failing' | 'pending' | 'none'; failing: string[] })
+  // `agentId` is the agent that asked for it, or for which the user asked.
+  | (CoordinationEventBase & { type: 'promotion.requested'; promotionId: string; repositoryId: string; transitionId: string; sourceBranch: string; targetBranch: string; sourceName: string; targetName: string; requiresApproval: boolean; requestedBy: 'user' | 'agent'; summary: string; status: PromotionStatus })
+  | (CoordinationEventBase & { type: 'promotion.status_changed'; promotionId: string; sourceBranch: string; targetBranch: string; previousStatus: PromotionStatus; status: PromotionStatus; by: 'user' | 'system'; note: string; pullRequest: { number: number; url: string } | null });
 
 export type StreamEvent = RuntimeEvent | CoordinationEvent;
 

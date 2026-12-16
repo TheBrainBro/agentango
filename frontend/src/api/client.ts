@@ -1,4 +1,4 @@
-import type { ActiveEnvironmentGraph, AgentChanges, AgentGitHub, EnvironmentGraphDraft, EnvironmentGraphSuggestion, ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, ProjectBootstrap, FileDiff, ProjectUsage, RepositoryWorktrees, WorktreeRemoval } from './contracts';
+import type { ActiveEnvironmentGraph, AgentChanges, AgentGitHub, EnvironmentGraphDraft, EnvironmentGraphSuggestion, ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, ProjectBootstrap, FileDiff, PromotionResult, PromotionReview, ProjectUsage, RepositoryWorktrees, WorktreeRemoval } from './contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { RuntimeEvent } from '../runtime/contract';
 import type { AgentWorkspace, WorkspaceMode } from '../types/canvas';
@@ -73,6 +73,12 @@ export class AgentangoApi {
   claimIssue(projectId: string, agentId: string, issue: number): Promise<{ claim: TaskClaim; warning: string | null }> { return this.mutate(`/projects/${projectId}/agents/${agentId}/claims/`, { issue }); }
   /** Asks GitHub again. A change of the pull request or its checks stays in the history. */
   agentGitHub(projectId: string, agentId: string): Promise<AgentGitHub> { return this.mutate(`/projects/${projectId}/agents/${agentId}/github/refresh/`, {}); }
+  /** Asks GitHub what each promotion would move. A merged or closed pull request of a promotion stays in the history. */
+  agentPromotions(projectId: string, agentId: string): Promise<PromotionReview> { return this.mutate(`/projects/${projectId}/agents/${agentId}/promotions/refresh/`, {}); }
+  requestPromotion(projectId: string, agentId: string, transitionId: string, summary = ''): Promise<PromotionResult> { return this.mutate(`/projects/${projectId}/agents/${agentId}/promotions/`, { transitionId, summary }); }
+  /** Approving opens its pull request. */
+  decidePromotion(projectId: string, promotionId: string, decision: 'approve' | 'reject'): Promise<PromotionResult> { return this.mutate(`/projects/${projectId}/promotions/${promotionId}/${decision}/`, {}); }
+  openPromotion(projectId: string, promotionId: string): Promise<PromotionResult> { return this.mutate(`/projects/${projectId}/promotions/${promotionId}/open/`, {}); }
   agentChanges(projectId: string, agentId: string): Promise<AgentChanges> { return this.request(`/projects/${projectId}/agents/${agentId}/changes/`); }
   agentFileDiff(projectId: string, agentId: string, path: string): Promise<FileDiff> { return this.request(`/projects/${projectId}/agents/${agentId}/changes/file/?path=${encodeURIComponent(path)}`); }
   activeEnvironmentGraph(projectId: string): Promise<ActiveEnvironmentGraph> { return this.request(`/projects/${projectId}/environment-graphs/active/`); }

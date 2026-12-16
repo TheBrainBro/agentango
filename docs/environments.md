@@ -63,6 +63,10 @@ transitions:
 
 When the file breaks a rule, Edit project shows why, and the saved environments do not change.
 
+The Environments tab of each agent shows these promotions for its codebase: what each one would
+move, its checks and its pull request, and asks for it. A promotion that needs approval waits for you
+in the Inbox, and approving it opens its pull request. Agentango never merges it.
+
 ## Examples
 
 Trunk-based development, one environment and no promotions:

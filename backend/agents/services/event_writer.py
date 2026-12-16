@@ -26,9 +26,10 @@ from agents.models.session import TERMINAL_RUNTIME_STATUSES, RuntimeStatus
 
 from .coordination_projection import COORDINATION_EVENTS, apply_coordination_event
 from .github_projection import GITHUB_EVENTS, apply_github_event
+from .promotion_projection import PROMOTION_EVENTS, apply_promotion_event
 
 # They belong to the project and to no conversation.
-PROJECT_EVENTS = COORDINATION_EVENTS.keys() | GITHUB_EVENTS.keys()
+PROJECT_EVENTS = COORDINATION_EVENTS.keys() | GITHUB_EVENTS.keys() | PROMOTION_EVENTS.keys()
 
 WITHOUT_PENDING_ANSWERS = {
     *TERMINAL_RUNTIME_STATUSES,
@@ -134,6 +135,9 @@ def _apply_projection(event: Event):
         return
     if event.type in GITHUB_EVENTS:
         apply_github_event(event)
+        return
+    if event.type in PROMOTION_EVENTS:
+        apply_promotion_event(event)
         return
     payload = event.payload
     if event.type == "session.status_changed":

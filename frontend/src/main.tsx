@@ -51,6 +51,7 @@ import { FocusView } from './focus/FocusView';
 import { selectFocusAgent } from './focus/selection';
 import { getInboxItems } from './inbox/actions';
 import { InboxView } from './inbox/InboxView';
+import { applyPromotionEvent, mergePromotion, promotionActionId } from './promotions/state';
 import { UsageView } from './usage/UsageView';
 import { Onboarding } from './onboarding/Onboarding';
 import { isClearCommand } from './conversation/commands';
@@ -81,7 +82,7 @@ import { RemoteRuntimeAdapter } from './runtime/RemoteRuntimeAdapter';
 import { messageSummary } from './runtime/presentation';
 import { isBusy, needsNewSession } from './runtime/session';
 import { AgentangoApi } from './api/client';
-import type { ApiProvider, ProjectBootstrap } from './api/contracts';
+import type { ApiProvider, ProjectBootstrap, Promotion } from './api/contracts';
 import { useAgentWorkspace } from './workspace/useAgentWorkspace';
 import { useRepositoryWorktrees } from './workspace/useRepositoryWorktrees';
 import { keptWorktree } from './workspace/text';
@@ -96,6 +97,7 @@ function App() {
   const [edges, setEdges] = useState<AgentEdge[]>([]);
   const [items, setItems] = useState<CoordinationItem[]>([]);
   const [claims, setClaims] = useState<TaskClaim[]>([]);
+  const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [relationships, setRelationships] = useState<Relationship[]>([]);
   const [changingRelationship, setChangingRelationship] = useState(false);
   const [viewport, setViewport] = useState(defaultViewport);
@@ -204,7 +206,7 @@ function App() {
   }, [edges, filteredNodes, items, relationships]);
   const agentSummaries = useMemo(() => new Map(nodes.map((node) => [node.id, { name: node.data.name, busy: isBusy(node.data) }])), [nodes]);
   // From every project, so nothing is missed while another project is selected.
-  const inboxItems = useMemo(() => getInboxItems(nodes, items), [items, nodes]);
+  const inboxItems = useMemo(() => getInboxItems(nodes, items, promotions), [items, nodes, promotions]);
   useAttentionSound(inboxItems, { enabled: sound, loaded: localLoaded });
   const focusAgent = selectFocusAgent(filteredNodes, selected);
 
@@ -225,6 +227,7 @@ function App() {
       setEdges(localCanvas.edges);
       setItems(bootstraps.flatMap((bootstrap) => bootstrap.coordination));
       setClaims(bootstraps.flatMap((bootstrap) => bootstrap.claims));
+      setPromotions(bootstraps.flatMap((bootstrap) => bootstrap.promotions ?? []));
       setRelationships(bootstraps.flatMap((bootstrap) => bootstrap.relationships ?? []));
       setViewport(localCanvas.viewport);
       setLocalLoaded(true);
@@ -254,6 +257,7 @@ function App() {
       setNodes((current) => applyRuntimeEvent(current, event));
       setItems((current) => applyItemEvent(current, event));
       setClaims((current) => applyClaimEvent(current, event));
+      setPromotions((current) => applyPromotionEvent(current, event));
       if (event.type === 'usage.reported' || event.type === 'rate_limit.reported') setUsageRevision((value) => value + 1);
     });
   }, [projectSubscriptionKey, runtime]);
@@ -291,6 +295,8 @@ function App() {
   useEffect(() => {
     if (inspectorOpen && !selectedAgent) setInspectorOpen(false);
   }, [inspectorOpen, selectedAgent]);
+
+  const showPromotion = useCallback((promotion: Promotion) => setPromotions((current) => mergePromotion(current, promotion)), []);
 
   const openAgent = (id: string) => {
     setSelected(id);
@@ -376,6 +382,7 @@ function App() {
     setLocalBootstraps((current) => [...current, bootstrap]);
     setItems((current) => [...current, ...bootstrap.coordination]);
     setClaims((current) => [...current, ...bootstrap.claims]);
+    setPromotions((current) => [...current, ...(bootstrap.promotions ?? [])]);
     setProject(created.id);
     setSelectedAction(null);
     setInspectorOpen(false);
@@ -886,12 +893,19 @@ function App() {
           <InboxView
             agents={filteredNodes}
             coordination={items}
+            promotions={promotions}
             projectName={project === ALL_PROJECTS ? null : projectLabels.get(project) ?? project}
             onOpenItem={(agentId, actionId) => {
               setSelected(agentId);
               if (items.some((item) => item.id === actionId)) {
                 setSelectedAction(null);
                 dispatchInspector({ type: 'set-tab', agentId, tab: 'Handoff' });
+                setInspectorOpen(true);
+                return;
+              }
+              if (promotions.some((promotion) => promotionActionId(promotion) === actionId)) {
+                setSelectedAction(null);
+                dispatchInspector({ type: 'set-tab', agentId, tab: 'Environments' });
                 setInspectorOpen(true);
                 return;
               }
@@ -922,6 +936,8 @@ function App() {
           api={api}
           agent={agent}
           coordination={{ items, claims, agents: agentSummaries, onItemAction: changeItem, onReleaseClaim: releaseClaim, onClaimIssue: claimIssue }}
+          promotions={promotions}
+          onPromotionChange={showPromotion}
           docked={inspectorState.docked}
           models={modelsOf(agent)}
           session={inspectorSession}

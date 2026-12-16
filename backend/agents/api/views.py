@@ -24,6 +24,7 @@ from agents.api.serializers import (
     EventSerializer,
     MessageSerializer,
     ProjectSerializer,
+    PromotionSerializer,
     QuestionSerializer,
     RelationshipSerializer,
     RepositorySerializer,
@@ -32,6 +33,7 @@ from agents.api.serializers import (
     TaskClaimSerializer,
 )
 from agents.models import (
+    ACTIVE_PROMOTION_STATUSES,
     Agent,
     Approval,
     Attachment,
@@ -44,6 +46,7 @@ from agents.models import (
     Message,
     Project,
     ProjectEventCursor,
+    Promotion,
     Question,
     Relationship,
     Repository,
@@ -96,6 +99,14 @@ from agents.services.project_lifecycle import (
     create_project_with_codebase,
     delete_project,
     update_project,
+)
+from agents.services.promotions import (
+    MAX_NOTE_LENGTH,
+    MAX_SUMMARY_LENGTH,
+    agent_promotions,
+    decide_promotion,
+    open_promotion,
+    request_promotion,
 )
 from agents.services.queued_messages import withdraw_message
 from agents.services.relationships import (
@@ -283,6 +294,11 @@ class ProjectBootstrapView(APIView):
                 TaskClaim.objects.for_project(project.id).filter(released_at__isnull=True)
             )
             relationships = list(Relationship.objects.for_project(project.id))
+            promotions = list(
+                Promotion.objects.for_project(project.id).filter(
+                    status__in=ACTIVE_PROMOTION_STATUSES
+                )
+            )
         return Response(
             {
                 "project": ProjectSerializer(project).data,
@@ -295,6 +311,7 @@ class ProjectBootstrapView(APIView):
                 "coordination": CoordinationItemSerializer(coordination, many=True).data,
                 "claims": TaskClaimSerializer(claims, many=True).data,
                 "relationships": RelationshipSerializer(relationships, many=True).data,
+                "promotions": PromotionSerializer(promotions, many=True).data,
                 "cursor": cursor,
             }
         )
@@ -760,6 +777,88 @@ class AgentGitHubView(APIView):
     def post(self, request, project_id, agent_id):
         agent = get_object_or_404(Agent.objects.for_project(project_id), id=agent_id)
         return Response(agent_github(project_id=project_id, agent_id=agent.id))
+
+
+class AgentPromotionReviewView(APIView):
+    """Ask GitHub what each promotion of the codebase of an agent would move. A pull request of a
+    promotion that was merged or closed is recorded as an event, so it is a POST."""
+
+    def post(self, request, project_id, agent_id):
+        agent = get_object_or_404(Agent.objects.for_project(project_id), id=agent_id)
+        review = agent_promotions(project_id=project_id, agent_id=agent.id)
+        for item in review["transitions"]:
+            promotion = item["promotion"]
+            item["promotion"] = PromotionSerializer(promotion).data if promotion else None
+        return Response(review)
+
+
+class NewPromotionSerializer(serializers.Serializer):
+    transitionId = serializers.UUIDField()
+    summary = serializers.CharField(
+        allow_blank=True, default="", max_length=MAX_SUMMARY_LENGTH, trim_whitespace=True
+    )
+
+
+def _promotion_response(promotion, problem, status_code=status.HTTP_200_OK, **extra):
+    return Response(
+        {"promotion": PromotionSerializer(promotion).data, "problem": problem, **extra},
+        status=status_code,
+    )
+
+
+class AgentPromotionListView(APIView):
+    """The user asks to promote a transition for the codebase of an agent."""
+
+    def post(self, request, project_id, agent_id):
+        agent = get_object_or_404(Agent.objects.for_project(project_id), id=agent_id)
+        serializer = NewPromotionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        promotion, created, problem = request_promotion(
+            project_id=project_id,
+            agent_id=agent.id,
+            transition_id=serializer.validated_data["transitionId"],
+            by=CoordinationActor.USER,
+            summary=serializer.validated_data["summary"],
+        )
+        return _promotion_response(
+            promotion,
+            problem,
+            status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+            created=created,
+        )
+
+
+class PromotionDecisionSerializer(serializers.Serializer):
+    note = serializers.CharField(
+        allow_blank=True, default="", max_length=MAX_NOTE_LENGTH, trim_whitespace=True
+    )
+
+
+class PromotionDecisionView(APIView):
+    """The user approves or rejects a promotion. Approving opens its pull request."""
+
+    approve = True
+
+    def post(self, request, project_id, promotion_id):
+        get_object_or_404(Promotion.objects.for_project(project_id), id=promotion_id)
+        serializer = PromotionDecisionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        promotion, problem = decide_promotion(
+            project_id=project_id,
+            promotion_id=promotion_id,
+            approve=self.approve,
+            note=serializer.validated_data["note"],
+        )
+        return _promotion_response(promotion, problem)
+
+
+class PromotionOpenView(APIView):
+    """Try again to open the pull request of an approved promotion."""
+
+    def post(self, request, project_id, promotion_id):
+        get_object_or_404(Promotion.objects.for_project(project_id), id=promotion_id)
+        promotion, problem = open_promotion(project_id=project_id, promotion_id=promotion_id)
+        return _promotion_response(promotion, problem)
 
 
 class AgentChangesView(APIView):

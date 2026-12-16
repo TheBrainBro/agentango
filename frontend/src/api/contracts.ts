@@ -21,7 +21,7 @@ export type ApiQuestion = { id: string; projectId: string; agentId: string; sess
 export type ApiCommand = { name: string; description: string; argumentHint: string; aliases: string[] };
 /** A conversation in the history of an agent. */
 export type ApiConversation = ApiSession & { providerSessionId: string; startedAt: string; lastEventAt: string | null; firstMessage: string };
-export type ProjectBootstrap = { project: ApiProject; repositories: ApiRepository[]; agents: ApiAgent[]; sessions: ApiSession[]; approvals: ApiApproval[]; questions: ApiQuestion[]; events: RuntimeEvent[]; coordination: CoordinationItem[]; claims: TaskClaim[]; relationships: Relationship[]; cursor: number };
+export type ProjectBootstrap = { project: ApiProject; repositories: ApiRepository[]; agents: ApiAgent[]; sessions: ApiSession[]; approvals: ApiApproval[]; questions: ApiQuestion[]; events: RuntimeEvent[]; coordination: CoordinationItem[]; claims: TaskClaim[]; relationships: Relationship[]; promotions?: Promotion[]; cursor: number };
 /** `problem` says why the agent that receives it could not start. The item is saved anyway. */
 export type ItemResponse = { item: CoordinationItem; problem: string | null };
 export type NewRelationship = Pick<Relationship, 'kind' | 'sourceId' | 'targetId' | 'instructions'>;
@@ -56,6 +56,51 @@ export type AgentGitHub = {
   problem: { code: string; message: string } | null;
   checkedAt: string;
 };
+
+export type PromotionStatus = 'awaiting_approval' | 'approved' | 'rejected' | 'opened' | 'merged' | 'closed';
+/** A request to move what one environment has to the next one, through a pull request. Agentango never merges it. */
+export type Promotion = {
+  id: string;
+  projectId: string;
+  agentId: string;
+  repositoryId: string;
+  transitionId: string;
+  sourceBranch: string;
+  targetBranch: string;
+  requiresApproval: boolean;
+  requestedBy: 'user' | 'agent';
+  summary: string;
+  status: PromotionStatus;
+  note: string;
+  pullRequest: { number: number; url: string } | null;
+  createdAt: string;
+  updatedAt: string;
+};
+export type PromotionEnvironment = { key: string; name: string; branch: string };
+export type PromotionCommit = { sha: string; title: string; author: string; url: string };
+/** What the source branch has that the target one does not. `commits` are the first ones, the oldest first. */
+export type PromotionComparison = { aheadBy: number; behindBy: number; commits: PromotionCommit[]; files: number; additions: number; deletions: number; url: string };
+export type PromotionReviewItem = {
+  id: string;
+  source: PromotionEnvironment;
+  target: PromotionEnvironment;
+  requiresApproval: boolean;
+  comparison: PromotionComparison | null;
+  checks: { state: ChecksState; runs: CheckRun[] } | null;
+  pullRequest: PullRequest | null;
+  promotion: Promotion | null;
+  problem: { code: string; message: string } | null;
+};
+/** The promotions of the active environments, for the codebase of an agent. */
+export type PromotionReview = {
+  repositoryId: string | null;
+  repository: { fullName: string; url: string; defaultBranch: string } | null;
+  transitions: PromotionReviewItem[];
+  problem: { code: string; message: string } | null;
+  checkedAt: string;
+};
+/** `problem` says why GitHub could not open the pull request: the promotion stays approved, to try again. */
+export type PromotionResult = { promotion: Promotion; problem: { code: string; message: string } | null; created?: boolean };
 
 export type ChangedFile = { path: string; status: 'added' | 'deleted' | 'modified'; additions: number; deletions: number; binary: boolean };
 /** What an agent changed from where its work began, committed or not. */
