@@ -24,11 +24,13 @@ from .event import (
 )
 from .github import ChecksState, PullRequestState, PullRequestStatus
 from .project import Project, ProjectStatus
+from .promotion import ACTIVE_PROMOTION_STATUSES, Promotion, PromotionStatus
 from .repository import Repository, RepositoryStatus
 from .session import DataOrigin, RuntimeStatus, Session
 from .usage import TurnOutcome, TurnUsage
 
 __all__ = [
+    "ACTIVE_PROMOTION_STATUSES",
     "Agent",
     "AgentStatus",
     "Approval",
@@ -52,6 +54,8 @@ __all__ = [
     "Project",
     "ProjectEventCursor",
     "ProjectStatus",
+    "Promotion",
+    "PromotionStatus",
     "Question",
     "PullRequestState",
     "PullRequestStatus",

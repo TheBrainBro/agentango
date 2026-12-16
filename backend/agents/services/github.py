@@ -1,7 +1,8 @@
 """What GitHub knows about a codebase, through the `gh` command of the user.
 
-Agentango keeps no token: `gh` uses its own login, and Agentango only reads. Nothing here may run
-inside a database transaction, because GitHub can take seconds to answer."""
+Agentango keeps no token: `gh` uses its own login. Agentango only reads, except to open the pull
+request of a promotion. Nothing here may run inside a database transaction, because GitHub can take
+seconds to answer."""
 
 import json
 import os
@@ -28,6 +29,9 @@ _REMOTE = re.compile(
     rf"(?P<owner>{_NAME})/(?P<name>{_NAME}?)(?:\.git)?/?$",
     re.IGNORECASE,
 )
+
+# The commits of a promotion that the review shows, the oldest first.
+MAX_COMMITS = 50
 
 FAILING = {"failure", "timed_out", "cancelled", "action_required", "startup_failure", "error"}
 SKIPPED = {"skipped", "neutral", "stale"}
@@ -102,14 +106,21 @@ def find_repository(repository):
 
 def run_gh(path, **fields):
     """GET a path of the REST API of GitHub and return its JSON."""
+    return _call_gh(path, "GET", fields, None)
+
+
+def _call_gh(path, method, fields, body):
     executable = shutil.which("gh")
     if executable is None:
         raise GitHubError(
             "gh_missing", "Install the GitHub CLI (gh) and sign in to see GitHub here."
         )
     query = "&".join(f"{key}={quote(str(value), safe='')}" for key, value in fields.items())
-    arguments = [executable, "api", "--hostname", HOST, "--method", "GET"]
+    arguments = [executable, "api", "--hostname", HOST, "--method", method]
     arguments.append(f"{path}?{query}" if query else path)
+    if body is not None:
+        # The fields go as JSON on the standard input, never as arguments.
+        arguments += ["--input", "-"]
     try:
         process = subprocess.Popen(
             arguments,
@@ -119,7 +130,7 @@ def run_gh(path, **fields):
                 "GH_NO_UPDATE_NOTIFIER": "1",
                 "NO_COLOR": "1",
             },
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL if body is None else subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             encoding="utf-8",
@@ -130,7 +141,9 @@ def run_gh(path, **fields):
         raise GitHubError("unreachable", f"The GitHub CLI could not start. {error}") from error
     with process:
         try:
-            output, errors = process.communicate(timeout=TIMEOUT_SECONDS)
+            output, errors = process.communicate(
+                None if body is None else json.dumps(body), timeout=TIMEOUT_SECONDS
+            )
         except subprocess.TimeoutExpired as error:
             with suppress(ProcessLookupError, PermissionError):
                 os.killpg(process.pid, signal.SIGKILL)
@@ -152,6 +165,8 @@ def _error(code, errors):
         return GitHubError("signed_out", "Sign in with gh auth login to see GitHub here.")
     if "http 404" in lowered:
         return NotFound()
+    if "http 422" in lowered:
+        return GitHubError("rejected", "GitHub did not accept it. " + _last_line(text))
     if "http 403" in lowered or "http 429" in lowered:
         return GitHubError("forbidden", "GitHub refused it. " + _last_line(text))
     if "connecting to" in lowered or "dial tcp" in lowered or "no such host" in lowered:
@@ -216,20 +231,8 @@ def find_pull_request(github, branch):
     if not pulls:
         return None
     pull = next((pull for pull in pulls if pull.get("state") == "open"), pulls[0])
-    if pull.get("state") == "open":
-        state = "open"
-    else:
-        state = "merged" if pull.get("merged_at") else "closed"
-    return {
-        "number": pull["number"],
-        "title": (pull.get("title") or "")[:500],
-        "state": state,
-        "draft": bool(pull.get("draft")),
-        "url": pull.get("html_url") or f"{github.url}/pull/{pull['number']}",
-        "baseBranch": (pull.get("base") or {}).get("ref") or "",
-        "headBranch": (pull.get("head") or {}).get("ref") or branch,
-        "headSha": (pull.get("head") or {}).get("sha") or "",
-    }
+    found = _pull(github, pull)
+    return {**found, "headBranch": found["headBranch"] or branch}
 
 
 def find_checks(github, sha):
@@ -282,3 +285,91 @@ def summarize(states):
         if state in states:
             return state
     return "none"
+
+
+def _branch(name):
+    return quote(name, safe="")
+
+
+def compare_branches(github, base, head):
+    """What `head` has that `base` does not: its first commits, the oldest first, and the size of
+    the change. Raises NotFound when one of the branches is missing."""
+    try:
+        data = run_gh(f"{github.path}/compare/{_branch(base)}...{_branch(head)}", per_page=100)
+    except NotFound:
+        raise NotFound(f"{github.full_name} has no branch {base} or {head}.") from None
+    files = data.get("files") or []
+    commits = [
+        {
+            "sha": commit.get("sha") or "",
+            "title": ((commit.get("commit") or {}).get("message") or "").partition("\n")[0][:300],
+            "author": _author(commit),
+            "url": commit.get("html_url") or "",
+        }
+        for commit in data.get("commits") or []
+    ]
+    return {
+        "aheadBy": int(data.get("ahead_by") or 0),
+        "behindBy": int(data.get("behind_by") or 0),
+        "commits": commits[:MAX_COMMITS],
+        "files": len(files),
+        "additions": sum(int(item.get("additions") or 0) for item in files),
+        "deletions": sum(int(item.get("deletions") or 0) for item in files),
+        "url": data.get("html_url") or f"{github.url}/compare/{base}...{head}",
+    }
+
+
+def _author(commit):
+    login = (commit.get("author") or {}).get("login")
+    if login:
+        return login
+    return ((commit.get("commit") or {}).get("author") or {}).get("name") or ""
+
+
+def branch_head(github, branch):
+    """The last commit of a branch."""
+    try:
+        data = run_gh(f"{github.path}/branches/{_branch(branch)}")
+    except NotFound:
+        raise NotFound(f"{github.full_name} has no branch {branch}.") from None
+    return (data.get("commit") or {}).get("sha") or ""
+
+
+def find_open_pull_request(github, base, head):
+    """The open pull request from `head` into `base`, or None."""
+    pulls = run_gh(
+        f"{github.path}/pulls", head=f"{github.owner}:{head}", base=base, state="open", per_page=5
+    )
+    return _pull(github, pulls[0]) if pulls else None
+
+
+def find_pull_request_by_number(github, number):
+    return _pull(github, run_gh(f"{github.path}/pulls/{int(number)}"))
+
+
+def create_pull_request(github, *, base, head, title, body):
+    """Open a pull request from `head` into `base`. The only write that Agentango sends."""
+    data = _call_gh(
+        f"{github.path}/pulls",
+        "POST",
+        {},
+        {"base": base, "head": head, "title": title, "body": body, "maintainer_can_modify": False},
+    )
+    return _pull(github, data)
+
+
+def _pull(github, pull):
+    if pull.get("state") == "open":
+        state = "open"
+    else:
+        state = "merged" if pull.get("merged_at") else "closed"
+    return {
+        "number": pull["number"],
+        "title": (pull.get("title") or "")[:500],
+        "state": state,
+        "draft": bool(pull.get("draft")),
+        "url": pull.get("html_url") or f"{github.url}/pull/{pull['number']}",
+        "baseBranch": (pull.get("base") or {}).get("ref") or "",
+        "headBranch": (pull.get("head") or {}).get("ref") or "",
+        "headSha": (pull.get("head") or {}).get("sha") or "",
+    }

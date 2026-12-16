@@ -1,17 +1,21 @@
 import type { ApiProvider, ModelOption } from '../api/contracts';
 import type { CommandsApi } from '../conversation/AgentConversation';
 import type { HistoryApi } from '../history/ConversationHistory';
-import type { ChangesApi } from '../inspector/EnvironmentsTab';
+import type { EnvironmentsApi } from '../inspector/EnvironmentsTab';
 import type { AgentEdge, AgentNode } from '../types/canvas';
 import type { CoordinationItem } from '../types/coordination';
 
-export const fixtureAgentApi: HistoryApi & CommandsApi & ChangesApi = {
+export const fixtureAgentApi: HistoryApi & CommandsApi & EnvironmentsApi = {
   agentCommands: async () => [],
   conversations: async () => [],
   sessionEvents: async () => [],
   agentGitHub: async () => ({ repository: null, branch: null, pullRequest: null, checks: null, problem: { code: 'no_remote', message: 'This codebase has no remote on GitHub.' }, checkedAt: '2026-12-16T10:00:00Z' }),
   agentChanges: async () => ({ base: null, files: [], truncated: false, problem: 'The agent has not started to work yet.' }),
   agentFileDiff: async (_projectId, _agentId, path) => ({ path, patch: '', truncated: false, binary: false }),
+  agentPromotions: async () => ({ repositoryId: null, repository: null, transitions: [], problem: { code: 'no_environments', message: 'This project has no environments yet.' }, checkedAt: '2026-12-16T10:00:00Z' }),
+  requestPromotion: async () => { throw new Error('Not in the fixtures.'); },
+  decidePromotion: async () => { throw new Error('Not in the fixtures.'); },
+  openPromotion: async () => { throw new Error('Not in the fixtures.'); },
 };
 
 export function fixtureModel(model: Partial<ModelOption> = {}): ModelOption {

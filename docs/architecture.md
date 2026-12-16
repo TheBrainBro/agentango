@@ -104,6 +104,8 @@ inside a transaction, and stops waiting after 20 seconds.
 - **Pull request and checks**: the Environments tab asks for them when it opens and every minute while
   it is open, through `github/refresh/`. The pull request of a branch is the open one, or else the last
   one. Its checks are the check runs and the commit statuses of its last commit.
+- **Promotions**: see [Promotions](#promotions). Opening the pull request of a promotion is the
+  only write that Agentango sends to GitHub.
 - **History**: `PullRequestStatus` keeps what was seen last for each agent, and changes only through
   two events. So the history has a change only if someone was looking when it happened.
 
@@ -143,6 +145,38 @@ imported from the disk. Agentango never writes to the codebase. The format is in
 [environments.md](environments.md). The `Branch flow:` line of `.claude/workflow.md`, as
 [dotclaude](https://github.com/CarlosLugones/dotclaude) writes it, is offered as one more starting
 point. Neither file is needed.
+
+## Promotions
+
+A promotion moves what one environment has to the next one of a transition of the active graph, for
+one codebase, through a pull request from the branch of the source into the branch of the target.
+`services/promotions.py` does it, and Agentango never merges, pushes or deploys: someone merges the
+pull request on GitHub.
+
+- **Review**: the Environments tab of an agent asks GitHub, for each transition, what the source has
+  that the target does not (`compare`), the checks of the last commit of the source and the open pull
+  request between them. It does so when the tab opens, every minute while it is open and on Refresh.
+- **Request**: the user, from that tab, or the agent, with the `request_promotion` tool. It belongs to
+  that agent. While one is active between the same branches of a codebase, asking again returns it.
+- **Approval**: a transition with `requiresApproval`, and any transition to `main`, `master` or the
+  default branch of the codebase, waits for the user in the Inbox and in the tab. Only the user
+  approves or rejects, through the API: agents have no tool for it. A transition without approval
+  goes on at once.
+- **Pull request**: once approved, Agentango takes the open pull request between the branches, or
+  opens one with `gh api --method POST`, the body on the standard input. When GitHub refuses, for
+  example because there is nothing to promote, the promotion stays `approved` with the reason, and
+  Open pull request tries again.
+- **Merge**: each review asks GitHub for the pull requests of `opened` promotions, and records the
+  ones that were merged or closed.
+
+`Promotion` keeps the branches as they were when it was asked, and changes only through two events:
+
+| Event | When |
+| --- | --- |
+| `promotion.requested` | With `promotionId`, `repositoryId`, `transitionId`, `sourceBranch`, `targetBranch`, `sourceName`, `targetName`, `requiresApproval`, `requestedBy`, `summary` and `status` (`awaiting_approval` or `approved`) |
+| `promotion.status_changed` | With `promotionId`, `sourceBranch`, `targetBranch`, `previousStatus`, `status`, `by` (`user` approves or rejects, `system` opens and sees the merge), `note` and `pullRequest` |
+
+Their `agentId` is the agent that asked for the promotion, or for which the user asked.
 
 ## Runtime
 
@@ -401,8 +435,10 @@ process inside one.
 - The tools of the agents are the exception: `/api/v1/mcp/` needs the token of an open conversation, and
   rejects every request with an `Origin`.
 - Text from agents and providers is data. It never grants permissions.
-- GitHub is read with the login of `gh`, which can allow more than reading. Agentango only sends `GET`
-  requests, to the repository of the folder, and never stores the token.
+- GitHub is used with the login of `gh`, which can allow more than reading. Agentango only sends `GET`
+  requests to the repository of the folder, and one `POST`: the pull request of a promotion between two
+  branches of the active environments, after the approval of the user when it needs one. It never
+  stores the token, merges or pushes.
 
 ## Known limits
 
@@ -412,7 +448,9 @@ process inside one.
 - Worktrees separate the files, not what runs: agents with the same `.env` use the same ports and the
   same databases. Submodules are not downloaded.
 - GitHub means `github.com`. GitHub Enterprise, other hosts and pull requests from forks are not shown.
-- A change of a pull request or its checks is recorded only while its Environments tab is open.
+- A change of a pull request or its checks, and the merge of a promotion, are recorded only while an
+  Environments tab is open.
+- The review of a promotion does not show migrations, breaking changes or the handoffs it includes.
 - Provider processes end with the backend. A turn that was interrupted does not continue on its own:
   it waits for a message.
 - Nothing limits how many agents work at once, and each one uses memory and processor of the computer.

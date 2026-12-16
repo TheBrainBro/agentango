@@ -1,3 +1,5 @@
+import type { Promotion } from '../api/contracts';
+import { promotionActionId } from '../promotions/state';
 import type { AgentAction, AgentNode } from '../types/canvas';
 import type { CoordinationItem } from '../types/coordination';
 
@@ -5,12 +7,13 @@ export type InboxItem = AgentAction & { agent: AgentNode };
 
 const kindPriority = { error: 0, blocker: 1, approval: 2, question: 3, decision: 4, handoff: 5, review: 6 } as const;
 
-export function getInboxItems(agents: AgentNode[], items: CoordinationItem[] = []): InboxItem[] {
+export function getInboxItems(agents: AgentNode[], items: CoordinationItem[] = [], promotions: Promotion[] = []): InboxItem[] {
   return agents
     .flatMap((agent) => [
       ...stoppedSessionItems(agent),
       ...(agent.data.actions ?? []),
       ...items.filter((item) => item.senderId === agent.id && item.status === 'requested').map((item) => requestedItem(item, agent, agents)),
+      ...promotions.filter((promotion) => promotion.agentId === agent.id && promotion.status === 'awaiting_approval').map((promotion) => promotionItem(promotion, agent)),
     ].map((action) => ({ ...action, agent })))
     .sort((left, right) => kindPriority[left.kind] - kindPriority[right.kind]);
 }
@@ -23,6 +26,18 @@ function requestedItem({ id, kind, recipientId, content, createdAt }: Coordinati
     : !recipientId ? `${name} asks for your review`
       : kind === 'review' ? `${name} wants ${recipient} to review its work` : `${name} wants to hand off its work to ${recipient}`;
   return { id, kind: kind === 'blocker' ? 'blocker' : recipientId ? 'handoff' : 'review', title, summary: content, age: new Date(createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) };
+}
+
+/** A promotion waits for the approval of the user. */
+function promotionItem(promotion: Promotion, agent: AgentNode): AgentAction {
+  const { sourceBranch, targetBranch, requestedBy, summary, createdAt } = promotion;
+  return {
+    id: promotionActionId(promotion),
+    kind: 'approval',
+    title: requestedBy === 'agent' ? `${agent.data.name} wants to promote ${sourceBranch} to ${targetBranch}` : `Promote ${sourceBranch} to ${targetBranch}`,
+    summary: summary || 'Review what it moves in the Environments tab, and approve it to open its pull request.',
+    age: new Date(createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }),
+  };
 }
 
 /** A session that stopped on its own also needs the user. The item is not stored: it goes away when

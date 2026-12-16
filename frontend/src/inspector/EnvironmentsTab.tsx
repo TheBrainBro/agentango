@@ -1,10 +1,13 @@
-import { ChevronDown, ChevronRight, CircleCheck, CircleMinus, CircleX, Clock, ExternalLink, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronRight, ExternalLink, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import type { AgentangoApi } from '../api/client';
-import type { AgentChanges, AgentGitHub, ChangedFile, CheckRun, FileDiff, PullRequest } from '../api/contracts';
+import type { AgentChanges, AgentGitHub, ChangedFile, FileDiff, Promotion, PullRequest } from '../api/contracts';
+import { Checks } from './Checks';
+import { PromotionsPanel, type PromotionsApi } from './PromotionsPanel';
 
 export type ChangesApi = Pick<AgentangoApi, 'agentGitHub' | 'agentChanges' | 'agentFileDiff'>;
+export type EnvironmentsApi = ChangesApi & PromotionsApi;
 
 /** GitHub is asked again this often while the tab is open. */
 export const REFRESH_MILLISECONDS = 60_000;
@@ -15,11 +18,22 @@ function failure(error: unknown): string {
   return error instanceof Error ? error.message : 'Agentango could not load it.';
 }
 
-/** The pull request, checks and changes of the branch of an agent. Environments come later. */
-export function EnvironmentsTab({ api, projectId, agentId }: { api: ChangesApi; projectId: string; agentId: string }) {
+type EnvironmentsTabProps = {
+  api: EnvironmentsApi;
+  projectId: string;
+  agentId: string;
+  /** What the event stream says of the promotions, newer than the last review. */
+  promotions: Promotion[];
+  onPromotionChange: (promotion: Promotion) => void;
+};
+
+/** The pull request, checks and changes of the branch of an agent, and the promotions of its codebase. */
+export function EnvironmentsTab({ api, projectId, agentId, promotions, onPromotionChange }: EnvironmentsTabProps) {
   const [github, setGitHub] = useState<Loaded<AgentGitHub>>(null);
   const [changes, setChanges] = useState<Loaded<AgentChanges>>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // The promotions are asked again with the rest.
+  const [revision, setRevision] = useState(0);
 
   const refresh = useCallback((isActive: () => boolean = () => true) => {
     setRefreshing(true);
@@ -39,7 +53,7 @@ export function EnvironmentsTab({ api, projectId, agentId }: { api: ChangesApi; 
     setGitHub(null);
     setChanges(null);
     refresh(() => active);
-    const timer = window.setInterval(() => refresh(() => active), REFRESH_MILLISECONDS);
+    const timer = window.setInterval(() => { refresh(() => active); setRevision((value) => value + 1); }, REFRESH_MILLISECONDS);
     return () => { active = false; window.clearInterval(timer); };
   }, [refresh]);
 
@@ -48,7 +62,7 @@ export function EnvironmentsTab({ api, projectId, agentId }: { api: ChangesApi; 
       <section className="changes-section">
         <div className="changes-heading">
           <span className="section-eyebrow">Pull request</span>
-          <button type="button" className="changes-refresh" onClick={() => refresh()} disabled={refreshing} aria-label="Refresh from GitHub" title="Ask GitHub again">
+          <button type="button" className="changes-refresh" onClick={() => { refresh(); setRevision((value) => value + 1); }} disabled={refreshing} aria-label="Refresh from GitHub" title="Ask GitHub again">
             <RefreshCw size={14} className={refreshing ? 'is-spinning' : ''} />
           </button>
         </div>
@@ -58,6 +72,7 @@ export function EnvironmentsTab({ api, projectId, agentId }: { api: ChangesApi; 
         <span className="section-eyebrow">Changes</span>
         <ChangesPanel changes={changes} load={(path) => api.agentFileDiff(projectId, agentId, path)} />
       </section>
+      <PromotionsPanel api={api} projectId={projectId} agentId={agentId} revision={revision} promotions={promotions} onPromotionChange={onPromotionChange} />
     </div>
   );
 }
@@ -98,32 +113,6 @@ function PullRequestIcon({ pullRequest }: { pullRequest: PullRequest }) {
   if (pullRequest.state === 'merged') return <GitMerge size={16} aria-hidden="true" />;
   if (pullRequest.state === 'closed') return <GitPullRequestClosed size={16} aria-hidden="true" />;
   return pullRequest.draft ? <GitPullRequestDraft size={16} aria-hidden="true" /> : <GitPullRequest size={16} aria-hidden="true" />;
-}
-
-const checksSummary = { passing: 'All checks pass', failing: 'Some checks fail', pending: 'Checks are running', none: 'No checks' } as const;
-
-function Checks({ state, runs }: { state: keyof typeof checksSummary; runs: CheckRun[] }) {
-  return (
-    <div className="checks">
-      <strong className={`checks-summary is-${state}`}>{checksSummary[state]}</strong>
-      {runs.length > 0 && (
-        <ul className="checks-list">
-          {runs.map((run, index) => (
-            <li key={`${run.name}-${index}`} className={`is-${run.state}`}>
-              <CheckIcon state={run.state} />
-              {run.url ? <a href={run.url} target="_blank" rel="noreferrer">{run.name}</a> : <span>{run.name}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function CheckIcon({ state }: { state: CheckRun['state'] }) {
-  const label = { passing: 'Passed', failing: 'Failed', pending: 'Running', skipped: 'Skipped' }[state];
-  const Icon = { passing: CircleCheck, failing: CircleX, pending: Clock, skipped: CircleMinus }[state];
-  return <Icon size={14} aria-label={label} />;
 }
 
 function ChangesPanel({ changes, load }: { changes: Loaded<AgentChanges>; load: (path: string) => Promise<FileDiff> }) {

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { AgentChanges, AgentGitHub } from '../api/contracts';
 import { ApiError } from '../api/client';
-import { EnvironmentsTab, REFRESH_MILLISECONDS, type ChangesApi } from './EnvironmentsTab';
+import { EnvironmentsTab as Tab, REFRESH_MILLISECONDS, type EnvironmentsApi } from './EnvironmentsTab';
 
 const pullRequest = { number: 12, title: 'Add the cart', state: 'open' as const, draft: false, url: 'https://github.com/acme/shop/pull/12', baseBranch: 'main', headBranch: 'feat/cart', headSha: 'abc' };
 
@@ -29,11 +29,19 @@ const changes: AgentChanges = {
   problem: null,
 };
 
-function fakeApi(fields: Partial<ChangesApi> = {}): ChangesApi {
+function EnvironmentsTab(props: { api: EnvironmentsApi; projectId: string; agentId: string }) {
+  return <Tab {...props} promotions={[]} onPromotionChange={vi.fn()} />;
+}
+
+function fakeApi(fields: Partial<EnvironmentsApi> = {}): EnvironmentsApi {
   return {
     agentGitHub: vi.fn(async () => github()),
     agentChanges: vi.fn(async () => changes),
     agentFileDiff: vi.fn(async (_projectId: string, _agentId: string, path: string) => ({ path, patch: 'diff --git a/x b/x\n@@ -1 +1 @@\n-total = 0\n+total = 2', truncated: false, binary: false })),
+    agentPromotions: vi.fn(async () => ({ repositoryId: null, repository: null, transitions: [], problem: { code: 'no_environments', message: 'This project has no environments yet.' }, checkedAt: '2026-12-16T10:00:00Z' })),
+    requestPromotion: vi.fn(),
+    decidePromotion: vi.fn(),
+    openPromotion: vi.fn(),
     ...fields,
   };
 }
@@ -94,5 +102,8 @@ describe('Environments tab', () => {
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     fireEvent.click(screen.getByRole('button', { name: 'Refresh from GitHub' }));
     expect(api.agentGitHub).toHaveBeenCalledTimes(3);
+    // The promotions are asked again with the rest.
+    await act(async () => { await Promise.resolve(); });
+    expect(api.agentPromotions).toHaveBeenCalledTimes(3);
   });
 });

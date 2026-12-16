@@ -12,6 +12,8 @@ from .views import (
     AgentFileDiffView,
     AgentGitHubView,
     AgentListView,
+    AgentPromotionListView,
+    AgentPromotionReviewView,
     AgentWorkspaceRemovalView,
     AgentWorkspaceRestoreView,
     AgentWorkspaceView,
@@ -29,6 +31,8 @@ from .views import (
     ProjectBootstrapView,
     ProjectDetailView,
     ProjectListView,
+    PromotionDecisionView,
+    PromotionOpenView,
     ProviderListView,
     QuestionResolutionView,
     QueuedMessageWithdrawView,
@@ -91,6 +95,26 @@ urlpatterns = [
     path(
         "projects/<uuid:project_id>/agents/<uuid:agent_id>/github/refresh/",
         AgentGitHubView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/agents/<uuid:agent_id>/promotions/",
+        AgentPromotionListView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/agents/<uuid:agent_id>/promotions/refresh/",
+        AgentPromotionReviewView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/promotions/<uuid:promotion_id>/approve/",
+        PromotionDecisionView.as_view(approve=True),
+    ),
+    path(
+        "projects/<uuid:project_id>/promotions/<uuid:promotion_id>/reject/",
+        PromotionDecisionView.as_view(approve=False),
+    ),
+    path(
+        "projects/<uuid:project_id>/promotions/<uuid:promotion_id>/open/",
+        PromotionOpenView.as_view(),
     ),
     path(
         "projects/<uuid:project_id>/agents/<uuid:agent_id>/changes/",

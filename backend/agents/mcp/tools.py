@@ -34,6 +34,7 @@ from agents.services.coordination import (
     respond_to_item,
 )
 from agents.services.github_sync import reserve_issue
+from agents.services.promotions import MAX_SUMMARY_LENGTH, find_transition, request_promotion
 
 logger = logging.getLogger(__name__)
 
@@ -213,6 +214,28 @@ def _send(caller, kind, content, agent_id, artifact_ids, extra=(), uncommitted_c
     return {"id": str(item.id), "status": item.status}
 
 
+def _request_promotion(caller, source, target, summary=""):
+    transition = find_transition(caller.project_id, source, target)
+    promotion, created, problem = request_promotion(
+        project_id=caller.project_id,
+        agent_id=caller.agent_id,
+        transition_id=transition.id,
+        summary=summary,
+    )
+    result = {
+        "id": str(promotion.id),
+        "from": promotion.source_branch,
+        "to": promotion.target_branch,
+        "status": promotion.status,
+        "new": created,
+    }
+    if promotion.pull_request_url:
+        result["pull_request"] = promotion.pull_request_url
+    if problem:
+        result["warning"] = f"The pull request is not open yet. {problem['message']}"
+    return result
+
+
 def _get_handoff(caller, id):
     item = (
         CoordinationItem.objects.for_project(caller.project_id)
@@ -325,6 +348,35 @@ TOOLS = {
             },
             ("description",),
             _report_blocker,
+        ),
+        Tool(
+            "request_promotion",
+            "Ask to promote what one environment of the project has to the next one, for your "
+            "codebase. Agentango opens the pull request when the user approves it, or at once if "
+            "that promotion does not need approval. Nobody merges it for you: never merge or push "
+            "it yourself. If one is already asked, you get that one.",
+            {
+                "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "The key or the branch of the environment that has the work.",
+                },
+                "target": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "The key or the branch of the environment that receives it.",
+                },
+                "summary": {
+                    "type": "string",
+                    "maxLength": MAX_SUMMARY_LENGTH,
+                    "description": "What it brings and how it was checked. It goes in the pull "
+                    "request.",
+                },
+            },
+            ("source", "target"),
+            _request_promotion,
         ),
         Tool(
             "get_handoff",

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { Promotion } from '../api/contracts';
 import { fixtureAgents, fixtureItem } from '../test/fixtures';
 import { getInboxItems } from './actions';
 
@@ -25,6 +26,20 @@ describe('Inbox actions', () => {
       ['review', 'handoff', 'Campaign engineer wants Independent reviewer to review its work'],
       ['ready', 'review', 'Campaign engineer asks for your review'],
     ]);
+  });
+
+  it('asks for the approval of a promotion until it is decided', () => {
+    const agent = { ...fixtureAgents[0], data: { ...fixtureAgents[0].data, actions: [] } };
+    const promotion: Promotion = { id: 'promotion-1', projectId: agent.data.project, agentId: agent.id, repositoryId: 'repository-1', transitionId: 'transition-1', sourceBranch: 'staging', targetBranch: 'main', requiresApproval: true, requestedBy: 'agent', summary: '', status: 'awaiting_approval', note: '', pullRequest: null, createdAt: '2026-12-16T10:00:00Z', updatedAt: '2026-12-16T10:00:00Z' };
+    expect(getInboxItems([agent], [], [promotion])).toEqual([expect.objectContaining({
+      id: 'promotion-promotion-1',
+      kind: 'approval',
+      title: `${agent.data.name} wants to promote staging to main`,
+      summary: 'Review what it moves in the Environments tab, and approve it to open its pull request.',
+    })]);
+    expect(getInboxItems([agent], [], [{ ...promotion, requestedBy: 'user', summary: 'Ready.' }])[0]).toMatchObject({ title: 'Promote staging to main', summary: 'Ready.' });
+    expect(getInboxItems([agent], [], [{ ...promotion, status: 'opened' }])).toEqual([]);
+    expect(getInboxItems([agent], [], [{ ...promotion, agentId: 'another' }])).toEqual([]);
   });
 
   it('lists a failed session with its reason until another session starts', () => {
