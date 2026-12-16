@@ -53,9 +53,10 @@ The base class builds the events: `_message`, `_activity`, `_tool_started`, `_to
 
 Each session provider also receives:
 
-- `self.memory`: what the project uses of [BrainBro](memory.md), with `url`, `token` and, if it
-  chose one, `collection_id` and `collection_name`, or `None`. If the provider supports remote MCP
-  servers, give it this one, with the token in an environment variable and never in its arguments,
+- `self.memory`: what the project uses of [BrainBro](memory.md), with the `collection_id` and
+  `collection_name` it chose, if any, or `None`. If the provider supports remote MCP servers, give
+  it BrainBro through Agentango: `connections.brainbro_url` from `agents/mcp/connections.py`, with a
+  token from `connections.open(...)` in an environment variable and never in its arguments,
   only let the tools that BrainBro marks as read-only run without asking, and give the agent the
   text of `memory_instructions(self.memory)` from `services/brainbro.py`, when there is one. Add it
   to the provider's own system prompt, never in its place.

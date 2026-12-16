@@ -4,6 +4,8 @@ The API lives under `http://127.0.0.1:8000/api/v1/` and uses JSON. It is meant f
 frontend and can still change. `GET /api/health/` says whether the backend is running.
 
 `/api/v1/mcp/` is not for the interface: it has the [tools of the agents](coordination.md#tools).
+`/api/v1/brainbro/mcp/` is not for it either: the providers reach [BrainBro](memory.md) there, with
+the token of their connection to Agentango, and Agentango adds the token of BrainBro.
 
 ## Requests
 
@@ -23,13 +25,15 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET csrf/` | CSRF token |
 | `GET providers/` | Providers, whether they can be used, and their models. Each one has its `reasoningEfforts`, its `approvalModes` and whether it is an `older` one. The first, without `id`, is the default |
 | `GET events/stream/` | Live events of the projects in `after` |
-| `GET, PUT, DELETE settings/brainbro/` | The [BrainBro](memory.md) of Agentango, for every project: `connected`, `url`, `hasToken` and `updatedAt`, never the token. `PUT` with `url` and `token` connects it or changes it, and without `token` keeps the saved one. The address must use `https`, except on `localhost` or `127.0.0.1`. `DELETE` disconnects it |
-| `POST settings/brainbro/check/` | Ask BrainBro for its tools with `url` and `token`, or the saved ones: `tools` and `readOnlyTools`. When BrainBro cannot be used, 502 with the code `brainbro_unavailable` and the reason |
-| `GET settings/brainbro/collections/` | The collections of the saved BrainBro: `id`, `name`, `kind` and `parent`. 422 when it is not connected, 502 when it cannot be used |
+| `GET, PUT, DELETE settings/brainbro/` | The [BrainBro](memory.md) of Agentango, for every project: `connected`, `url`, `auth` (`token` for a personal token, `oauth` for a sign-in with BrainBro, or `null`), `hasToken`, `signedOut` (the sign-in expired or was disconnected in BrainBro) and `updatedAt`, never a token. `PUT` with `url` and `token` connects it with a personal token or changes it, and without `token` keeps the saved personal token. The address must use `https`, except on `localhost` or `127.0.0.1`. `DELETE` disconnects it and forgets its tokens |
+| `POST settings/brainbro/sign-in/` | Start a sign-in with BrainBro for `url`: `authorizationUrl`, the page of BrainBro where the user allows Agentango. Agentango registers itself there the first time. When BrainBro does not offer sign-in for apps, or cannot be reached, 502 with the code `brainbro_unavailable` |
+| `GET settings/brainbro/sign-in/callback/` | Not for the interface: where BrainBro sends the browser back, with `code` and `state`. It connects BrainBro and answers with a page that says so, or 400 with why not. A `state` works once, for 10 minutes |
+| `POST settings/brainbro/check/` | Ask BrainBro for its tools with `url` and a personal `token`, or with what is saved: `tools` and `readOnlyTools`. When BrainBro cannot be used, 502 with the code `brainbro_unavailable` and the reason |
+| `GET settings/brainbro/collections/` | The collections of the saved BrainBro: `id`, `name`, `kind` and `parent`. 422 when it is not connected, 502 when it cannot be used or its sign-in ended |
 | `GET, POST projects/` | List or create projects. With `localPath`, the folder of its code, it also adds the codebase, or creates nothing if the folder does not exist |
 | `GET, PATCH, DELETE projects/{id}/` | Read, change or delete a project. `PATCH` with `localPath` changes its folder, or adds the first one, and fails while one of its conversations is open or an agent that is not archived has a worktree of the current folder. `DELETE` also removes its agents and their history, fails while one of them works, and never touches the folder or the worktrees |
 | `GET projects/{id}/bootstrap/` | Everything needed to draw the project, the current session of each agent, which is the open one or the last that ended, the last 500 events of each of those sessions with the results of their tools, the `coordination` items that are open and the last 100 that ended, the `claims`, the `relationships`, the `promotions` that are not over (`awaiting_approval`, `approved` or `opened`), and the `cursor` |
-| `GET, PUT projects/{id}/memory/` | Whether the agents of the project use [BrainBro](memory.md): `enabled`, `collectionId`, `collectionName` and `connected`, whether BrainBro is. `PUT` with `enabled` and, for a collection, `collectionId` and `collectionName`. Without a choice, a project uses all of BrainBro |
+| `GET, PUT projects/{id}/memory/` | Whether the agents of the project use [BrainBro](memory.md): `enabled`, `collectionId`, `collectionName` and `connected`, whether BrainBro is connected and its sign-in has not ended. `PUT` with `enabled` and, for a collection, `collectionId` and `collectionName`. Without a choice, a project uses all of BrainBro |
 | `GET, POST projects/{id}/repositories/` | List or add codebases. Filter: `status` |
 | `GET projects/{id}/repositories/{id}/` | One codebase |
 | `GET projects/{id}/repositories/{id}/worktrees/` | Whether agents can have their own worktree of it: `available`, or the `reason` why not, `currentBranch` (`null` without one), `branches` and the number of `uncommittedChanges` |

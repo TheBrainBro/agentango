@@ -331,9 +331,17 @@ interface and a complete example, and test it against a fake of the provider's p
 Agentango connects one BrainBro (`BrainBroAccount` in `models/brainbro.py`), and each project
 chooses whether it uses it and in which collection (`ProjectMemory`). `services/brainbro.py`
 decides what a project gets, and `runtime/service.py` gives it to the provider of each new
-conversation. Both providers add it as the MCP server `brainbro`, with the token in the environment
-variable `AGENTANGO_BRAINBRO_TOKEN`, and tell the agent its collection: Claude Code as its system
-prompt and Codex as `developerInstructions`.
+conversation. Both providers add it as the MCP server `brainbro` at `/api/v1/brainbro/mcp/` of the
+backend (`mcp/brainbro_proxy.py`), with the token of their connection to Agentango, and tell the
+agent its collection: Claude Code as its system prompt and Codex as `developerInstructions`. The
+proxy sends each request on to BrainBro with the token of BrainBro, so the providers never hold it,
+and it checks every time that BrainBro is still connected and the project still uses it.
+
+The token is a personal token, or comes from a sign-in with OAuth (`services/brainbro_auth.py`):
+discovery from the MCP address, dynamic registration, PKCE, and a callback on the backend. Its access
+token lasts an hour, and `credentials()` renews it before it expires or when BrainBro refuses it.
+BrainBro replaces both tokens on every renewal, so renewals run one at a time. When BrainBro refuses
+the refresh token, the account is marked as signed out until the user connects again.
 
 Claude Code lets the tools that BrainBro marks as read-only run without asking, once it has asked
 Claude Code which ones they are. Codex does it with `default_tools_approval_mode = "writes"`, and

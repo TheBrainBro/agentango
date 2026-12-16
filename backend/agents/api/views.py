@@ -13,6 +13,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from agents.api.brainbro_sign_in import callback_url
 from agents.api.errors import error_response
 from agents.api.pagination import page_limit, positive_cursor
 from agents.api.security import validate_local_origin
@@ -87,6 +88,10 @@ from agents.services.brainbro import (
     project_memory,
     save_account,
     save_project_memory,
+)
+from agents.services.brainbro_auth import (
+    call_with_credentials,
+    start_sign_in,
 )
 from agents.services.changes import agent_changes, agent_file_diff
 from agents.services.coordination import (
@@ -283,14 +288,23 @@ class BrainBroInputSerializer(serializers.Serializer):
 
 
 def brainbro_state():
-    """What the interface may know: never the token."""
+    """What the interface may know: never a token."""
     connected = account()
     if connected is None:
-        return {"connected": False, "url": "", "hasToken": False, "updatedAt": None}
+        return {
+            "connected": False,
+            "url": "",
+            "auth": None,
+            "hasToken": False,
+            "signedOut": False,
+            "updatedAt": None,
+        }
     return {
         "connected": True,
         "url": connected.url,
+        "auth": connected.auth,
         "hasToken": bool(connected.token),
+        "signedOut": connected.signed_out,
         "updatedAt": serializers.DateTimeField().to_representation(connected.updated_at),
     }
 
@@ -318,18 +332,35 @@ class BrainBroView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+class BrainBroSignInView(APIView):
+    """Start a sign-in with OAuth: the page of BrainBro where the user allows Agentango."""
+
+    def post(self, request):
+        data = BrainBroInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        try:
+            address = start_sign_in(data.validated_data.get("url", ""), callback_url(request))
+        except BrainBroError as error:
+            return brainbro_unavailable(error)
+        return Response({"authorizationUrl": address})
+
+
 class BrainBroCheckView(APIView):
-    """Ask BrainBro for its tools with the address and token given, or with the saved ones."""
+    """Ask BrainBro for its tools with the address and personal token given, or with what is
+    saved."""
 
     def post(self, request):
         data = BrainBroInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         saved = account()
-        url = clean_url(data.validated_data.get("url") or (saved.url if saved else ""))
-        token = data.validated_data.get("token") or (saved.token if saved else "")
-        if not token:
-            raise ValidationError({"token": "Enter a personal token of BrainBro."})
+        given_url = data.validated_data.get("url")
+        token = data.validated_data.get("token")
         try:
+            if saved is not None and not token and (not given_url or given_url == saved.url):
+                return Response(call_with_credentials(check_connection))
+            url = clean_url(given_url or (saved.url if saved else ""))
+            if not token:
+                raise ValidationError({"token": "Enter a personal token of BrainBro."})
             return Response(check_connection(url, token))
         except BrainBroError as error:
             return brainbro_unavailable(error)
@@ -343,7 +374,7 @@ class BrainBroCollectionsView(APIView):
         if saved is None:
             raise ValidationError({"brainbro": "Connect BrainBro in Settings first."})
         try:
-            return Response({"results": list_collections(saved.url, saved.token)})
+            return Response({"results": call_with_credentials(list_collections)})
         except BrainBroError as error:
             return brainbro_unavailable(error)
 
@@ -360,8 +391,13 @@ def project_memory_state(project_id):
         "enabled": chosen.enabled,
         "collectionId": chosen.collection_id or None,
         "collectionName": chosen.collection_name or None,
-        "connected": account() is not None,
+        "connected": brainbro_usable(),
     }
+
+
+def brainbro_usable():
+    connected = account()
+    return connected is not None and not connected.signed_out
 
 
 class ProjectMemoryView(APIView):

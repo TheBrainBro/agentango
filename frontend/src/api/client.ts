@@ -90,6 +90,8 @@ export class AgentangoApi {
   /** Without a token, the saved one stays. */
   saveBrainbro(input: { url: string; token?: string }): Promise<BrainBroConnection> { return this.mutate('/settings/brainbro/', input, 'PUT'); }
   deleteBrainbro(): Promise<void> { return this.mutate('/settings/brainbro/', undefined, 'DELETE'); }
+  /** The page of BrainBro where the user allows Agentango. BrainBro sends the browser back to the backend. */
+  async signInBrainbro(url: string): Promise<string> { return (await this.mutate<{ authorizationUrl: string }>('/settings/brainbro/sign-in/', { url })).authorizationUrl; }
   /** With what is given, or with what is saved. */
   checkBrainbro(input: { url?: string; token?: string }): Promise<BrainBroCheck> { return this.mutate('/settings/brainbro/check/', input); }
   async brainbroCollections(): Promise<BrainBroCollection[]> { return (await this.request<{ results: BrainBroCollection[] }>('/settings/brainbro/collections/')).results; }

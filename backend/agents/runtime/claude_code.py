@@ -28,7 +28,7 @@ from claude_agent_sdk.types import (
 from django.utils import timezone
 
 from agents.mcp.claude_code import TOOL_NAMES, TOOL_PREFIX, tools_server
-from agents.mcp.connections import SERVER_NAME, Caller
+from agents.mcp.connections import SERVER_NAME, Caller, connections
 from agents.models import Event, Session, TurnOutcome
 from agents.services.brainbro import SERVER_NAME as MEMORY_SERVER
 from agents.services.brainbro import TOKEN_VARIABLE as MEMORY_TOKEN_VARIABLE
@@ -109,6 +109,8 @@ class ClaudeCodeProvider(SessionProvider):
         self.session_cost = None
         # The tools of BrainBro that only read, once Claude Code says which ones they are.
         self.memory_read_tools = None
+        # What Claude Code reaches BrainBro with, through Agentango.
+        self.memory_token = None
 
     async def resolve_approval(self, approval_id, resolution):
         self._answer(approval_id, resolution)
@@ -129,7 +131,11 @@ class ClaudeCodeProvider(SessionProvider):
     async def _open(self, resume_id):
         self.session_cost = None
         self.memory_read_tools = None
-        servers, env = _memory_server(self.memory)
+        connections.close(self.memory_token)
+        self.memory_token = None
+        if self.memory is not None and connections.brainbro_url is not None:
+            self.memory_token = connections.open(Caller(self.project_id, self.agent_id))
+        servers, env = _memory_server(self.memory_token)
         self.client = ClaudeSDKClient(
             options=ClaudeAgentOptions(
                 cwd=self.cwd,
@@ -281,6 +287,8 @@ class ClaudeCodeProvider(SessionProvider):
         self.background_tasks = []
         self.open_calls.clear()
         self.rejected_calls.clear()
+        connections.close(self.memory_token)
+        self.memory_token = None
         try:
             if self.client is not None:
                 await self.client.disconnect()
@@ -595,18 +603,19 @@ def _system_prompt(memory):
     return prompt
 
 
-def _memory_server(memory):
-    """The BrainBro of the project and the environment with its token, or nothing.
+def _memory_server(token):
+    """BrainBro through Agentango and the environment with the token of this connection, or
+    nothing. The token of BrainBro stays in Agentango.
 
     Claude Code puts the variable in the header itself, so the token is not in its arguments."""
-    if memory is None:
+    if token is None:
         return {}, {}
     server = {
         "type": "http",
-        "url": memory.url,
+        "url": connections.brainbro_url,
         "headers": {"Authorization": f"Bearer ${{{MEMORY_TOKEN_VARIABLE}}}"},
     }
-    return {MEMORY_SERVER: server}, {MEMORY_TOKEN_VARIABLE: memory.token}
+    return {MEMORY_SERVER: server}, {MEMORY_TOKEN_VARIABLE: token}
 
 
 def _read_only_tools(status, server_name):

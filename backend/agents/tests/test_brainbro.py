@@ -13,6 +13,7 @@ from django.core.exceptions import ValidationError
 from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase
 from django.utils import timezone
 
+from agents.mcp.connections import connections
 from agents.models import (
     Agent,
     Approval,
@@ -31,6 +32,7 @@ from agents.runtime.service import start_session
 from agents.services.brainbro import (
     BrainBroError,
     Memory,
+    account,
     check_connection,
     clean_url,
     delete_account,
@@ -86,10 +88,13 @@ class FakeBrainBro:
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
-                length = int(self.headers.get("Content-Length", 0))
-                message = json.loads(self.rfile.read(length) or b"{}")
-                fake.requests.append((message, self.headers))
-                fake.answer(self, message)
+                fake.handle_post(self)
+
+            def do_DELETE(self):
+                fake.handle_post(self)
+
+            def do_GET(self):
+                fake.handle_get(self)
 
             def log_message(self, *args):
                 pass
@@ -108,6 +113,20 @@ class FakeBrainBro:
     def __exit__(self, *exc):
         self.server.shutdown()
         self.server.server_close()
+
+    @property
+    def base(self):
+        return f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def handle_post(self, handler):
+        length = int(handler.headers.get("Content-Length", 0))
+        message = json.loads(handler.rfile.read(length) or b"{}")
+        self.requests.append((message, handler.headers))
+        self.answer(handler, message)
+
+    def handle_get(self, handler):
+        handler.send_response(404)
+        handler.end_headers()
 
     def answer(self, handler, message):
         # Like Cloudflare, which blocks the default user agent of Python as a bot.
@@ -239,13 +258,14 @@ class MemoryTests(TestCase):
         other, *_ = create_domain("Other")
 
         for project in (self.project, other):
-            self.assertEqual(memory_for(project.id), Memory("https://a.example/api/mcp", "one"))
+            self.assertEqual(memory_for(project.id), Memory())
 
     def test_keeps_the_token_when_only_the_address_changes(self):
         save_account(url="https://a.example/api/mcp", token="one")
         save_account(url="https://b.example/api/mcp")
 
-        self.assertEqual(memory_for(self.project.id), Memory("https://b.example/api/mcp", "one"))
+        self.assertEqual(account().url, "https://b.example/api/mcp")
+        self.assertEqual(account().token, "one")
         self.assertEqual(BrainBroAccount.objects.count(), 1)
 
     def test_the_first_connection_needs_a_token(self):
@@ -265,11 +285,8 @@ class MemoryTests(TestCase):
         )
         save_project_memory(project_id=off.id, enabled=False, collection_id="c-1")
 
-        self.assertEqual(
-            memory_for(self.project.id),
-            Memory("https://a.example/api/mcp", "one", "c-1", "Agentango"),
-        )
-        self.assertEqual(memory_for(other.id), Memory("https://a.example/api/mcp", "one"))
+        self.assertEqual(memory_for(self.project.id), Memory("c-1", "Agentango"))
+        self.assertEqual(memory_for(other.id), Memory())
         self.assertIsNone(memory_for(off.id))
         # A project that is off forgets its collection.
         self.assertEqual(project_memory(off.id).collection_id, "")
@@ -291,12 +308,11 @@ class MemoryTests(TestCase):
 
     def test_instructions_only_with_a_collection(self):
         self.assertIsNone(memory_instructions(None))
-        self.assertIsNone(memory_instructions(Memory("https://a.example/api/mcp", "one")))
+        self.assertIsNone(memory_instructions(Memory()))
 
-        text = memory_instructions(Memory("https://a.example/api/mcp", "one", "c-1", "Agentango"))
+        text = memory_instructions(Memory("c-1", "Agentango"))
 
         self.assertIn('"Agentango" (collection_id c-1)', text)
-        self.assertNotIn("one", text.replace("only", ""))
 
     def test_deleting_the_project_deletes_its_choice(self):
         project, _repository, _agent, session = create_domain("Gone")
@@ -337,7 +353,14 @@ class BrainBroApiTests(TestCase):
     def test_without_brainbro(self):
         self.assertEqual(
             self.get(self.path).json(),
-            {"connected": False, "url": "", "hasToken": False, "updatedAt": None},
+            {
+                "connected": False,
+                "url": "",
+                "auth": None,
+                "hasToken": False,
+                "signedOut": False,
+                "updatedAt": None,
+            },
         )
         self.assertEqual(
             self.get(self.memory_path).json(),
@@ -353,6 +376,7 @@ class BrainBroApiTests(TestCase):
             self.assertNotIn("brainbro_secret", response.content.decode())
             self.assertTrue(response.json()["connected"])
             self.assertTrue(response.json()["hasToken"])
+            self.assertEqual(response.json()["auth"], "token")
         self.assertNotIn("brainbro_secret", self.get(self.memory_path).content.decode())
 
     def test_refuses_an_address_that_would_send_the_token_in_the_clear(self):
@@ -436,8 +460,16 @@ class BrainBroApiTests(TestCase):
         self.assertEqual(response.status_code, 422)
 
 
-MEMORY = Memory("https://brainbro.example/api/mcp", "brainbro_secret")
-IN_COLLECTION = Memory("https://brainbro.example/api/mcp", "brainbro_secret", "c-1", "Agentango")
+MEMORY = Memory()
+IN_COLLECTION = Memory("c-1", "Agentango")
+PROXY_URL = "http://127.0.0.1:8123/api/v1/brainbro/mcp/"
+
+
+def known_port(test):
+    """The port of the backend, which uvicorn gives with the first request."""
+    port = patch.object(connections, "_port", 8123)
+    port.start()
+    test.addCleanup(port.stop)
 
 
 class ClaudeCodeMemoryTests(TransactionTestCase):
@@ -460,21 +492,30 @@ class ClaudeCodeMemoryTests(TransactionTestCase):
         client = patch("agents.runtime.claude_code.ClaudeSDKClient", FakeClaudeClient)
         client.start()
         self.addCleanup(client.stop)
+        known_port(self)
         self.scope = (self.session.id, project.id, agent.id, repository.local_path)
 
-    def test_gives_the_agent_brainbro_without_the_token_in_its_arguments(self):
+    def test_gives_the_agent_brainbro_through_agentango_without_its_token(self):
+        save_account(url="https://brainbro.example/api/mcp", token="brainbro_secret")
         provider = ClaudeCodeProvider(*self.scope, memory=MEMORY)
 
         async_to_sync(provider.start)("hello", "command-1")
 
         options = provider.client.options
         server = options.mcp_servers["brainbro"]
-        self.assertEqual(server["url"], MEMORY.url)
+        self.assertEqual(server["url"], PROXY_URL)
         self.assertEqual(server["headers"], {"Authorization": "Bearer ${AGENTANGO_BRAINBRO_TOKEN}"})
-        self.assertEqual(options.env, {"AGENTANGO_BRAINBRO_TOKEN": "brainbro_secret"})
+        token = options.env["AGENTANGO_BRAINBRO_TOKEN"]
+        self.assertNotIn("brainbro_secret", json.dumps(options.env))
+        self.assertEqual(connections.caller(token).project_id, self.session.project_id)
         self.assertIn("agentango", options.mcp_servers)
         # All of BrainBro: nothing is added to the prompt.
         self.assertEqual(options.system_prompt, DEFAULT_PROMPT)
+
+        async_to_sync(provider._close)()
+
+        # The connection ends with the conversation.
+        self.assertIsNone(connections.caller(token))
 
     def test_tells_the_agent_the_collection_of_its_project(self):
         provider = ClaudeCodeProvider(*self.scope, memory=IN_COLLECTION)
@@ -597,6 +638,7 @@ class CodexMemoryTests(TransactionTestCase):
         self.project, self.repository, self.agent, self.session = create_domain()
         Session.objects.filter(id=self.session.id).update(provider="Codex", origin="live")
         self.executable = str(Path(__file__).with_name("mock_codex_app_server.py"))
+        known_port(self)
 
     def provider(self, memory=MEMORY):
         return CodexAppServerProvider(
@@ -613,17 +655,20 @@ class CodexMemoryTests(TransactionTestCase):
             session=self.session, type="message.created", payload__role="assistant"
         ).payload["content"]
 
-    def test_gives_the_agent_brainbro_with_its_token_in_the_environment(self):
+    def test_gives_the_agent_brainbro_through_agentango_without_its_token(self):
+        save_account(url="https://brainbro.example/api/mcp", token="brainbro_secret")
+
         async_to_sync(self.provider().start)("say the memory", "command-1")
 
         config, token, instructions = json.loads(self.reply())
         server = config["mcp_servers"]["brainbro"]
-        self.assertEqual(server["url"], MEMORY.url)
-        self.assertEqual(server["bearer_token_env_var"], "AGENTANGO_BRAINBRO_TOKEN")
+        self.assertEqual(server["url"], PROXY_URL)
+        # The same connection to Agentango as its tools.
+        self.assertEqual(server["bearer_token_env_var"], "AGENTANGO_MCP_TOKEN")
         # Codex asks before the tools that BrainBro does not mark as read-only.
         self.assertEqual(server["default_tools_approval_mode"], "writes")
-        self.assertEqual(token, MEMORY.token)
-        self.assertNotIn(MEMORY.token, json.dumps(config))
+        self.assertIsNone(token)
+        self.assertNotIn("brainbro_secret", json.dumps(config))
         self.assertIsNone(instructions)
 
     def test_tells_the_agent_the_collection_of_its_project(self):
@@ -702,4 +747,4 @@ class StartSessionMemoryTests(TestCase):
             )
 
         memory = session_provider.call_args.kwargs["memory"]
-        self.assertEqual(memory, Memory("https://a.example/api/mcp", "one", "c-1", "Agentango"))
+        self.assertEqual(memory, Memory("c-1", "Agentango"))

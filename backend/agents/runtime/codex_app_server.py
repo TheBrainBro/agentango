@@ -9,7 +9,6 @@ from django.utils import timezone
 from agents.mcp.connections import SERVER_NAME, Caller, connections
 from agents.models import Session, TurnOutcome
 from agents.services.brainbro import SERVER_NAME as MEMORY_SERVER
-from agents.services.brainbro import TOKEN_VARIABLE as MEMORY_TOKEN_VARIABLE
 from agents.services.brainbro import memory_instructions
 from agents.services.event_writer import EventInput
 
@@ -103,7 +102,7 @@ class CodexAppServerProvider(SessionProvider):
             "app-server",
             "--stdio",
             cwd=self.cwd,
-            env={**os.environ, TOKEN_VARIABLE: self.tools_token, **_memory_env(self.memory)},
+            env={**os.environ, TOKEN_VARIABLE: self.tools_token},
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
@@ -538,7 +537,10 @@ def _turn_outcome(turn):
 
 def _tools_config(memory=None):
     """The tools of Agentango and the BrainBro of the project, only for this thread. The settings
-    of the user do not change."""
+    of the user do not change.
+
+    BrainBro goes through Agentango, with the same token as the tools: the token of BrainBro
+    stays in Agentango."""
     servers = {}
     if connections.url is not None:
         servers[SERVER_NAME] = {
@@ -547,18 +549,14 @@ def _tools_config(memory=None):
             # They only write in Agentango, and what matters waits for the user there.
             "default_tools_approval_mode": "approve",
         }
-    if memory is not None:
-        servers[MEMORY_SERVER] = {
-            "url": memory.url,
-            "bearer_token_env_var": MEMORY_TOKEN_VARIABLE,
-            # The tools that BrainBro marks as read-only run, and the others wait for the user.
-            "default_tools_approval_mode": "writes",
-        }
+        if memory is not None:
+            servers[MEMORY_SERVER] = {
+                "url": connections.brainbro_url,
+                "bearer_token_env_var": TOKEN_VARIABLE,
+                # The tools that BrainBro marks as read-only run, and the others wait for the user.
+                "default_tools_approval_mode": "writes",
+            }
     return {"mcp_servers": servers} if servers else None
-
-
-def _memory_env(memory):
-    return {MEMORY_TOKEN_VARIABLE: memory.token} if memory is not None else {}
 
 
 def _is_tool_approval(params):
