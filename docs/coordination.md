@@ -105,8 +105,13 @@ its references as they were when it was sent.
 
 A `TaskClaim` reserves an issue for one agent in its codebase. A constraint in the database allows only
 one, also when two agents ask at once. It lasts until the agent or the user releases it, or the agent is
-archived or deleted. It does not end with the conversation, because the work can be half done. Nobody
-checks on GitHub that the issue exists.
+archived or deleted. It does not end with the conversation, because the work can be half done.
+
+When the codebase has a remote on GitHub, Agentango asks GitHub first: an issue that does not exist,
+or that is a pull request, is rejected. A closed one is claimed with a warning. When GitHub cannot
+answer, the claim is made anyway with a warning, so Agentango keeps working without a connection. The
+claim keeps the title and the address that GitHub gave. The user can also give an issue to an agent,
+from its Handoff tab.
 
 ## Tools
 
@@ -144,7 +149,8 @@ agent waits for the user anyway.
 | `coordination.created` | An item is sent, with all of its fields, also `senderRequest`, `senderResponse`, `relationshipId` and `chain` |
 | `coordination.status_changed` | With `previousStatus`, `status`, `by` and `note` |
 | `artifact.published` | An agent shares an artifact |
-| `task.claimed`, `task.released` | An issue is reserved or released |
+| `task.claimed` | An issue is reserved, with `title` and `url` (empty when GitHub was not asked) and `by` (`agent` or `user`) |
+| `task.released` | An issue is released |
 
 Their payload has `protocolVersion`. They are of the project and not of a conversation, so `sessionId`
 and `sequence` are null, and `agentId` is the agent that sent the item, also when its status changes.
