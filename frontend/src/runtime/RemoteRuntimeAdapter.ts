@@ -1,6 +1,6 @@
 import type { AgentangoApi } from '../api/client';
 import { subscribeToEvents } from '../api/eventStream';
-import type { AgentRuntimeAdapter, ApprovalResponseInput, ProviderCapabilities, QuestionResponseInput, RuntimeEventListener, RuntimeSession, SendInstructionInput, SessionCommandInput, StartSessionInput, Unsubscribe } from './contract';
+import type { AgentRuntimeAdapter, ApprovalResponseInput, ProviderCapabilities, QuestionResponseInput, RuntimeEventListener, RuntimeSession, SendInstructionInput, SessionCommandInput, StartSessionInput, Unsubscribe, WithdrawMessageInput } from './contract';
 
 const capabilities: ProviderCapabilities = { start: 'supported', resume: 'supported', send: 'supported', cancel: 'supported', approvals: 'supported', messages: 'supported', artifacts: 'unsupported', usage: 'supported', externalSessions: 'unsupported' };
 
@@ -21,5 +21,6 @@ export class RemoteRuntimeAdapter implements AgentRuntimeAdapter {
   async stop(input: Pick<SessionCommandInput, 'projectId' | 'sessionId'>): Promise<void> { await this.api.stop(input.projectId, input.sessionId); }
   async cancel(input: SessionCommandInput): Promise<void> { await this.api.cancel(input.projectId, input.sessionId, input.commandId); }
   async respondToApproval(input: ApprovalResponseInput): Promise<void> { await this.api.resolveApproval(input.projectId, input.approvalId, input.resolution, input.commandId); }
+  async withdrawMessage(input: WithdrawMessageInput): Promise<void> { await this.api.withdrawMessage(input.projectId, input.sessionId, input.messageEventId, input.commandId); }
   async respondToQuestion(input: QuestionResponseInput): Promise<void> { await this.api.resolveQuestion(input.projectId, input.questionId, input.resolution === 'answered' ? { resolution: input.resolution, answers: input.answers } : { resolution: input.resolution }, input.commandId); }
 }

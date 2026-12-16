@@ -85,6 +85,7 @@ from agents.services.project_lifecycle import (
     delete_project,
     update_project,
 )
+from agents.services.queued_messages import withdraw_message
 from agents.services.relationships import (
     change_relationship,
     create_relationship,
@@ -521,6 +522,24 @@ class SessionStopView(APIView):
     def post(self, request, project_id, session_id):
         session = get_object_or_404(Session.objects.for_project(project_id), id=session_id)
         stop_session(project_id=project_id, agent_id=session.agent_id, session_id=session.id)
+        return Response(status=status.HTTP_202_ACCEPTED)
+
+
+class QueuedMessageWithdrawView(APIView):
+    """Take back a message that waits for its turn. It is identified by its `message.created`
+    event."""
+
+    def post(self, request, project_id, session_id, event_id):
+        session = get_object_or_404(Session.objects.for_project(project_id), id=session_id)
+        serializer = CommandSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        withdraw_message(
+            project_id=project_id,
+            agent_id=session.agent_id,
+            session_id=session.id,
+            event_id=event_id,
+            **serializer.validated_data,
+        )
         return Response(status=status.HTTP_202_ACCEPTED)
 
 

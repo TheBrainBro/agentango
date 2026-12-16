@@ -2,8 +2,8 @@ import { Archive, ArrowRight, Ellipsis, History, Maximize2, PanelRight, Square, 
 import { useEffect, useRef, useState } from 'react';
 
 import { AgentFace } from '../agents/AgentFace';
-import type { AgentNode } from '../types/canvas';
-import type { CommandsApi } from '../conversation/AgentConversation';
+import type { AgentNode, TimelineEntry } from '../types/canvas';
+import type { CommandsApi, QueuedMessageAction } from '../conversation/AgentConversation';
 import { AgentState } from '../conversation/AgentState';
 import type { ModelOption } from '../api/contracts';
 import type { AgentPreferences } from '../preferences/preferences';
@@ -40,6 +40,7 @@ type AgentInspectorProps = {
   onOpenFocus: () => void;
   onResolveApproval: (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => void;
   onResolveQuestion: (agentId: string, questionId: string, reply: QuestionReply) => Promise<boolean>;
+  onQueuedMessage: (agentId: string, entry: TimelineEntry, action: QueuedMessageAction) => void;
 };
 
 type AgentScopedAction =
@@ -68,6 +69,7 @@ export function AgentInspector({
   onOpenFocus,
   onResolveApproval,
   onResolveQuestion,
+  onQueuedMessage,
 }: AgentInspectorProps) {
   // Of one agent, so another one opens with its conversation.
   const [historyOf, setHistoryOf] = useState<string | null>(null);
@@ -177,6 +179,7 @@ export function AgentInspector({
             onResolveApproval={(approvalId, resolution) => onResolveApproval(agent.id, approvalId, resolution)}
             onAnswersChange={(questionId, drafts) => onAction({ type: 'set-answers', agentId: agent.id, questionId, drafts })}
             onResolveQuestion={(questionId, reply) => onResolveQuestion(agent.id, questionId, reply)}
+onQueuedMessage={(entry, action) => onQueuedMessage(agent.id, entry, action)}
           />
         )}
         {session.activeTab === 'Environments' && <EnvironmentsTab />}

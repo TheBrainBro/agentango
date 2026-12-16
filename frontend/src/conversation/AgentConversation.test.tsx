@@ -211,3 +211,18 @@ describe('Agent state dot', () => {
     expect(screen.getByText(status)).toBeInTheDocument();
   });
 });
+
+describe('Queued messages in the conversation', () => {
+  it('shows the messages that wait below what the agent is doing', () => {
+    const onQueuedMessage = vi.fn();
+    const agent = agentWith(['Reading files']);
+    agent.data = { ...agent.data, status: 'Working', sessionStatus: 'running', events: [{ id: 'later', type: 'user', content: 'Later', queue: { status: 'queued' } }, ...agent.data.events] };
+    render(<AgentConversation api={fixtureAgentApi} agent={agent} draft="" attachments={[]} onAttachmentsChange={vi.fn()} models={[]} onDraftChange={vi.fn()} onPreferencesChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} onQueuedMessage={onQueuedMessage} {...questionProps} />);
+
+    const waiting = screen.getByRole('list', { name: 'Messages waiting for the agent' });
+    expect(waiting).toHaveTextContent('Later');
+    expect(screen.getByText('Reading files').compareDocumentPosition(waiting) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(onQueuedMessage).toHaveBeenCalledWith(expect.objectContaining({ id: 'later' }), 'remove');
+  });
+});

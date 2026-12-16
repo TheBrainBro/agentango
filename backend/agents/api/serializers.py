@@ -231,6 +231,7 @@ class MessageSerializer(serializers.ModelSerializer):
             "role",
             "content",
             "commandId",
+            "status",
             "createdAt",
         )
 

@@ -103,6 +103,15 @@ class MessageRole(models.TextChoices):
     SYSTEM = "system", "System"
 
 
+class MessageStatus(models.TextChoices):
+    """Whether the agent received a message. Only a message sent while it works waits."""
+
+    QUEUED = "queued", "Queued"
+    DELIVERED = "delivered", "Delivered"
+    WITHDRAWN = "withdrawn", "Withdrawn"
+    DISCARDED = "discarded", "Discarded"
+
+
 class Message(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="messages")
@@ -112,6 +121,7 @@ class Message(models.Model):
     role = models.CharField(max_length=16, choices=MessageRole)
     content = models.TextField()
     command_id = models.CharField(max_length=255)
+    status = models.CharField(max_length=16, choices=MessageStatus, default=MessageStatus.DELIVERED)
     created_at = models.DateTimeField()
     objects = ProjectScopedManager()
 

@@ -934,6 +934,16 @@ html[data-theme='dark'] .message-images a { border-color: #3f344e; }
 .activity-timeline li.is-user .user-message { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: min(80%, 640px); }
 .activity-timeline li.is-user .user-message p { max-width: 100%; }
 
+/* A message that the agent has not received: it waits for its turn, or it never will. */
+.activity-timeline li.is-queued p,
+.activity-timeline li.is-discarded p { outline: 1px dashed rgb(var(--violet-rgb) / .55); outline-offset: -1px; }
+.activity-timeline li.is-queued p { opacity: .8; }
+.activity-timeline li.is-discarded p { opacity: .55; }
+.queued-note { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 4px 12px; color: #7c718b; font-size: 12px; white-space: normal; }
+.queued-note .text-button,
+.queued-note .text-button:hover { padding: 0; background: none; color: var(--violet); font-weight: 600; }
+.queued-note .text-button:hover { text-decoration: underline; text-underline-offset: 2px; }
+
 .pending-approvals {
   display: flex;
   flex-direction: column;

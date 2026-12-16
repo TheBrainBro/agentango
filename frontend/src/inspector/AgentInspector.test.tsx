@@ -19,7 +19,7 @@ function renderInspector(data: Partial<AgentData>) {
       onPreferencesChange={vi.fn()} onRestoreWorkspace={vi.fn()}
       onOpenFocus={vi.fn()}
       onResolveApproval={vi.fn()}
-      onResolveQuestion={vi.fn()}
+      onResolveQuestion={vi.fn()} onQueuedMessage={vi.fn()}
       {...handlers}
     />,
   );

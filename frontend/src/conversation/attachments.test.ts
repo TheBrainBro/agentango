@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { addAttachments, MAX_ATTACHMENT_BYTES } from './attachments';
+import { addAttachments, MAX_ATTACHMENT_BYTES, sentFiles } from './attachments';
 
 const image = (name: string, size = 10, type = 'image/png') => new File([new Uint8Array(size)], name, { type });
 
@@ -19,5 +19,25 @@ describe('attachments', () => {
 
     const large = Array.from({ length: 4 }, (_, index) => image(`${index}.png`, MAX_ATTACHMENT_BYTES));
     expect(addAttachments(large, [image('one more.png')]).rejected).toBe('The images of a message can have up to 20 MB.');
+  });
+});
+
+describe('sent images', () => {
+  const sent = { id: 'image-1', name: 'screen.png', url: '/api/v1/projects/p/attachments/image-1/' };
+
+  it('become files again, to send the message once more', async () => {
+    const load = vi.fn(async () => new Response('png', { headers: { 'Content-Type': 'image/png' } }));
+
+    const [file] = await sentFiles([sent], load);
+
+    expect(load).toHaveBeenCalledWith(sent.url, { credentials: 'same-origin' });
+    expect(file.name).toBe('screen.png');
+    expect(file.type).toBe('image/png');
+  });
+
+  it('say which one could not be loaded', async () => {
+    const load = vi.fn(async () => new Response(null, { status: 404 }));
+
+    await expect(sentFiles([sent], load)).rejects.toThrow('The image screen.png could not be loaded.');
   });
 });

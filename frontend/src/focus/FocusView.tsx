@@ -1,14 +1,14 @@
 import { Archive, Bot, FolderGit2, History, MessageSquare, Plus, Square, SquarePen, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
-import { AgentConversation, type CommandsApi } from '../conversation/AgentConversation';
+import { AgentConversation, type CommandsApi, type QueuedMessageAction } from '../conversation/AgentConversation';
 import { AgentState } from '../conversation/AgentState';
 import type { ModelOption } from '../api/contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { QuestionReply } from '../conversation/PendingQuestion';
 import { ConversationHistory, type HistoryApi } from '../history/ConversationHistory';
 import type { AgentInspectorSession, InspectorAction } from '../inspector/state';
-import type { AgentNode } from '../types/canvas';
+import type { AgentNode, TimelineEntry } from '../types/canvas';
 import { currentTask } from '../runtime/presentation';
 import { isBusy, needsNewSession } from '../runtime/session';
 import { WorkspaceInfo } from '../workspace/WorkspaceInfo';
@@ -31,6 +31,7 @@ type FocusViewProps = {
   onRestoreWorkspace: (agentId: string) => void;
   onResolveApproval: (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => void;
   onResolveQuestion: (agentId: string, questionId: string, reply: QuestionReply) => Promise<boolean>;
+  onQueuedMessage: (agentId: string, entry: TimelineEntry, action: QueuedMessageAction) => void;
 };
 
 export function FocusView({
@@ -51,6 +52,7 @@ export function FocusView({
   onRestoreWorkspace,
   onResolveApproval,
   onResolveQuestion,
+  onQueuedMessage,
 }: FocusViewProps) {
   // Of one agent, so another one opens with its conversation.
   const [historyOf, setHistoryOf] = useState<string | null>(null);
@@ -109,6 +111,7 @@ export function FocusView({
         onResolveApproval={(approvalId, resolution) => onResolveApproval(agent.id, approvalId, resolution)}
         onAnswersChange={(questionId, drafts) => onAction({ type: 'set-answers', agentId: agent.id, questionId, drafts })}
         onResolveQuestion={(questionId, reply) => onResolveQuestion(agent.id, questionId, reply)}
+onQueuedMessage={(entry, action) => onQueuedMessage(agent.id, entry, action)}
       />}
     </div>
   );

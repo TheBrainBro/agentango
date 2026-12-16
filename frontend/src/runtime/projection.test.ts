@@ -204,3 +204,34 @@ describe('runtime projections', () => {
     });
   });
 });
+
+describe('queued messages', () => {
+  const entriesOf = (events: RuntimeEvent[]) => events.reduce(applyRuntimeEvent, fixtureAgents).find((agent) => agent.id === base.agentId)?.data.events ?? [];
+  const message = (eventId: string, content: string, queued = true): RuntimeEvent => ({ ...base, eventId, type: 'message.created', role: 'user', content, commandId: eventId, ...(queued ? { queued } : {}) });
+  const activity = (eventId: string): RuntimeEvent => ({ ...base, eventId, type: 'activity.reported', summary: eventId });
+
+  it('shows that a message waits until the agent receives it, where it receives it', () => {
+    const waiting = entriesOf([message('later', 'Later'), activity('working')]);
+    expect(waiting.map((entry) => [entry.id, entry.queue])).toEqual([['later', { status: 'queued' }], ['working', undefined]]);
+
+    const received = entriesOf([message('later', 'Later'), activity('working'), { ...base, eventId: 'change', type: 'message.status_changed', messageEventId: 'later', status: 'delivered' }]);
+    expect(received.map((entry) => [entry.id, entry.queue])).toEqual([['working', undefined], ['later', undefined]]);
+  });
+
+  it('says why the agent never received a message, and forgets one that the user withdrew', () => {
+    const entries = entriesOf([
+      message('stopped', 'Stopped'),
+      message('withdrawn', 'Withdrawn'),
+      { ...base, eventId: 'change-1', type: 'message.status_changed', messageEventId: 'stopped', status: 'discarded', reason: 'stopped' },
+      { ...base, eventId: 'change-2', type: 'message.status_changed', messageEventId: 'withdrawn', status: 'withdrawn' },
+    ]);
+
+    expect(entries.map((entry) => [entry.id, entry.queue])).toEqual([['stopped', { status: 'discarded', reason: 'stopped' }]]);
+  });
+
+  it('does not wait for a message sent while the agent was free, nor for one that was not loaded', () => {
+    const entries = entriesOf([message('now', 'Now', false), { ...base, eventId: 'change', type: 'message.status_changed', messageEventId: 'old', status: 'delivered' }]);
+
+    expect(entries.map((entry) => [entry.id, entry.queue])).toEqual([['now', undefined]]);
+  });
+});

@@ -12,6 +12,8 @@ from agents.models import (
     DataOrigin,
     Event,
     Message,
+    MessageRole,
+    MessageStatus,
     ProjectEventCursor,
     Question,
     QuestionStatus,
@@ -29,6 +31,17 @@ WITHOUT_PENDING_ANSWERS = {
 
 
 TOOL_STATUSES = {"completed", "failed", "rejected"}
+
+# What a message can have been before each of its statuses. The agent can receive a message and
+# lose it before its turn runs: the user stopped it, or the provider failed.
+PREVIOUS_MESSAGE_STATUSES = {
+    MessageStatus.DELIVERED: {MessageStatus.QUEUED},
+    MessageStatus.WITHDRAWN: {MessageStatus.QUEUED},
+    MessageStatus.DISCARDED: {MessageStatus.QUEUED, MessageStatus.DELIVERED},
+}
+
+# Why the agent never received a message that waited for it.
+DISCARD_REASONS = {"stopped", "failed", "cancelled", "restarted"}
 
 
 @dataclass(frozen=True)
@@ -129,10 +142,13 @@ def _apply_projection(event: Event):
             role=payload["role"],
             content=payload["content"],
             command_id=payload["commandId"],
+            status=_status_of_new_message(payload),
             created_at=event.occurred_at,
         )
         message.full_clean()
         message.save(force_insert=True)
+    elif event.type == "message.status_changed":
+        _change_message_status(event)
     elif event.type == "tool.completed":
         _require_payload(event, {"callId", "status", "output", "truncated"})
         if payload["status"] not in TOOL_STATUSES:
@@ -207,6 +223,39 @@ def _apply_projection(event: Event):
         question.resolved_at = event.occurred_at
         question.full_clean()
         question.save(update_fields=["status", "resolved_event", "resolved_at"])
+
+
+def _status_of_new_message(payload):
+    """A message that the user sends while the agent works waits for its turn."""
+    if payload.get("queued") is not True:
+        return MessageStatus.DELIVERED
+    if payload["role"] != MessageRole.USER:
+        raise ValidationError({"payload": "Only a message of the user can wait for its turn."})
+    return MessageStatus.QUEUED
+
+
+def _change_message_status(event: Event):
+    payload = event.payload
+    _require_payload(event, {"messageEventId", "status"})
+    status = payload["status"]
+    if status not in PREVIOUS_MESSAGE_STATUSES:
+        raise ValidationError({"payload": "Unknown message status."})
+    if status == MessageStatus.DISCARDED and payload.get("reason") not in DISCARD_REASONS:
+        raise ValidationError({"payload": "A discarded message needs a known reason."})
+    try:
+        message = Message.objects.select_for_update().get(
+            event_id=payload["messageEventId"],
+            project=event.project,
+            agent=event.agent,
+            session=event.session,
+            status__in=PREVIOUS_MESSAGE_STATUSES[status],
+        )
+    except (Message.DoesNotExist, ValidationError) as error:
+        raise ValidationError(
+            "The message was not found in this event scope, or it no longer waits."
+        ) from error
+    message.status = status
+    message.save(update_fields=["status"])
 
 
 def _require_payload(event: Event, required: set[str]):

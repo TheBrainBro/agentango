@@ -44,6 +44,8 @@ class FakeClaudeClient:
         self.options = options
         self.prompts = []
         self.interrupted = asyncio.Event()
+        # Ends the turn that waits without an interruption.
+        self.waiting_ends = asyncio.Event()
         self.disconnected = False
         self.models = []
         self.changes = []
@@ -79,9 +81,10 @@ class FakeClaudeClient:
     async def receive_response(self):
         prompt = self.prompts[-1]
         if prompt == "wait":
-            await self.interrupted.wait()
-            yield result(is_error=True)
-            return
+            await self.waiting_ends.wait()
+            if self.interrupted.is_set():
+                yield result(is_error=True)
+                return
         yield AssistantMessage(content=[TextBlock(text=f"Done: {prompt}")], model="mock")
         yield result()
 
@@ -94,6 +97,7 @@ class FakeClaudeClient:
 
     async def interrupt(self):
         self.interrupted.set()
+        self.waiting_ends.set()
         await asyncio.sleep(0.05)
 
     async def disconnect(self):
@@ -298,7 +302,7 @@ class ClaudeCodeProviderTests(TransactionTestCase):
             queued = asyncio.create_task(self.provider.send("second", "command-2", Preferences()))
             await asyncio.sleep(0.02)
             await self.provider.choose_preferences(AUTO_REVIEW)
-            await self.provider.stop()
+            self.provider.client.waiting_ends.set()
             await task
             await queued
 
@@ -542,6 +546,7 @@ class ClaudeCodeProviderTests(TransactionTestCase):
             if len(interrupts) == 1:
                 raise TimeoutError
             client.interrupted.set()
+            client.waiting_ends.set()
 
         async def scenario():
             task = asyncio.create_task(self.provider.start("wait", "command-1"))
@@ -560,6 +565,7 @@ class ClaudeCodeProviderTests(TransactionTestCase):
     def test_interruption_that_arrives_late_keeps_the_conversation(self):
         async def interruption_arrives():
             self.provider.client.interrupted.set()
+            self.provider.client.waiting_ends.set()
 
         self.stop_with_a_failed_interruption(interruption_arrives)
 

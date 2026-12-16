@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import uuid
 from contextlib import asynccontextmanager
 from dataclasses import replace
 
@@ -9,6 +10,7 @@ from django.utils import timezone
 from agents.models import CoordinationItem, CoordinationStatus, Session
 from agents.services.coordination import deliver, next_work
 from agents.services.event_writer import EventInput, append_events
+from agents.services.queued_messages import discard_messages, is_queued, receive_message
 from agents.services.workspace import resolve_codebase
 
 from .preferences import Preferences
@@ -91,6 +93,13 @@ class SessionProvider:
         self.on_work_waiting = None
         # Called with the item that began a turn, if any, and its command, after it ended well.
         self.on_turn_completed = None
+        # Instructions that wait for the turn lock, counted before they record their message.
+        self.sends_waiting = 0
+        # The event ids of the messages that wait for their turn, and of the ones that the agent
+        # received for a turn that has not run yet.
+        self.waiting_messages = set()
+        # The ones that Stop, a failure or the end of the conversation took out of the queue.
+        self.dropped_messages = set()
 
     async def start(self, instruction, command_id, resume_id=None, item_id=None, attachments=()):
         """Open the conversation with an instruction, or with the work of another agent.
@@ -134,30 +143,54 @@ class SessionProvider:
     async def send(self, instruction, command_id, preferences, item_id=None, attachments=()):
         """Record the instruction now and run it when the current turn ends.
 
-        `preferences` are the ones the agent has when the instruction is sent. The approvals can
-        still change while it waits. The work of another agent, `item_id`, stays pending until its
-        turn begins."""
-        if item_id is None:
-            await self._events(self._message("user", instruction, command_id, attachments))
-        async with self._turn_slot():
-            if item_id is not None and (self.finished or not await self._still_waits(item_id)):
-                return
-            if self.finished:
-                # The turn before this one, or the reconnection, failed and ended the process.
-                await self._events(
-                    self._activity("The agent did not receive a queued message. Send it again.")
+        A message that has to wait is recorded as queued, until its turn begins. `preferences` are
+        the ones the agent has when the instruction is sent. The approvals can still change while
+        it waits. The work of another agent, `item_id`, stays pending until its turn begins."""
+        message_id = None
+        # Before anything waits, so a message that comes after another one waits for it too.
+        queued = self.turn_lock.locked() or self.sends_waiting > 0
+        self.sends_waiting += 1
+        waiting = True
+        try:
+            if item_id is None:
+                message = self._message("user", instruction, command_id, attachments, queued=queued)
+                if queued:
+                    message_id = message.event_id
+                    self.waiting_messages.add(message_id)
+                await self._events(message)
+            async with self._turn_slot():
+                self.sends_waiting -= 1
+                waiting = False
+                await self._queued_turn(
+                    instruction, command_id, preferences, item_id, attachments, message_id
                 )
-                return
-            if self.cancelled:
-                return
-            try:
-                await self._events(self._status("running"))
-                if self.asleep:
-                    await self._wake(preferences)
-                await self._use_preferences(preferences)
-                await self._run_instruction(instruction, command_id, item_id, attachments)
-            except Exception as error:
-                await self._fail(error)
+        finally:
+            if waiting:
+                self.sends_waiting -= 1
+            self.waiting_messages.discard(message_id)
+
+    async def _queued_turn(
+        self, instruction, command_id, preferences, item_id, attachments, message_id
+    ):
+        if item_id is not None and (self.finished or not await self._still_waits(item_id)):
+            return
+        if self.finished:
+            # The turn before this one, or the reconnection, failed and ended the process.
+            await self._drop_waiting_messages("failed")
+            return
+        if self.cancelled:
+            return
+        if message_id is not None and not await self._still_queued(message_id):
+            # The user withdrew it, or Stop took it out of the queue.
+            return
+        try:
+            await self._events(self._status("running"))
+            if self.asleep:
+                await self._wake(preferences)
+            await self._use_preferences(preferences)
+            await self._run_instruction(instruction, command_id, item_id, attachments, message_id)
+        except Exception as error:
+            await self._fail(error)
 
     async def choose_preferences(self, preferences):
         """The user changed the preferences of the agent.
@@ -253,6 +286,48 @@ class SessionProvider:
             # The turn already ended well, and the work still waits.
             logger.exception("Could not look for the work of agent %s", self.agent_id)
 
+    async def _still_queued(self, message_id):
+        if message_id in self.dropped_messages:
+            return False
+        return await sync_to_async(is_queued)(message_id)
+
+    async def _receive_message(self, message_id):
+        """Take the message out of the queue, unless the user withdrew it in the meantime."""
+        if message_id in self.dropped_messages:
+            return False
+        return await sync_to_async(receive_message)(
+            project_id=self.project_id,
+            agent_id=self.agent_id,
+            session_id=self.session_id,
+            event_id=message_id,
+        )
+
+    async def _drop_waiting_messages(self, reason):
+        await self._discard_messages(self._take_waiting_messages(), reason)
+
+    def _take_waiting_messages(self):
+        """Take the messages that wait out of the queue. Nothing that waits runs after this, even
+        before the record says so."""
+        dropped = list(self.waiting_messages)
+        self.dropped_messages.update(dropped)
+        self.waiting_messages.clear()
+        return dropped
+
+    async def _discard_messages(self, dropped, reason):
+        if not dropped:
+            return
+        try:
+            await sync_to_async(discard_messages)(
+                project_id=self.project_id,
+                agent_id=self.agent_id,
+                session_id=self.session_id,
+                reason=reason,
+                event_ids=dropped,
+            )
+        except Exception:
+            # They do not run anyway. A restart of the backend records them.
+            logger.exception("Could not discard the queued messages of session %s", self.session_id)
+
     async def _still_waits(self, item_id):
         return await CoordinationItem.objects.filter(
             id=item_id, status=CoordinationStatus.PENDING
@@ -324,11 +399,16 @@ class SessionProvider:
                 self._activity(f"{self.name} closed on its own. Your next message opens it again.")
             )
 
-    async def _run_instruction(self, instruction, command_id, item_id, attachments=()):
+    async def _run_instruction(
+        self, instruction, command_id, item_id, attachments=(), message_id=None
+    ):
         """Run a turn with the instruction and what other agents sent.
 
         Receiving it is the last thing that takes time, so what the user stops before is still
-        pending."""
+        pending. `message_id` is the event of the message, if it waited for its turn."""
+        if message_id is not None and not await self._receive_message(message_id):
+            await self._events(self._status("waiting_for_input"))
+            return
         # A command of the provider only works alone, at the beginning of the message.
         alone = item_id is None and instruction.startswith("/")
         if not (alone or self.stopping or self.cancelled):
@@ -344,15 +424,17 @@ class SessionProvider:
             instruction = "\n\n".join([*received, *([instruction] if instruction else [])])
         # Nothing can wait between these two, or a change in the middle would be lost.
         await self._use_preferences()
-        await self._turn(instruction, command_id, item_id, attachments)
+        await self._turn(instruction, command_id, item_id, attachments, message_id)
 
-    async def _turn(self, instruction, command_id, item_id=None, attachments=()):
+    async def _turn(self, instruction, command_id, item_id=None, attachments=(), message_id=None):
         """Run the turn, unless the user ended it while the provider was getting ready."""
         if self.cancelled:
             return
-        if self.stopping:
+        if self.stopping or message_id in self.dropped_messages:
             await self._events(self._status("waiting_for_input"))
             return
+        # From here on, Stop interrupts the turn instead of discarding its message.
+        self.waiting_messages.discard(message_id)
         self.turn_running = True
         self.has_history = True
         try:
@@ -380,7 +462,10 @@ class SessionProvider:
             return
         if not self.stopping:
             self.stopping = True
+            # Before anything waits: the turn can end meanwhile, and the next message would begin.
+            dropped = self._take_waiting_messages()
             await self._events(self._activity("You stopped the agent."))
+            await self._discard_messages(dropped, "stopped")
         await self._stop_running_turn()
 
     async def _stop_running_turn(self):
@@ -403,6 +488,7 @@ class SessionProvider:
         # From here on, what the interrupted turn still reports is discarded.
         self.cancelled = True
         self._stop_idle_timer()
+        await self._drop_waiting_messages("cancelled")
         if not self.asleep:
             try:
                 await asyncio.wait_for(self._interrupt(), timeout=INTERRUPT_TIMEOUT_SECONDS)
@@ -471,6 +557,8 @@ class SessionProvider:
             # Also when the failure could not be saved, or the session would look connected until
             # the backend restarts.
             self.finished = True
+            if not self.cancelled:
+                await self._drop_waiting_messages("failed")
 
     async def _record_failure(self, error):
         if not self.finished:
@@ -497,7 +585,7 @@ class SessionProvider:
         self._stop_idle_timer()
         await self._close()
 
-    def _message(self, role, content, command_id=None, attachments=()):
+    def _message(self, role, content, command_id=None, attachments=(), queued=False):
         payload = {
             "role": role,
             "content": content,
@@ -505,11 +593,15 @@ class SessionProvider:
         }
         if attachments:
             payload["attachments"] = [attachment.describe() for attachment in attachments]
+        if queued:
+            payload["queued"] = True
         return EventInput(
             type="message.created",
             occurred_at=timezone.now(),
             command_id=str(command_id) if command_id and role == "user" else "",
             payload=payload,
+            # The status of a queued message refers to it.
+            event_id=uuid.uuid4(),
         )
 
     def _activity(self, summary, tool=None):

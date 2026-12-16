@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { TimelineEntry, ToolKind, ToolResult } from '../types/canvas';
 import { TimelineItem } from './TimelineItem';
@@ -77,5 +77,38 @@ describe('Timeline item', () => {
 
     expect(container.querySelector('details')).not.toHaveAttribute('open');
     expect(screen.getAllByText('I look at the tests first.')).toHaveLength(1);
+  });
+});
+
+describe('A message that the agent has not received', () => {
+  const queued: TimelineEntry = { id: 'm', type: 'user', content: 'Also check the tests', queue: { status: 'queued' } };
+
+  it('can be edited or removed while it waits', () => {
+    const onEdit = vi.fn();
+    const onRemove = vi.fn();
+    const { container } = render(<ol><TimelineItem entry={queued} onEdit={onEdit} onRemove={onRemove} /></ol>);
+
+    expect(screen.getByText('Waiting for the agent to finish')).toBeInTheDocument();
+    expect(container.querySelector('.is-queued')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+
+    expect(onRemove).toHaveBeenCalledWith(queued);
+    expect(onEdit).toHaveBeenCalledWith(queued);
+  });
+
+  it('says why it was not sent, and can only go back to the composer', () => {
+    const discarded: TimelineEntry = { ...queued, queue: { status: 'discarded', reason: 'stopped' } };
+    render(<ol><TimelineItem entry={discarded} onEdit={vi.fn()} onRemove={vi.fn()} /></ol>);
+
+    expect(screen.getByText('Not sent: you stopped the agent')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit and send' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
+  });
+
+  it('offers nothing where it cannot be changed, as in the history', () => {
+    render(<ol><TimelineItem entry={queued} /></ol>);
+
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });

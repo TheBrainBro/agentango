@@ -150,6 +150,17 @@ session that was working or waiting for the user becomes `disconnected`, its app
 questions are cancelled, and it waits for the user: continuing alone could repeat a command. If the provider had
 not given the conversation an id yet, the session fails.
 
+A message that the user sends while the agent works is recorded at once with `queued: true`, and waits
+for the turn lock of its provider in memory. `services/queued_messages.py` changes its status, always with
+a `message.status_changed` event, and `Message.status` follows those events. Just before its turn, the
+provider marks the message `delivered` in a transaction that first checks that it still waits, and the
+user withdraws it in another one that checks the same. Only one of the two wins, and a withdrawn message
+never runs. Stop, a failed turn and the end of the conversation take the messages that wait out of the
+queue at once, so none of them begins afterwards, and record them as `discarded` with the reason. The
+queue lives in memory, so `runtime/recovery.py` discards what waited when the backend restarted. A
+message sent after Stop runs as usual. The work of other agents does not use this queue: it stays a
+pending coordination item until its turn begins.
+
 Stopping an agent interrupts its turn and the session goes back to `waiting_for_input`. Codex leaves the
 command of that turn running, so its process closes too and the next message opens it again. Cancelling
 ends the session, so the next message starts a conversation without the previous context.

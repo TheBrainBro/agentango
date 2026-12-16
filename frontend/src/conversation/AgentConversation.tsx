@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
 import { currentEntries, progressLabel } from '../runtime/presentation';
 import { needsNewSession } from '../runtime/session';
-import type { AgentNode } from '../types/canvas';
+import type { AgentNode, TimelineEntry } from '../types/canvas';
 import type { AgentangoApi } from '../api/client';
 import type { ModelOption } from '../api/contracts';
 import { preferencesOf, type AgentPreferences } from '../preferences/preferences';
@@ -11,6 +11,8 @@ import type { AnswerDraft } from './answers';
 import { PendingApproval } from './PendingApproval';
 import { PendingQuestion, type QuestionReply } from './PendingQuestion';
 import { TimelineItem } from './TimelineItem';
+
+export type QueuedMessageAction = 'edit' | 'remove';
 
 export type CommandsApi = Pick<AgentangoApi, 'agentCommands'>;
 
@@ -29,6 +31,8 @@ type AgentConversationProps = {
   onResolveApproval: (approvalId: string, resolution: 'approved' | 'rejected') => void;
   onAnswersChange: (questionId: string, drafts: AnswerDraft[]) => void;
   onResolveQuestion: (questionId: string, reply: QuestionReply) => Promise<boolean>;
+  /** For a message that the agent has not received. */
+  onQueuedMessage?: (entry: TimelineEntry, action: QueuedMessageAction) => void;
 };
 
 const BOTTOM_TOLERANCE_PX = 40;
@@ -49,14 +53,22 @@ export function AgentConversation({
   onResolveApproval,
   onAnswersChange,
   onResolveQuestion,
+  onQueuedMessage,
 }: AgentConversationProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const highlightedRef = useRef<HTMLElement & HTMLFormElement>(null);
   const followsLatest = useRef(true);
   const approvals = agent.data.actions?.filter((action) => action.kind === 'approval' && action.resolvable) ?? [];
   const questions = agent.data.actions?.filter((action) => action.kind === 'question') ?? [];
-  const visibleEntries = currentEntries(agent.data);
+  const entries = currentEntries(agent.data);
+  // The messages that wait go below what the agent is doing, because they come after it.
+  const visibleEntries = entries.filter((entry) => entry.queue?.status !== 'queued');
+  const waiting = entries.filter((entry) => entry.queue?.status === 'queued');
   const progress = progressLabel(agent.data, visibleEntries.at(-1));
+  const messageActions = onQueuedMessage && {
+    onEdit: (entry: TimelineEntry) => onQueuedMessage(entry, 'edit'),
+    onRemove: (entry: TimelineEntry) => onQueuedMessage(entry, 'remove'),
+  };
 
   useLayoutEffect(() => {
     followsLatest.current = true;
@@ -66,7 +78,7 @@ export function AgentConversation({
   useLayoutEffect(() => {
     const scroller = scrollRef.current;
     if (scroller && followsLatest.current) scroller.scrollTop = scroller.scrollHeight;
-  }, [agent.id, visibleEntries.length, progress]);
+  }, [agent.id, entries.length, progress]);
 
   // An approval, a question, a taller composer or a smaller window make the timeline shorter without scrolling it.
   useLayoutEffect(() => {
@@ -106,10 +118,15 @@ export function AgentConversation({
       >
         <div className="conversation-column">
           <ol className="activity-timeline">
-            {visibleEntries.map((entry) => <TimelineItem key={entry.id} entry={entry} />)}
-            {visibleEntries.length === 0 && !progress && <li className="empty-state">{agent.data.historyMissing ? 'Loading the conversation…' : 'No activity yet.'}</li>}
+            {visibleEntries.map((entry) => <TimelineItem key={entry.id} entry={entry} {...messageActions} />)}
+            {entries.length === 0 && !progress && <li className="empty-state">{agent.data.historyMissing ? 'Loading the conversation…' : 'No activity yet.'}</li>}
           </ol>
           {progress && <p className="progress-indicator"><span>{progress}</span></p>}
+          {waiting.length > 0 && (
+            <ol className="activity-timeline queued-messages" aria-label="Messages waiting for the agent">
+              {waiting.map((entry) => <TimelineItem key={entry.id} entry={entry} {...messageActions} />)}
+            </ol>
+          )}
         </div>
       </div>
       <div className="conversation-dock">

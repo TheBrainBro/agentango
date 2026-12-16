@@ -56,6 +56,8 @@ export class AgentangoApi {
       cursor = page.nextCursor;
     }
   }
+  /** `messageEventId` is the `message.created` event of a message that waits for its turn. */
+  withdrawMessage(projectId: string, sessionId: string, messageEventId: string, commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/messages/${messageEventId}/withdraw/`, { commandId }); }
   stop(projectId: string, sessionId: string): Promise<void> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/stop/`, {}); }
   cancel(projectId: string, sessionId: string, commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/cancel/`, { commandId }); }
   resolveApproval(projectId: string, approvalId: string, resolution: 'approved' | 'rejected', commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/approvals/${approvalId}/resolve/`, { resolution, commandId }); }

@@ -1,5 +1,5 @@
 import type { Edge, Node } from '@xyflow/react';
-import type { DataOrigin, ReceivedItem, RuntimeStatus } from '../runtime/contract';
+import type { DataOrigin, DiscardReason, ReceivedItem, RuntimeStatus } from '../runtime/contract';
 
 export type AgentProvider = 'Claude Code' | 'Codex' | 'Simulator';
 export type AgentStatus = 'Working' | 'Blocked' | 'Idle';
@@ -47,7 +47,11 @@ export type TimelineEntry = {
   received?: ReceivedItem;
   /** The images that the user sent with this message. */
   attachments?: SentImage[];
+  /** A message of the user that the agent has not received: it waits for its turn, or it never will. */
+  queue?: QueuedState;
 };
+
+export type QueuedState = { status: 'queued' } | { status: 'discarded'; reason: DiscardReason };
 
 export type SentImage = { id: string; name: string; url: string };
 
