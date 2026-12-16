@@ -40,6 +40,9 @@ export type RuntimeSession = {
 /** An image that the user sent with a message. */
 export type MessageAttachment = { id: string; name: string; mediaType: string; size: number };
 
+/** Why the agent never received a message that waited for its turn. */
+export type DiscardReason = 'stopped' | 'failed' | 'cancelled' | 'restarted';
+
 type EventBase = {
   schemaVersion: 1;
   eventId: string;
@@ -56,7 +59,10 @@ export type RuntimeEvent =
   | (EventBase & { type: 'session.started'; provider: string })
   | (EventBase & { type: 'session.resumed' })
   | (EventBase & { type: 'session.status_changed'; status: RuntimeStatus })
-  | (EventBase & { type: 'message.created'; role: 'user' | 'assistant' | 'system'; content: string; commandId: string; coordination?: ReceivedItem; attachments?: MessageAttachment[] })
+  // `queued`: the user sent it while the agent worked, and it waits for its turn.
+  | (EventBase & { type: 'message.created'; role: 'user' | 'assistant' | 'system'; content: string; commandId: string; coordination?: ReceivedItem; attachments?: MessageAttachment[]; queued?: boolean })
+  // What happened to a queued message. `messageEventId` is its `message.created` event.
+  | (EventBase & { type: 'message.status_changed'; messageEventId: string } & ({ status: 'delivered' | 'withdrawn' } | { status: 'discarded'; reason: DiscardReason }))
   | (EventBase & { type: 'activity.reported'; summary: string; tool?: ToolCall; callId?: string; output?: string; truncated?: boolean })
   | (EventBase & { type: 'tool.completed'; callId: string } & ToolResult)
   | (EventBase & { type: 'approval.requested'; approvalId: string; title: string; summary: string; tool?: ToolCall })
@@ -102,6 +108,7 @@ export type SessionCommandInput = {
 };
 
 export type SendInstructionInput = SessionCommandInput & { instruction: string; attachments?: File[] };
+export type WithdrawMessageInput = SessionCommandInput & { messageEventId: string };
 export type ApprovalResponseInput = SessionCommandInput & {
   approvalId: string;
   resolution: 'approved' | 'rejected';
@@ -129,4 +136,6 @@ export interface AgentRuntimeAdapter {
   cancel(input: SessionCommandInput): Promise<void>;
   respondToApproval(input: ApprovalResponseInput): Promise<void>;
   respondToQuestion(input: QuestionResponseInput): Promise<void>;
+  /** Takes back a message that still waits for its turn. */
+  withdrawMessage(input: WithdrawMessageInput): Promise<void>;
 }

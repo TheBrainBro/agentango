@@ -37,14 +37,15 @@ Paths after `projects/{id}/` only return data of that project.
 | `POST projects/{id}/agents/{id}/workspace/restore/` | Create again the worktree of an agent whose folder was deleted. Returns the same as `workspace/` |
 | `GET, POST projects/{id}/sessions/` | List sessions, or start one with `agentId`, `instruction`, `commandId` and optional [images](#images). The ones of the list have `firstMessage`, the beginning of what the user asked first. Filters: `agentId`, `status` |
 | `GET projects/{id}/sessions/{id}/` | One session |
-| `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction`, `commandId` and optional [images](#images). Reconnects the session if its process ended, with the backend or after a failure |
+| `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction`, `commandId` and optional [images](#images). Reconnects the session if its process ended, with the backend or after a failure. While the agent works, the message [waits for its turn](#queued-messages) |
+| `POST projects/{id}/sessions/{id}/messages/{eventId}/withdraw/` | Take back a [queued message](#queued-messages), with `commandId`. `eventId` is its `message.created` event. Returns 422 once the agent received it |
 | `POST projects/{id}/sessions/{id}/resume/` | Reconnect a session, also one that ended, with `instruction`, `commandId` and optional [images](#images) |
 | `GET projects/{id}/attachments/{id}/` | The file of an image that the user sent |
 | `POST projects/{id}/sessions/{id}/reopen/` | Make a session that ended the current one of its agent, and close the one it had. Fails while the agent works. The session waits for the next instruction, which reconnects it |
-| `POST projects/{id}/sessions/{id}/stop/` | Stop what the agent is doing and keep the conversation |
+| `POST projects/{id}/sessions/{id}/stop/` | Stop what the agent is doing and keep the conversation. The [queued messages](#queued-messages) do not run |
 | `POST projects/{id}/sessions/{id}/cancel/` | End the conversation, with `commandId` |
 | `GET projects/{id}/events/` | Events after `afterProjectSequence`, with `nextCursor`. Filters: `agentId`, `sessionId`, `type` |
-| `GET projects/{id}/messages/` | Messages after `afterProjectSequence`. Filters: `agentId`, `sessionId` |
+| `GET projects/{id}/messages/` | Messages after `afterProjectSequence`, with their `status`. Filters: `agentId`, `sessionId` |
 | `GET projects/{id}/approvals/` | Approvals. Filters: `pending=true`, `agentId`, `sessionId` |
 | `POST projects/{id}/approvals/{id}/resolve/` | Answer with `resolution` (`approved` or `rejected`) and `commandId` |
 | `POST projects/{id}/questions/{id}/resolve/` | Answer with `resolution` (`answered` or `skipped`), `commandId` and, to answer, `answers`: a list of texts for each question, in order |
@@ -127,7 +128,8 @@ and `type`, plus the fields of its type:
 | `session.resumed`, `session.completed`, `session.cancelled` | |
 | `session.status_changed` | `status` |
 | `session.failed` | `code`, `message`, `recoverable` |
-| `message.created` | `role`, `content`, `attachments` (`id`, `name`, `mediaType`, `size`) when the user sent images, and `coordination` (`itemId`, `kind`, `senderName`, `requestedBy`, `senderRequest`, `senderResponse`) when another agent sent it |
+| `message.created` | `role`, `content`, `attachments` (`id`, `name`, `mediaType`, `size`) when the user sent images, `coordination` (`itemId`, `kind`, `senderName`, `requestedBy`, `senderRequest`, `senderResponse`) when another agent sent it, and `queued: true` when it waits for its turn |
+| `message.status_changed` | `messageEventId`, the `message.created` event of a queued message, `status` (`delivered`, `withdrawn` or `discarded`) and, when it is `discarded`, `reason` (`stopped`, `failed`, `cancelled` or `restarted`) |
 | `activity.reported` | `summary`, and `tool` and `callId` when the agent used one. The reasoning has `tool`, `output` and `truncated` |
 | `tool.completed` | `callId`, `status` (`completed`, `failed` or `rejected`), `output`, `truncated` |
 | `approval.requested` | `approvalId`, `title`, `summary`, `tool` |
@@ -162,6 +164,21 @@ The process of an idle session closes after a while, or can end on its own. The 
 `waiting_for_input`, and the next instruction opens the conversation again. Claude Code can begin a turn
 by itself, when something that it left in the background ends: the session goes to `running` without a
 new message.
+
+### Queued messages
+
+A message that the user sends while the agent works waits for the turn to end. Its `message.created`
+has `queued: true`, and later one `message.status_changed` says what happened to it:
+
+- `delivered`: its turn began and the agent received it.
+- `withdrawn`: the user took it back with `withdraw/`.
+- `discarded`: the agent will never receive it. `reason` says why: the user stopped the agent
+  (`stopped`), the agent failed before its turn (`failed`), the conversation ended (`cancelled`) or
+  Agentango restarted (`restarted`).
+
+A message sent while the agent is free, or one that answers a question, never waits and has neither.
+`GET messages/` gives the same `status`: `queued`, `delivered`, `withdrawn` or `discarded`. The work of
+another agent does not wait here: it stays a pending [coordination item](coordination.md) until its turn.
 
 Session statuses: `starting`, `running`, `waiting_for_input`, `waiting_for_approval`,
 `cancelling`, `cancelled`, `completed`, `failed` and `disconnected`. A `disconnected` session lost its

@@ -57,8 +57,16 @@ function applyEvent(current: AgentData, event: RuntimeEvent): AgentData {
   if (event.type === 'message.created' && event.role === 'user' && !data.historyMissing && !data.events.some((entry) => entry.type === 'user')) data.task = event.content;
   if (event.type === 'message.created') {
     const attachments = event.attachments?.map(({ id, name }) => ({ id, name, url: attachmentUrl(event.projectId, id) }));
-    appendEntry(data, { id: event.eventId, type: event.role === 'user' ? 'user' : 'assistant', content: event.content, received: event.coordination, ...(attachments?.length ? { attachments } : {}) });
+    appendEntry(data, {
+      id: event.eventId,
+      type: event.role === 'user' ? 'user' : 'assistant',
+      content: event.content,
+      received: event.coordination,
+      ...(attachments?.length ? { attachments } : {}),
+      ...(event.queued ? { queue: { status: 'queued' } } : {}),
+    });
   }
+  if (event.type === 'message.status_changed') applyMessageStatus(data, event);
   if (event.type === 'activity.reported') {
     appendEntry(data, {
       id: event.eventId,
@@ -151,6 +159,18 @@ export function questionAction({ id, questions }: Pick<ApiQuestion, 'id' | 'ques
 
 function questionEntry(id: string, question: QuestionRecord): TimelineEntry {
   return { id, type: 'question', content: question.questions.map((item) => item.question).join('\n'), question };
+}
+
+/** A queued message goes where the agent received it, or where it learned that it never will. One
+ * that the user withdrew leaves the conversation. */
+function applyMessageStatus(data: AgentData, event: Extract<RuntimeEvent, { type: 'message.status_changed' }>): void {
+  // The message can be older than the events that were loaded.
+  const message = data.events.find((entry) => entry.id === event.messageEventId);
+  if (!message) return;
+  data.events = data.events.filter((entry) => entry !== message);
+  const { queue: _queue, ...received } = message;
+  if (event.status === 'discarded') appendEntry(data, { ...received, queue: { status: 'discarded', reason: event.reason } });
+  else if (event.status === 'delivered') appendEntry(data, received);
 }
 
 function callKey(sessionId: string, callId: string): string {

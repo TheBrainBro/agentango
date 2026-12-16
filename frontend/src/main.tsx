@@ -43,7 +43,9 @@ import {
   emptyAgentDraft,
   type AgentDraft,
 } from './agents/creation';
+import type { QueuedMessageAction } from './conversation/AgentConversation';
 import type { QuestionReply } from './conversation/PendingQuestion';
+import { sentFiles } from './conversation/attachments';
 import { FocusView } from './focus/FocusView';
 import { selectFocusAgent } from './focus/selection';
 import { getInboxItems } from './inbox/actions';
@@ -65,7 +67,7 @@ import { ProjectDialog, type ProjectDraft } from './projects/ProjectDialog';
 import { ALL_PROJECTS, ProjectList } from './projects/ProjectList';
 import { loadProjectOrder, saveProjectOrder, sortProjects } from './projects/order';
 import { normalizeTheme, type Theme } from './theme';
-import type { AgentEdge, AgentNode, AgentWorkspace } from './types/canvas';
+import type { AgentEdge, AgentNode, AgentWorkspace, TimelineEntry } from './types/canvas';
 import { nodeFromApi, nodesFromBootstrap } from './runtime/bootstrap';
 import { applyReopenedSession, applyRuntimeEvent, applyStartedSession } from './runtime/projection';
 import { useMissingHistory } from './runtime/useMissingHistory';
@@ -716,6 +718,29 @@ function App() {
     }
   };
 
+  /** Takes back a message that waits for its turn, and with `edit` puts it in the composer again.
+   * A message that the agent will never receive can only go back to the composer. */
+  const changeQueuedMessage = async (agentId: string, entry: TimelineEntry, action: QueuedMessageAction) => {
+    const target = nodes.find((node) => node.id === agentId);
+    if (!target?.data.sessionId) return;
+    setRuntimeError(null);
+    const editing = getInspectorSession(inspectorState, agentId);
+    if (action === 'edit' && (editing.instructionDraft || editing.attachmentDraft.length > 0)) {
+      setRuntimeError('Send or clear the message that you are writing before you edit this one.');
+      return;
+    }
+    try {
+      // Before it is withdrawn, so a message whose images cannot be read stays as it is.
+      const attachments = action === 'edit' ? await sentFiles(entry.attachments ?? []) : [];
+      if (entry.queue?.status === 'queued') {
+        await runtime.withdrawMessage({ projectId: target.data.project, agentId, sessionId: target.data.sessionId, commandId: crypto.randomUUID(), messageEventId: entry.id });
+      }
+      if (action === 'edit') dispatchInspector({ type: 'restore-instruction', agentId, value: entry.content, attachments });
+    } catch (error: unknown) {
+      setRuntimeError(runtimeErrorMessage(error));
+    }
+  };
+
   const resolveApproval = (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => {
     const target = nodes.find((node) => node.id === agentId);
     if (!target?.data.sessionId) return;
@@ -829,6 +854,7 @@ function App() {
             onDelete={setDeletingAgent}
             onRestoreWorkspace={restoreWorkspace}
             onResolveApproval={resolveApproval}
+            onQueuedMessage={changeQueuedMessage}
             onResolveQuestion={resolveQuestion}
           />
         ) : (
@@ -885,6 +911,7 @@ function App() {
           onDelete={setDeletingAgent}
           onRestoreWorkspace={restoreWorkspace}
           onResolveApproval={resolveApproval}
+          onQueuedMessage={changeQueuedMessage}
           onResolveQuestion={resolveQuestion}
           onOpenFocus={() => {
             setSelected(agent.id);

@@ -6,8 +6,9 @@ from django.db.models import Q
 from django.utils import timezone
 
 from agents.mcp.connections import connections
-from agents.models import DataOrigin, RuntimeStatus, Session
+from agents.models import DataOrigin, Message, MessageStatus, RuntimeStatus, Session
 from agents.services.event_writer import EventInput, append_events
+from agents.services.queued_messages import discard_messages
 
 from .processes import end_orphan_processes
 from .service import deliver_all_work
@@ -40,6 +41,18 @@ def recover_interrupted_sessions():
                 session_id=session.id,
                 events=_closing_events(session),
             )
+    # Their turns waited in the memory of the backend that stopped.
+    queued = Message.objects.filter(
+        status=MessageStatus.QUEUED, session__origin=DataOrigin.LIVE
+    ).values_list("project_id", "agent_id", "session_id")
+    for project_id, agent_id, session_id in set(queued):
+        if supervisor.get(session_id) is None:
+            discard_messages(
+                project_id=project_id,
+                agent_id=agent_id,
+                session_id=session_id,
+                reason="restarted",
+            )
 
 
 def _closing_events(session):
@@ -69,10 +82,7 @@ def _closing_events(session):
             ),
             status(RuntimeStatus.FAILED),
         ]
-    summary = (
-        "Agentango restarted while the agent was working. Send a message to continue. "
-        "If another message was waiting for it, send it again too."
-    )
+    summary = "Agentango restarted while the agent was working. Send a message to continue."
     return [
         EventInput(type="activity.reported", occurred_at=now, payload={"summary": summary}),
         status(RuntimeStatus.DISCONNECTED),

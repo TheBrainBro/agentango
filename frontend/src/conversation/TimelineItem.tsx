@@ -1,6 +1,7 @@
 import { Activity, ChevronRight, CircleAlert, CircleHelp, MessageSquare, PackageOpen, type LucideIcon } from 'lucide-react';
 
 import { entryLabel } from '../runtime/presentation';
+import type { DiscardReason } from '../runtime/contract';
 import type { QuestionRecord, TimelineEntry, ToolKind, ToolResult } from '../types/canvas';
 import { itemText } from '../coordination/items';
 import { SenderTurn } from '../coordination/SenderTurn';
@@ -13,7 +14,13 @@ function entryIcon({ type, tool }: TimelineEntry): LucideIcon {
   return (tool && toolIcons[tool.kind]) ?? Activity;
 }
 
-export function TimelineItem({ entry }: { entry: TimelineEntry }) {
+/** What the user can do with a message that the agent has not received. Without them it only says so. */
+export type QueuedMessageActions = {
+  onEdit?: (entry: TimelineEntry) => void;
+  onRemove?: (entry: TimelineEntry) => void;
+};
+
+export function TimelineItem({ entry, onEdit, onRemove }: { entry: TimelineEntry } & QueuedMessageActions) {
   const label = entryLabel(entry);
   if (entry.received) {
     return (
@@ -27,17 +34,30 @@ export function TimelineItem({ entry }: { entry: TimelineEntry }) {
       </li>
     );
   }
+  if (entry.type === 'user' && entry.queue) {
+    const { queue } = entry;
+    return (
+      <li className={`timeline-entry is-user is-${queue.status}`}>
+        <div className="user-message">
+          <span className="sr-only">{label}: </span>
+          {entry.attachments?.length ? <SentImages entry={entry} /> : null}
+          <p>{entry.content}</p>
+          <div className="queued-note">
+            <span>{queue.status === 'queued' ? 'Waiting for the agent to finish' : discardNotes[queue.reason]}</span>
+            {onEdit && <button type="button" className="text-button" onClick={() => onEdit(entry)}>{queue.status === 'queued' ? 'Edit' : 'Edit and send'}</button>}
+            {onRemove && queue.status === 'queued' && <button type="button" className="text-button" onClick={() => onRemove(entry)}>Remove</button>}
+          </div>
+        </div>
+      </li>
+    );
+  }
   if (entry.type === 'user') {
     if (!entry.attachments?.length) return <li className="timeline-entry is-user"><span className="sr-only">{label}: </span><p>{entry.content}</p></li>;
     return (
       <li className="timeline-entry is-user">
         <div className="user-message">
           <span className="sr-only">{label}: </span>
-          <ul className="message-images" aria-label="Attached images">
-            {entry.attachments.map((image) => (
-              <li key={image.id}><a href={image.url} target="_blank" rel="noreferrer" title={image.name}><img src={image.url} alt={image.name} loading="lazy" /></a></li>
-            ))}
-          </ul>
+          <SentImages entry={entry} />
           <p>{entry.content}</p>
         </div>
       </li>
@@ -62,6 +82,23 @@ export function TimelineItem({ entry }: { entry: TimelineEntry }) {
           : entry.type === 'assistant' ? <Markdown text={entry.content} /> : <span>{entry.content}</span>}
       </div>
     </li>
+  );
+}
+
+const discardNotes: Record<DiscardReason, string> = {
+  stopped: 'Not sent: you stopped the agent',
+  failed: 'Not sent: the agent stopped with an error',
+  cancelled: 'Not sent: the conversation ended',
+  restarted: 'Not sent: Agentango restarted',
+};
+
+function SentImages({ entry }: { entry: TimelineEntry }) {
+  return (
+    <ul className="message-images" aria-label="Attached images">
+      {entry.attachments?.map((image) => (
+        <li key={image.id}><a href={image.url} target="_blank" rel="noreferrer" title={image.name}><img src={image.url} alt={image.name} loading="lazy" /></a></li>
+      ))}
+    </ul>
   );
 }
 

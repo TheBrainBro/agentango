@@ -1,3 +1,5 @@
+import type { SentImage } from '../types/canvas';
+
 /** The images a message can carry. The backend checks the same limits and has the last word. */
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 export const MAX_ATTACHMENTS = 10;
@@ -23,4 +25,14 @@ export function addAttachments(current: File[], added: File[]): { attachments: F
 
 function totalSize(files: File[]): number {
   return files.reduce((total, file) => total + file.size, 0);
+}
+
+/** The images of a message that was sent, as files to send again. */
+export async function sentFiles(images: SentImage[], load: typeof fetch = fetch): Promise<File[]> {
+  return Promise.all(images.map(async (image) => {
+    const response = await load(image.url, { credentials: 'same-origin' });
+    if (!response.ok) throw new Error(`The image ${image.name} could not be loaded. Write the message again.`);
+    const blob = await response.blob();
+    return new File([blob], image.name, { type: blob.type });
+  }));
 }

@@ -23,6 +23,7 @@ from .views import (
     ProjectListView,
     ProviderListView,
     QuestionResolutionView,
+    QueuedMessageWithdrawView,
     RelationshipDetailView,
     RelationshipListView,
     RepositoryDetailView,
@@ -98,6 +99,10 @@ urlpatterns = [
     path(
         "projects/<uuid:project_id>/sessions/<uuid:session_id>/stop/",
         SessionStopView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/sessions/<uuid:session_id>/messages/<uuid:event_id>/withdraw/",
+        QueuedMessageWithdrawView.as_view(),
     ),
     path(
         "projects/<uuid:project_id>/sessions/<uuid:session_id>/cancel/",
