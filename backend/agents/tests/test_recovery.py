@@ -9,7 +9,16 @@ from django.core.exceptions import ValidationError
 from django.test import TransactionTestCase
 from django.utils import timezone
 
-from agents.models import Agent, Approval, Event, Repository, RuntimeStatus, Session
+from agents.models import (
+    Agent,
+    Approval,
+    Event,
+    Message,
+    MessageStatus,
+    Repository,
+    RuntimeStatus,
+    Session,
+)
 from agents.runtime.recovery import RecoverBeforeFirstRequest, recover_interrupted_sessions
 from agents.runtime.service import (
     cancel_session,
@@ -190,7 +199,7 @@ class ReconnectTests(RecoveryTestCase):
         self.assertEqual(self.status(), RuntimeStatus.WAITING_FOR_INPUT)
         self.assertEqual(self.events("session.resumed").count(), 2)
 
-    def test_says_that_a_queued_message_was_lost_when_it_cannot_reconnect(self):
+    def test_discards_a_queued_message_when_it_cannot_reconnect(self):
         with patch(
             "agents.runtime.codex_app_server.CodexAppServerProvider._open",
             AsyncMock(side_effect=RuntimeError("Codex is not signed in.")),
@@ -200,7 +209,12 @@ class ReconnectTests(RecoveryTestCase):
             self.supervisor.run()
 
         self.assertEqual(self.status(), RuntimeStatus.DISCONNECTED)
-        self.assertIn("Send it again", self.events("activity.reported").last().payload["summary"])
+        second = Message.objects.get(session=self.session, content="Second")
+        self.assertEqual(second.status, MessageStatus.DISCARDED)
+        self.assertEqual(
+            self.events("message.status_changed").get().payload,
+            {"messageEventId": str(second.event_id), "status": "discarded", "reason": "failed"},
+        )
 
     def test_only_a_working_agent_can_be_stopped(self):
         with self.assertRaisesMessage(ValidationError, "not working"):
