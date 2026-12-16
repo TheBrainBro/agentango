@@ -11,7 +11,7 @@ from .event_writer import EventInput, append_events
 
 
 @transaction.atomic
-def start_simulated_session(*, project_id, agent_id, instruction, command_id):
+def start_simulated_session(*, project_id, agent_id, instruction, command_id, attachments=()):
     agent = Agent.objects.select_for_update().get(id=agent_id, project_id=project_id)
     if agent.provider.lower() != "simulator":
         raise ValidationError({"provider": "Only Simulator sessions are available."})
@@ -40,11 +40,7 @@ def start_simulated_session(*, project_id, agent_id, instruction, command_id):
                 type="message.created",
                 occurred_at=now,
                 command_id=str(command_id),
-                payload={
-                    "role": "user",
-                    "content": instruction,
-                    "commandId": str(command_id),
-                },
+                payload=_user_message(instruction, command_id, attachments),
             ),
             EventInput(
                 type="activity.reported",
@@ -57,7 +53,9 @@ def start_simulated_session(*, project_id, agent_id, instruction, command_id):
 
 
 @transaction.atomic
-def send_simulated_instruction(*, project_id, agent_id, session_id, instruction, command_id):
+def send_simulated_instruction(
+    *, project_id, agent_id, session_id, instruction, command_id, attachments=()
+):
     session = _session(project_id, agent_id, session_id)
     if session.status in {
         RuntimeStatus.CANCELLING,
@@ -72,7 +70,7 @@ def send_simulated_instruction(*, project_id, agent_id, session_id, instruction,
             type="message.created",
             occurred_at=now,
             command_id=str(command_id),
-            payload={"role": "user", "content": instruction, "commandId": str(command_id)},
+            payload=_user_message(instruction, command_id, attachments),
         ),
         EventInput(
             type="session.status_changed",
@@ -221,3 +219,10 @@ def _session(project_id, agent_id, session_id):
         agent_id=agent_id,
         provider="Simulator",
     )
+
+
+def _user_message(instruction, command_id, attachments):
+    payload = {"role": "user", "content": instruction, "commandId": str(command_id)}
+    if attachments:
+        payload["attachments"] = [attachment.describe() for attachment in attachments]
+    return payload

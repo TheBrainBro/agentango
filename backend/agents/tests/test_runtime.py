@@ -435,7 +435,11 @@ class LiveSessionServiceTests(TransactionTestCase):
         )
 
         supervisor.get.return_value.send.assert_called_once_with(
-            "Go", command_id, Preferences("new-model", "high", "auto_review"), item_id=None
+            "Go",
+            command_id,
+            Preferences("new-model", "high", "auto_review"),
+            item_id=None,
+            attachments=(),
         )
 
     @patch("agents.runtime.service.supervisor")

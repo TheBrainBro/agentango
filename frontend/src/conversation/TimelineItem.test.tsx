@@ -20,6 +20,14 @@ describe('Timeline item', () => {
     expect(screen.queryByText(/Too long/)).not.toBeInTheDocument();
   });
 
+  it('shows the images that the user sent with a message', () => {
+    render(<ol><TimelineItem entry={{ id: '1', type: 'user', content: 'Look at this', attachments: [{ id: 'image-1', name: 'screen.png', url: '/api/v1/projects/p/attachments/image-1/' }] }} /></ol>);
+
+    expect(screen.getByRole('img', { name: 'screen.png' })).toHaveAttribute('src', '/api/v1/projects/p/attachments/image-1/');
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/api/v1/projects/p/attachments/image-1/');
+    expect(screen.getByText('Look at this')).toBeInTheDocument();
+  });
+
   it('says which agent sent a message, so that it does not look like one of the user', () => {
     const { container } = render(<ol><TimelineItem entry={{ id: '1', type: 'user', content: 'Build the page.', received: { itemId: 'item-1', kind: 'handoff', senderName: 'Backend' } }} /></ol>);
     expect(screen.getByText('Handoff from Backend')).toBeInTheDocument();

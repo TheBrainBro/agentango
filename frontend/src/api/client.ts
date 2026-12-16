@@ -5,6 +5,18 @@ import type { AgentWorkspace, WorkspaceMode } from '../types/canvas';
 import type { ItemAction, Relationship } from '../types/coordination';
 
 const API_BASE = '/api/v1';
+
+/** Where the browser finds an image that the user sent. */
+export function attachmentUrl(projectId: string, attachmentId: string): string { return `${API_BASE}/projects/${projectId}/attachments/${attachmentId}/`; }
+
+/** JSON, or a form with the files when there are any. */
+function withAttachments(fields: Record<string, string>, attachments: File[] = []): Record<string, string> | FormData {
+  if (attachments.length === 0) return fields;
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) form.append(name, value);
+  for (const file of attachments) form.append('attachments', file);
+  return form;
+}
 const PAGE_SIZE = 500;
 
 export class ApiError extends Error {
@@ -28,8 +40,8 @@ export class AgentangoApi {
   changeAgentPreferences(projectId: string, agentId: string, preferences: AgentPreferences): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/${agentId}/`, preferences, 'PATCH'); }
   archiveAgent(projectId: string, agentId: string): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/${agentId}/`, { status: 'archived' }, 'PATCH'); }
   deleteAgent(projectId: string, agentId: string, deleteWorktree = false): Promise<void> { return this.mutate(`/projects/${projectId}/agents/${agentId}/${deleteWorktree ? '?deleteWorktree=true' : ''}`, undefined, 'DELETE'); }
-  startSession(projectId: string, agentId: string, instruction: string, commandId: string): Promise<ApiSession> { return this.mutate(`/projects/${projectId}/sessions/`, { agentId, instruction, commandId }); }
-  sendInstruction(projectId: string, sessionId: string, instruction: string, commandId: string): Promise<void> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/instructions/`, { instruction, commandId }); }
+  startSession(projectId: string, agentId: string, instruction: string, commandId: string, attachments?: File[]): Promise<ApiSession> { return this.mutate(`/projects/${projectId}/sessions/`, withAttachments({ agentId, instruction, commandId }, attachments)); }
+  sendInstruction(projectId: string, sessionId: string, instruction: string, commandId: string, attachments?: File[]): Promise<void> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/instructions/`, withAttachments({ instruction, commandId }, attachments)); }
   resumeSession(projectId: string, sessionId: string, instruction: string, commandId: string): Promise<ApiSession> { return this.mutate(`/projects/${projectId}/sessions/${sessionId}/resume/`, { instruction, commandId }); }
   async agentCommands(projectId: string, agentId: string): Promise<ApiCommand[]> { return (await this.request<{ results: ApiCommand[] }>(`/projects/${projectId}/agents/${agentId}/commands/`)).results; }
   async conversations(projectId: string, agentId: string): Promise<ApiConversation[]> { return (await this.request<{ results: ApiConversation[] }>(`/projects/${projectId}/sessions/?agentId=${agentId}&limit=${PAGE_SIZE}`)).results; }
@@ -57,6 +69,8 @@ export class AgentangoApi {
   streamUrl(cursors: { projectId: string; after: number }[]): string { return `${API_BASE}/events/stream/?${cursors.map(({ projectId, after }) => `after=${projectId}:${after}`).join('&')}`; }
   private async mutate<T>(path: string, body: unknown, method = 'POST'): Promise<T> {
     if (!this.csrfToken) this.csrfToken = (await this.request<{ csrfToken: string }>('/csrf/')).csrfToken;
+    // The browser sets the type of a form, with its boundary.
+    if (body instanceof FormData) return this.request(path, { method, headers: { 'X-CSRFToken': this.csrfToken }, body });
     return this.request(path, { method, headers: { 'Content-Type': 'application/json', 'X-CSRFToken': this.csrfToken }, body: body === undefined ? undefined : JSON.stringify(body) });
   }
   private async request<T>(path: string, init?: RequestInit): Promise<T> {

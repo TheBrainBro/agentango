@@ -11,6 +11,7 @@ from .views import (
     AgentWorkspaceView,
     ApprovalListView,
     ApprovalResolutionView,
+    AttachmentDetailView,
     CoordinationItemListView,
     CoordinationItemView,
     CsrfView,
@@ -85,6 +86,10 @@ urlpatterns = [
     path(
         "projects/<uuid:project_id>/sessions/<uuid:session_id>/resume/",
         SessionResumeView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/attachments/<uuid:attachment_id>/",
+        AttachmentDetailView.as_view(),
     ),
     path(
         "projects/<uuid:project_id>/sessions/<uuid:session_id>/reopen/",

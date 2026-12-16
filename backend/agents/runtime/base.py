@@ -92,13 +92,17 @@ class SessionProvider:
         # Called with the item that began a turn, if any, and its command, after it ended well.
         self.on_turn_completed = None
 
-    async def start(self, instruction, command_id, resume_id=None, item_id=None):
-        """Open the conversation with an instruction, or with the work of another agent."""
+    async def start(self, instruction, command_id, resume_id=None, item_id=None, attachments=()):
+        """Open the conversation with an instruction, or with the work of another agent.
+
+        `attachments` are the images that the user sent with the instruction."""
         async with self._turn_slot():
             if self.cancelled:
                 return
             # What comes from another agent is recorded when it receives it.
-            message = [] if item_id else [self._message("user", instruction, command_id)]
+            message = (
+                [] if item_id else [self._message("user", instruction, command_id, attachments)]
+            )
             self.has_history = bool(resume_id)
             try:
                 if resume_id:
@@ -123,18 +127,18 @@ class SessionProvider:
                 if self._approvals_must_wait():
                     # Chosen while the provider was opening.
                     await self._events(self._activity(APPROVALS_WAIT))
-                await self._run_instruction(instruction, command_id, item_id)
+                await self._run_instruction(instruction, command_id, item_id, attachments)
             except Exception as error:
                 await self._fail(error)
 
-    async def send(self, instruction, command_id, preferences, item_id=None):
+    async def send(self, instruction, command_id, preferences, item_id=None, attachments=()):
         """Record the instruction now and run it when the current turn ends.
 
         `preferences` are the ones the agent has when the instruction is sent. The approvals can
         still change while it waits. The work of another agent, `item_id`, stays pending until its
         turn begins."""
         if item_id is None:
-            await self._events(self._message("user", instruction, command_id))
+            await self._events(self._message("user", instruction, command_id, attachments))
         async with self._turn_slot():
             if item_id is not None and (self.finished or not await self._still_waits(item_id)):
                 return
@@ -151,7 +155,7 @@ class SessionProvider:
                 if self.asleep:
                     await self._wake(preferences)
                 await self._use_preferences(preferences)
-                await self._run_instruction(instruction, command_id, item_id)
+                await self._run_instruction(instruction, command_id, item_id, attachments)
             except Exception as error:
                 await self._fail(error)
 
@@ -320,7 +324,7 @@ class SessionProvider:
                 self._activity(f"{self.name} closed on its own. Your next message opens it again.")
             )
 
-    async def _run_instruction(self, instruction, command_id, item_id):
+    async def _run_instruction(self, instruction, command_id, item_id, attachments=()):
         """Run a turn with the instruction and what other agents sent.
 
         Receiving it is the last thing that takes time, so what the user stops before is still
@@ -340,9 +344,9 @@ class SessionProvider:
             instruction = "\n\n".join([*received, *([instruction] if instruction else [])])
         # Nothing can wait between these two, or a change in the middle would be lost.
         await self._use_preferences()
-        await self._turn(instruction, command_id, item_id)
+        await self._turn(instruction, command_id, item_id, attachments)
 
-    async def _turn(self, instruction, command_id, item_id=None):
+    async def _turn(self, instruction, command_id, item_id=None, attachments=()):
         """Run the turn, unless the user ended it while the provider was getting ready."""
         if self.cancelled:
             return
@@ -352,7 +356,7 @@ class SessionProvider:
         self.turn_running = True
         self.has_history = True
         try:
-            await self._run_turn(instruction, command_id)
+            await self._run_turn(instruction, command_id, attachments)
         finally:
             self.turn_running = False
         # A turn that failed raised. One that the user stopped or ended gives nobody work.
@@ -430,7 +434,8 @@ class SessionProvider:
     async def _open(self, resume_id):
         raise NotImplementedError
 
-    async def _run_turn(self, instruction, command_id):
+    async def _run_turn(self, instruction, command_id, attachments=()):
+        """Run one turn. `attachments` are `SentAttachment`s, the images of the user."""
         raise NotImplementedError
 
     async def _change_preferences(self, preferences):
@@ -492,16 +497,19 @@ class SessionProvider:
         self._stop_idle_timer()
         await self._close()
 
-    def _message(self, role, content, command_id=None):
+    def _message(self, role, content, command_id=None, attachments=()):
+        payload = {
+            "role": role,
+            "content": content,
+            "commandId": str(command_id) if command_id else "",
+        }
+        if attachments:
+            payload["attachments"] = [attachment.describe() for attachment in attachments]
         return EventInput(
             type="message.created",
             occurred_at=timezone.now(),
             command_id=str(command_id) if command_id and role == "user" else "",
-            payload={
-                "role": role,
-                "content": content,
-                "commandId": str(command_id) if command_id else "",
-            },
+            payload=payload,
         )
 
     def _activity(self, summary, tool=None):

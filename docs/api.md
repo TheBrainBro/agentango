@@ -35,10 +35,11 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET projects/{id}/agents/{id}/workspace/` | Where the agent works now, read from Git: `mode`, `path`, `branch`, `uncommittedChanges`, `problem`, the reason why its folder cannot be used, and `canRestore`, if it can be created again |
 | `GET projects/{id}/agents/{id}/workspace/removal/` | Whether its worktree can be deleted: `available`, or the `reason` why not, the `ignoredFiles` that are only there and the `keptBranches` |
 | `POST projects/{id}/agents/{id}/workspace/restore/` | Create again the worktree of an agent whose folder was deleted. Returns the same as `workspace/` |
-| `GET, POST projects/{id}/sessions/` | List sessions, or start one with `agentId`, `instruction` and `commandId`. The ones of the list have `firstMessage`, the beginning of what the user asked first. Filters: `agentId`, `status` |
+| `GET, POST projects/{id}/sessions/` | List sessions, or start one with `agentId`, `instruction`, `commandId` and optional [images](#images). The ones of the list have `firstMessage`, the beginning of what the user asked first. Filters: `agentId`, `status` |
 | `GET projects/{id}/sessions/{id}/` | One session |
-| `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction` and `commandId`. Reconnects the session if its process ended, with the backend or after a failure |
-| `POST projects/{id}/sessions/{id}/resume/` | Reconnect a session, also one that ended, with `instruction` and `commandId` |
+| `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction`, `commandId` and optional [images](#images). Reconnects the session if its process ended, with the backend or after a failure |
+| `POST projects/{id}/sessions/{id}/resume/` | Reconnect a session, also one that ended, with `instruction`, `commandId` and optional [images](#images) |
+| `GET projects/{id}/attachments/{id}/` | The file of an image that the user sent |
 | `POST projects/{id}/sessions/{id}/reopen/` | Make a session that ended the current one of its agent, and close the one it had. Fails while the agent works. The session waits for the next instruction, which reconnects it |
 | `POST projects/{id}/sessions/{id}/stop/` | Stop what the agent is doing and keep the conversation |
 | `POST projects/{id}/sessions/{id}/cancel/` | End the conversation, with `commandId` |
@@ -87,6 +88,17 @@ deleted too, if it has no commits of its own. With changes that are not committe
 branch, it returns `422` and deletes nothing. When a session ends, is
 disconnected or finishes a turn, its unanswered approvals and questions become `cancelled`.
 
+### Images
+
+A message can carry images. Send it as `multipart/form-data` instead of JSON, with the same fields
+and one `attachments` part for each image. Up to 10 PNG, JPEG, GIF or WebP images, of up to 5 MB each
+and 20 MB together. The type comes from the content of the file, not from its name. Anything else is
+rejected with `422` and the reason, and nothing is kept. A command (`/...`) cannot have images, and
+neither can a message that answers a pending question.
+
+The files are kept in `AGENTANGO_ATTACHMENTS_DIR`, one folder per project, and are deleted with their
+agent or their project.
+
 ## Event stream
 
 `events/stream/` uses Server-Sent Events and follows several projects through one connection. Name
@@ -115,7 +127,7 @@ and `type`, plus the fields of its type:
 | `session.resumed`, `session.completed`, `session.cancelled` | |
 | `session.status_changed` | `status` |
 | `session.failed` | `code`, `message`, `recoverable` |
-| `message.created` | `role`, `content`, and `coordination` (`itemId`, `kind`, `senderName`, `requestedBy`, `senderRequest`, `senderResponse`) when another agent sent it |
+| `message.created` | `role`, `content`, `attachments` (`id`, `name`, `mediaType`, `size`) when the user sent images, and `coordination` (`itemId`, `kind`, `senderName`, `requestedBy`, `senderRequest`, `senderResponse`) when another agent sent it |
 | `activity.reported` | `summary`, and `tool` and `callId` when the agent used one. The reasoning has `tool`, `output` and `truncated` |
 | `tool.completed` | `callId`, `status` (`completed`, `failed` or `rejected`), `output`, `truncated` |
 | `approval.requested` | `approvalId`, `title`, `summary`, `tool` |

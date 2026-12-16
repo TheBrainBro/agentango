@@ -95,6 +95,7 @@ The defaults work as they are. The backend reads these environment variables:
 | --- | --- | --- |
 | `AGENTANGO_ALLOWED_ORIGINS` | `http://127.0.0.1:5173,http://localhost:5173` | Local origins that can use the API, separated by commas |
 | `AGENTANGO_WORKTREES_DIR` | `~/.agentango/worktrees` | Where the worktrees of new agents are created |
+| `AGENTANGO_ATTACHMENTS_DIR` | `~/.agentango/attachments` | Where the images sent with messages are kept, while their agent exists |
 | `DJANGO_DEBUG` | `false` | Django debug mode |
 | `DJANGO_SECRET_KEY` | a development value | Django secret key |
 

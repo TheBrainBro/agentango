@@ -61,8 +61,10 @@ _delivery_locks = defaultdict(threading.Lock)
 LIVE_PROVIDERS = {"claude code": ClaudeCodeProvider, "codex": CodexAppServerProvider}
 
 
-def start_session(*, project_id, agent_id, instruction, command_id, item_id=None):
-    """Start a conversation with an instruction, or with the work that another agent sent."""
+def start_session(*, project_id, agent_id, instruction, command_id, item_id=None, attachments=()):
+    """Start a conversation with an instruction, or with the work that another agent sent.
+
+    `attachments` are `SentAttachment`s, already saved."""
     agent = Agent.objects.select_related("repository").get(id=agent_id, project_id=project_id)
     if agent.provider.lower() == "simulator":
         return start_simulated_session(
@@ -70,6 +72,7 @@ def start_session(*, project_id, agent_id, instruction, command_id, item_id=None
             agent_id=agent_id,
             instruction=instruction,
             command_id=command_id,
+            attachments=attachments,
         )
     # Before the slow checks, to answer at once. It counts again when the session is created.
     require_no_other_active_session(agent.id)
@@ -89,11 +92,13 @@ def start_session(*, project_id, agent_id, instruction, command_id, item_id=None
         )
     # The folder can change during the checks, but not once the project has an open session.
     agent.repository.refresh_from_db()
-    _connect(session, instruction, command_id, item_id=item_id)
+    _connect(session, instruction, command_id, item_id=item_id, attachments=attachments)
     return session
 
 
-def send_instruction(*, project_id, agent_id, session_id, instruction, command_id, item_id=None):
+def send_instruction(
+    *, project_id, agent_id, session_id, instruction, command_id, item_id=None, attachments=()
+):
     # Before the session: a provider records the final status and then finishes, so without one the
     # status read next is up to date, and a conversation that was just closed does not reopen.
     provider = supervisor.get(session_id)
@@ -107,11 +112,14 @@ def send_instruction(*, project_id, agent_id, session_id, instruction, command_i
             session_id=session_id,
             instruction=instruction,
             command_id=command_id,
+            attachments=attachments,
         )
     if provider is None and session.status not in TERMINAL_RUNTIME_STATUSES:
         # Its process ended, with a failure or with the backend, but the conversation did not.
         _require_resumable(session)
-        provider, created = _connect(session, instruction, command_id, resume=True, item_id=item_id)
+        provider, created = _connect(
+            session, instruction, command_id, resume=True, item_id=item_id, attachments=attachments
+        )
         if created:
             return
     elif (
@@ -120,7 +128,7 @@ def send_instruction(*, project_id, agent_id, session_id, instruction, command_i
         and item_id is None
         # A turn that is being stopped no longer listens, and the message would be lost.
         and not provider.stopping
-        and _answer_with_message(session, instruction, command_id)
+        and _answer_with_message(session, instruction, command_id, attachments)
     ):
         return
     elif not _accepts_instructions(session):
@@ -132,7 +140,10 @@ def send_instruction(*, project_id, agent_id, session_id, instruction, command_i
     session.agent.refresh_from_db(fields=PREFERENCE_FIELDS)
     preferences = Preferences.of(session.agent)
     supervisor.submit(
-        provider, provider.send(instruction, command_id, preferences, item_id=item_id)
+        provider,
+        provider.send(
+            instruction, command_id, preferences, item_id=item_id, attachments=attachments
+        ),
     )
 
 
@@ -228,7 +239,7 @@ def apply_preferences(agent):
                 supervisor.submit(provider, provider.choose_preferences(Preferences.of(saved)))
 
 
-def resume_session(*, project_id, agent_id, session_id, instruction, command_id):
+def resume_session(*, project_id, agent_id, session_id, instruction, command_id, attachments=()):
     session = Session.objects.select_related("agent__repository").get(
         id=session_id, project_id=project_id, agent_id=agent_id
     )
@@ -239,7 +250,9 @@ def resume_session(*, project_id, agent_id, session_id, instruction, command_id)
         raise already_connected
     _reopen(session, RuntimeStatus.STARTING)
     # Another request can have connected it in the meantime.
-    _provider, created = _connect(session, instruction, command_id, resume=True)
+    _provider, created = _connect(
+        session, instruction, command_id, resume=True, attachments=attachments
+    )
     if not created:
         raise already_connected
     return session
@@ -445,8 +458,10 @@ def resolve_question(
 
 
 @transaction.atomic
-def _answer_with_message(session, instruction, command_id):
-    """Answer the oldest pending question with a message. Returns False when there is none."""
+def _answer_with_message(session, instruction, command_id, attachments=()):
+    """Answer the oldest pending question with a message. Returns False when there is none.
+
+    An answer is only text, so a message with images cannot be one."""
     pending = (
         Question.objects.select_for_update()
         .select_related("session", "requested_event")
@@ -459,6 +474,10 @@ def _answer_with_message(session, instruction, command_id):
     if any(item["isSecret"] for item in pending.requested_event.payload["questions"]):
         # A message is stored as it was written, and a secret answer must never be stored.
         raise ValidationError({"instruction": "Answer the secret question in its card."})
+    if attachments:
+        raise ValidationError(
+            {"attachments": "Answer the question of the agent before you send images."}
+        )
     message = EventInput(
         type="message.created",
         occurred_at=timezone.now(),
@@ -529,7 +548,7 @@ def _accepts_instructions(session):
     return session.status in {RuntimeStatus.WAITING_FOR_INPUT, RuntimeStatus.RUNNING}
 
 
-def _connect(session, instruction, command_id, resume=False, item_id=None):
+def _connect(session, instruction, command_id, resume=False, item_id=None, attachments=()):
     """Return the provider of the session and whether it is new.
 
     Only a new one takes the instruction."""
@@ -558,6 +577,6 @@ def _connect(session, instruction, command_id, resume=False, item_id=None):
 
     def start(provider):
         resume_id = session.provider_session_id if resume else None
-        return provider.start(instruction, command_id, resume_id, item_id)
+        return provider.start(instruction, command_id, resume_id, item_id, attachments)
 
     return supervisor.connect(session.id, create, start)

@@ -1,3 +1,4 @@
+import { attachmentUrl } from '../api/client';
 import type { ApiApproval, ApiQuestion } from '../api/contracts';
 import type { AgentAction, AgentData, AgentNode, AgentStatus, QuestionRecord, TimelineEntry } from '../types/canvas';
 import type { RuntimeEvent, RuntimeSession, RuntimeStatus, StreamEvent } from './contract';
@@ -54,7 +55,10 @@ function applyEvent(current: AgentData, event: RuntimeEvent): AgentData {
   }
   // A conversation that another agent began has its task here, because nobody wrote it in this browser.
   if (event.type === 'message.created' && event.role === 'user' && !data.historyMissing && !data.events.some((entry) => entry.type === 'user')) data.task = event.content;
-  if (event.type === 'message.created') appendEntry(data, { id: event.eventId, type: event.role === 'user' ? 'user' : 'assistant', content: event.content, received: event.coordination });
+  if (event.type === 'message.created') {
+    const attachments = event.attachments?.map(({ id, name }) => ({ id, name, url: attachmentUrl(event.projectId, id) }));
+    appendEntry(data, { id: event.eventId, type: event.role === 'user' ? 'user' : 'assistant', content: event.content, received: event.coordination, ...(attachments?.length ? { attachments } : {}) });
+  }
   if (event.type === 'activity.reported') {
     appendEntry(data, {
       id: event.eventId,

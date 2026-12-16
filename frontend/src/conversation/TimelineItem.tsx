@@ -28,7 +28,20 @@ export function TimelineItem({ entry }: { entry: TimelineEntry }) {
     );
   }
   if (entry.type === 'user') {
-    return <li className="timeline-entry is-user"><span className="sr-only">{label}: </span><p>{entry.content}</p></li>;
+    if (!entry.attachments?.length) return <li className="timeline-entry is-user"><span className="sr-only">{label}: </span><p>{entry.content}</p></li>;
+    return (
+      <li className="timeline-entry is-user">
+        <div className="user-message">
+          <span className="sr-only">{label}: </span>
+          <ul className="message-images" aria-label="Attached images">
+            {entry.attachments.map((image) => (
+              <li key={image.id}><a href={image.url} target="_blank" rel="noreferrer" title={image.name}><img src={image.url} alt={image.name} loading="lazy" /></a></li>
+            ))}
+          </ul>
+          <p>{entry.content}</p>
+        </div>
+      </li>
+    );
   }
   if (entry.question) {
     return (

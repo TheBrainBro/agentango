@@ -100,6 +100,10 @@ failures and cancellation.
 - **Claude Code** runs through Anthropic's official Python Agent SDK, with one client per session.
 - **Codex** runs through its App Server, with JSON-RPC over stdio.
 
+The images that the user sends with a message (`services/attachments.py`) are saved before the
+provider gets the message, and the message records which ones it has. Claude Code receives them as
+image blocks in the message, and Codex as `localImage` inputs with the path of each file.
+
 Both get the tools of the [coordination protocol](coordination.md#tools) when they open.
 
 Both check that the CLI is installed and signed in with its own status command. Agentango never

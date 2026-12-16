@@ -1,5 +1,6 @@
 import { createEvent, fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { preferencesOf } from '../preferences/preferences';
 import { fixtureModel } from '../test/fixtures';
@@ -63,5 +64,78 @@ describe('Composer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Approvals: Ask every time' }));
 
     expect(screen.getByText(note)).toBeInTheDocument();
+  });
+});
+
+describe('Composer with images', () => {
+  const png = (name = 'screen.png') => new File(['png'], name, { type: 'image/png' });
+
+  beforeEach(() => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() }));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  function renderWithImages(props: Partial<Parameters<typeof Composer>[0]> = {}) {
+    const onSubmit = vi.fn();
+    function Stateful() {
+      const [attachments, setAttachments] = useState<File[]>([]);
+      return <Composer draft="What is wrong here?" preferences={preferencesOf({})} models={models} provider="Codex" startsNewSession={false} answersQuestion={false} attachments={attachments} onAttachmentsChange={setAttachments} onDraftChange={vi.fn()} onPreferencesChange={vi.fn()} onSubmit={onSubmit} {...props} />;
+    }
+    const { container } = render(<Stateful />);
+    return { onSubmit, input: screen.getByRole('textbox'), form: container.querySelector('form')!, fileInput: container.querySelector<HTMLInputElement>('input[type=file]')! };
+  }
+
+  it('attaches chosen, pasted and dropped images, and sends them with the text', () => {
+    const { input, form, fileInput, onSubmit } = renderWithImages();
+    const chosen = png('chosen.png');
+    const pasted = png('pasted.png');
+    const dropped = png('dropped.png');
+
+    fireEvent.change(fileInput, { target: { files: [chosen] } });
+    fireEvent.paste(input, { clipboardData: { files: [pasted] } });
+    fireEvent.drop(form, { dataTransfer: { files: [dropped], types: ['Files'] } });
+
+    expect(screen.getAllByRole('img').map((image) => image.getAttribute('alt'))).toEqual(['chosen.png', 'pasted.png', 'dropped.png']);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith('What is wrong here?', [chosen, pasted, dropped]);
+  });
+
+  it('removes an image before sending', () => {
+    const { input, fileInput, onSubmit } = renderWithImages();
+    const kept = png('kept.png');
+    fireEvent.change(fileInput, { target: { files: [png('removed.png'), kept] } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove removed.png' }));
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith('What is wrong here?', [kept]);
+  });
+
+  it('says why a file cannot go, and keeps the rest', () => {
+    const { fileInput } = renderWithImages();
+
+    fireEvent.change(fileInput, { target: { files: [png(), new File(['text'], 'notes.txt', { type: 'text/plain' })] } });
+
+    expect(screen.getByRole('alert')).toHaveTextContent('notes.txt is not a PNG, JPEG, GIF or WebP image.');
+    expect(screen.getAllByRole('img')).toHaveLength(1);
+  });
+
+  it('does not send a command with images', () => {
+    const { input, fileInput, onSubmit } = renderWithImages({ draft: '/compact' });
+    fireEvent.change(fileInput, { target: { files: [png()] } });
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('A command cannot have images.');
+  });
+
+  it('only takes text as the answer to a question', () => {
+    const { input } = renderWithImages({ answersQuestion: true });
+
+    expect(screen.getByRole('button', { name: 'Attach images' })).toBeDisabled();
+    fireEvent.paste(input, { clipboardData: { files: [png()] } });
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Answer the question of the agent before you send images.');
   });
 });
