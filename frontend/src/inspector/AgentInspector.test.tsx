@@ -56,4 +56,14 @@ describe('agent inspector actions', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     expect(handlers.onClose).not.toHaveBeenCalled();
   });
+
+  it('shows how full the context is', () => {
+    renderInspector({ provider: 'Codex', status: 'Idle', sessionStatus: 'waiting_for_input', contextUsage: { usedTokens: 15_594, maxTokens: 258_400, percentage: 6 } });
+    expect(screen.getByText('Context 6%')).toHaveAttribute('title', '15,594 of 258,400 tokens, after the last turn.');
+  });
+
+  it('shows a context that the provider did not report as unavailable', () => {
+    renderInspector({ provider: 'Codex', status: 'Idle', sessionStatus: 'waiting_for_input', contextUsage: { usedTokens: null, maxTokens: null, percentage: null } });
+    expect(screen.getByText('Context unavailable')).toHaveAttribute('title', 'Codex did not say how full the context is.');
+  });
 });

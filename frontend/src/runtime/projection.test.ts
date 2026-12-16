@@ -19,6 +19,35 @@ const base = {
 };
 
 describe('runtime projections', () => {
+  it('keeps the last context reading of the conversation, and forgets it in another one', () => {
+    const reading = { usedTokens: 50_000, maxTokens: 200_000, percentage: 25 };
+    const compacted = { usedTokens: 8_000, maxTokens: 200_000, percentage: 4 };
+    const unknown = { usedTokens: null, maxTokens: null, percentage: null };
+    const agentData = (events: RuntimeEvent[]) => events.reduce(applyRuntimeEvent, fixtureAgents).find((agent) => agent.id === base.agentId)?.data;
+
+    expect(agentData([
+      { ...base, type: 'context.reported', ...reading },
+      { ...base, eventId: 'event-2', type: 'context.reported', ...compacted },
+    ])?.contextUsage).toEqual(compacted);
+    expect(agentData([
+      { ...base, type: 'context.reported', ...reading },
+      { ...base, eventId: 'event-2', type: 'context.reported', ...unknown },
+    ])?.contextUsage).toEqual(unknown);
+    expect(agentData([
+      { ...base, type: 'context.reported', ...reading },
+      { ...base, eventId: 'event-2', sessionId: 'session-2', type: 'session.started', provider: 'Codex' },
+    ])?.contextUsage).toBeUndefined();
+  });
+
+  it('a conversation opened again brings its last context reading, and a new one has none', () => {
+    const data = { ...fixtureAgents[0].data, contextUsage: { usedTokens: 10, maxTokens: 100, percentage: 10 } };
+    const reading = { usedTokens: 60, maxTokens: 100, percentage: 60 };
+
+    expect(applyReopenedSession(data, { id: 'old-session', status: 'waiting_for_input', origin: 'live', contextUsage: reading }).contextUsage).toEqual(reading);
+    expect(applyReopenedSession(data, { id: 'old-session', status: 'waiting_for_input', origin: 'live', contextUsage: null }).contextUsage).toBeUndefined();
+    expect(applyStartedSession(data, { id: 'new-session', status: 'starting' }, 'Task').contextUsage).toBeUndefined();
+  });
+
   it('ignores the events of the coordination between agents, which have no session', () => {
     const coordination = { ...base, sessionId: null, sequence: null, type: 'artifact.published' as const, artifactId: 'artifact-1' };
 

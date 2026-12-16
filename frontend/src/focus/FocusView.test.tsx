@@ -90,4 +90,26 @@ describe('Focus view', () => {
     expect(screen.getByRole('button', { name: /archive/i }).hasAttribute('disabled')).toBe(busy);
     expect(screen.getByRole('button', { name: /delete/i }).hasAttribute('disabled')).toBe(busy);
   });
+
+  it('warns when the context of the conversation is almost full', () => {
+    const agent = {
+      ...fixtureAgents[3],
+      data: { ...fixtureAgents[3].data, provider: 'Claude Code' as const, status: 'Idle' as const, sessionId: 'session-1', sessionStatus: 'waiting_for_input' as const, contextUsage: { usedTokens: 170_000, maxTokens: 200_000, percentage: 85 } },
+    };
+
+    render(
+      <FocusView
+        agent={agent}
+        highlightedActionId={null} models={[]} onPreferencesChange={vi.fn()} onRestoreWorkspace={vi.fn()}
+        session={{ activeTab: 'Activity', instructionDraft: '', attachmentDraft: [], answerDrafts: {} }}
+        onCreateAgent={vi.fn()} onAction={vi.fn()} onInstruction={vi.fn()}
+        onStop={vi.fn()} onNewConversation={vi.fn()} api={agentApi} onContinueConversation={vi.fn()}
+        onArchive={vi.fn()} onDelete={vi.fn()}
+        onResolveApproval={vi.fn()} onResolveQuestion={vi.fn()} onQueuedMessage={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Context 85%, almost full')).toHaveAttribute('title', '170,000 of 200,000 tokens, after the last turn.');
+    expect(screen.getByText('Start a new conversation, or send /compact to summarize this one.')).toBeInTheDocument();
+  });
 });

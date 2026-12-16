@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { fixtureAgents } from '../test/fixtures';
 import type { AgentData, TimelineEntry, ToolCall } from '../types/canvas';
-import { currentTask, entryLabel, isVisibleEntry, presentActivity, presentAgentState, progressLabel } from './presentation';
+import { currentTask, entryLabel, isVisibleEntry, presentActivity, presentAgentState, presentContextUsage, progressLabel } from './presentation';
 
 describe('timeline entries', () => {
   it('hides provider hook plumbing, but not a message with the same text', () => {
@@ -105,5 +105,45 @@ describe('activity of an agent card', () => {
     expect(presentActivity({ ...working, status: 'Blocked', sessionStatus: 'waiting_for_approval' })).toBe('Waiting for your approval');
     expect(presentActivity({ ...working, status: 'Idle', sessionStatus: 'waiting_for_input' })).toBe('Waiting for your next message');
     expect(presentActivity({ ...working, status: 'Idle', sessionStatus: 'completed' })).toBe('Ready when you are');
+  });
+});
+
+describe('context usage', () => {
+  const open = { provider: 'Codex' as const, sessionId: 'session-1', sessionStatus: 'waiting_for_input' as const, status: 'Idle' as const };
+
+  it('says how full the context is, with its tokens', () => {
+    expect(presentContextUsage({ ...open, contextUsage: { usedTokens: 15_594, maxTokens: 258_400, percentage: 6 } })).toEqual({
+      label: 'Context 6%',
+      detail: '15,594 of 258,400 tokens, after the last turn.',
+      almostFull: false,
+    });
+  });
+
+  it('warns when it is almost full, with what each provider allows', () => {
+    const almostFull = { usedTokens: 160_000, maxTokens: 200_000, percentage: 80 };
+
+    expect(presentContextUsage({ ...open, contextUsage: almostFull })).toMatchObject({
+      label: 'Context 80%, almost full',
+      almostFull: true,
+      hint: 'Start a new conversation to keep working with room to spare.',
+    });
+    expect(presentContextUsage({ ...open, provider: 'Claude Code', contextUsage: almostFull })?.hint).toBe('Start a new conversation, or send /compact to summarize this one.');
+    expect(presentContextUsage({ ...open, contextUsage: { ...almostFull, percentage: 79.9 } })?.almostFull).toBe(false);
+  });
+
+  it('shows what the provider did not report as unavailable, never as a number', () => {
+    expect(presentContextUsage({ ...open, contextUsage: { usedTokens: null, maxTokens: null, percentage: null } })).toEqual({
+      label: 'Context unavailable',
+      detail: 'Codex did not say how full the context is.',
+      almostFull: false,
+    });
+    expect(presentContextUsage({ ...open, contextUsage: undefined })).toMatchObject({ label: 'Context unavailable', detail: 'It is known after the first turn ends.' });
+  });
+
+  it('shows nothing without an open conversation', () => {
+    const reading = { usedTokens: 10, maxTokens: 100, percentage: 10 };
+
+    expect(presentContextUsage({ ...open, sessionId: undefined, contextUsage: reading })).toBeNull();
+    expect(presentContextUsage({ ...open, sessionStatus: 'cancelled', contextUsage: reading })).toBeNull();
   });
 });

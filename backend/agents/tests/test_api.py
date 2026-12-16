@@ -343,6 +343,22 @@ class LocalApiTests(TestCase):
         tools = {item["title"]: item["tool"] for item in response.json()["approvals"]}
         self.assertEqual(tools, {"New": tool, "From an older version": None})
 
+    def test_bootstrap_gives_the_last_context_reading_of_each_session(self):
+        reading = {"usedTokens": 50_000, "maxTokens": 200_000, "percentage": 25.0}
+        append_events(
+            project_id=self.project.id,
+            agent_id=self.agent.id,
+            session_id=self.session.id,
+            events=[
+                EventInput(type="context.reported", occurred_at=timezone.now(), payload=reading)
+            ],
+        )
+
+        response = self.client.get(f"/api/v1/projects/{self.project.id}/bootstrap/")
+
+        [session] = response.json()["sessions"]
+        self.assertEqual(session["contextUsage"], reading)
+
     def test_event_page_filters_and_uses_durable_cursor(self):
         append_events(
             project_id=self.project.id,
