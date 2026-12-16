@@ -1,8 +1,11 @@
 import { Bell, Moon, Sun, X } from 'lucide-react';
 
 import type { Theme } from '../theme';
+import { BrainBroSection } from './BrainBroSection';
+import type { BrainBroApi } from './useBrainBroSettings';
 
 type SettingsDialogProps = {
+  api: BrainBroApi;
   theme: Theme;
   sound: boolean;
   onThemeChange: (theme: Theme) => void;
@@ -10,7 +13,7 @@ type SettingsDialogProps = {
   onClose: () => void;
 };
 
-export function SettingsDialog({ theme, sound, onThemeChange, onSoundChange, onClose }: SettingsDialogProps) {
+export function SettingsDialog({ api, theme, sound, onThemeChange, onSoundChange, onClose }: SettingsDialogProps) {
   return (
     <div className="overlay" onMouseDown={onClose}>
       <section className="dialog settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" onMouseDown={(event) => event.stopPropagation()}>
@@ -38,6 +41,7 @@ export function SettingsDialog({ theme, sound, onThemeChange, onSoundChange, onC
             </label>
             <button id="notification-sounds" type="button" role="switch" aria-checked={sound} className={`switch ${sound ? 'on' : ''}`} onClick={() => onSoundChange(!sound)}><span /></button>
           </section>
+          <BrainBroSection api={api} />
         </div>
       </section>
     </div>

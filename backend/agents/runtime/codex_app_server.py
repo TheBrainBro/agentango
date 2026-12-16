@@ -10,6 +10,7 @@ from agents.mcp.connections import SERVER_NAME, Caller, connections
 from agents.models import Session, TurnOutcome
 from agents.services.brainbro import SERVER_NAME as MEMORY_SERVER
 from agents.services.brainbro import TOKEN_VARIABLE as MEMORY_TOKEN_VARIABLE
+from agents.services.brainbro import memory_instructions
 from agents.services.event_writer import EventInput
 
 from .base import SessionProvider, closed_while_working, conversation_gone
@@ -128,6 +129,9 @@ class CodexAppServerProvider(SessionProvider):
             "model": self.preferences.model,
             "config": _tools_config(self.memory),
         }
+        if instructions := memory_instructions(self.memory):
+            # A message of its own, next to the instructions of Codex.
+            params["developerInstructions"] = instructions
         if resume_id:
             try:
                 result = await self._request("thread/resume", {"threadId": resume_id, **params})

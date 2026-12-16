@@ -996,6 +996,10 @@ function App() {
           existingProjects={projects.filter((item) => item.id !== editedProject.project.id)}
           onSave={(draft) => saveProject(editedProject.project.id, draft)}
           onCancel={closeProjectEdition}
+          onOpenSettings={() => {
+            closeProjectEdition();
+            setSettings(true);
+          }}
         />
       )}
       {pendingConnection && (() => {
@@ -1015,7 +1019,7 @@ function App() {
           />
         ) : null;
       })()}
-      {settings && <SettingsDialog theme={theme} sound={sound} onThemeChange={setTheme} onSoundChange={changeSound} onClose={() => setSettings(false)} />}
+      {settings && <SettingsDialog api={api} theme={theme} sound={sound} onThemeChange={setTheme} onSoundChange={changeSound} onClose={() => setSettings(false)} />}
       {edgeInfo?.data?.itemId && <CoordinationDialog item={items.find((item) => item.id === edgeInfo.data?.itemId)} agents={agentSummaries} onAction={(itemId, action) => { closeRelationship(); changeItem(itemId, action); }} onClose={closeRelationship} />}
       {edgeInfo?.data?.relationshipId && (() => {
         const relationship = relationships.find((candidate) => candidate.id === edgeInfo.data?.relationshipId);

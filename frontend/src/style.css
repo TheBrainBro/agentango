@@ -241,7 +241,11 @@ html[data-theme='dark'] .field-notice { border-color: #5a3238; color: #f2868a; }
 .environments-notice.is-error { background: #fdebec; color: #c9343a; }
 .memory-panel .environments-notice { margin: 0; }
 .memory-panel .environments-hint a { display: inline-flex; align-items: center; gap: 3px; }
-.memory-panel .spin { animation: changes-spin 1s linear infinite; }
+.memory-panel .spin, .brainbro-settings .spin { animation: changes-spin 1s linear infinite; }
+.brainbro-settings a { display: inline-flex; align-items: center; gap: 3px; }
+.brainbro-settings .environments-notice { margin: 0; }
+.brainbro-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.brainbro-actions .primary { margin-left: auto; }
 .environments-empty { display: flex; align-items: center; gap: 12px; border: 1px dashed #ded7e6; border-radius: 12px; padding: 12px 12px 12px 14px; color: #70677d; font-size: 12px; line-height: 1.45; }
 .environments-empty > svg { flex: none; color: var(--violet); }
 .environments-empty > span { flex: 1; }

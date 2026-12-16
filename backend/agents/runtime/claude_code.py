@@ -32,6 +32,7 @@ from agents.mcp.connections import SERVER_NAME, Caller
 from agents.models import Event, Session, TurnOutcome
 from agents.services.brainbro import SERVER_NAME as MEMORY_SERVER
 from agents.services.brainbro import TOKEN_VARIABLE as MEMORY_TOKEN_VARIABLE
+from agents.services.brainbro import memory_instructions
 from agents.services.event_writer import EventInput
 
 from .base import SessionProvider, closed_while_working, conversation_gone
@@ -142,6 +143,9 @@ class ClaudeCodeProvider(SessionProvider):
                     **servers,
                 },
                 env=env,
+                # Only the collection of the project. Without it, the SDK sends an empty one, as
+                # before.
+                system_prompt=memory_instructions(self.memory),
                 # They only write in Agentango, and what matters waits for the user there.
                 allowed_tools=TOOL_NAMES,
                 # Without it, recent models send their reasoning empty. The option `thinking` of

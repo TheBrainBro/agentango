@@ -130,7 +130,11 @@ export type EnvironmentGraphSuggestion = {
   matchesSaved?: boolean | null;
 };
 
-/** The BrainBro that the agents of a project use as memory. The API never returns its token. */
+/** The BrainBro of Agentango, for every project. The API never returns its token. */
 export type BrainBroConnection = { connected: boolean; url: string; hasToken: boolean; updatedAt: string | null };
 /** The tools that BrainBro offers, and the ones that only read and run without asking. */
 export type BrainBroCheck = { tools: string[]; readOnlyTools: string[] };
+/** A collection of BrainBro. `parent` is the id of the collection it is in. */
+export type BrainBroCollection = { id: string; name: string; kind: string; parent: string | null };
+/** Whether the agents of a project use BrainBro, and in which collection. `connected` says whether BrainBro is. */
+export type ProjectMemory = { enabled: boolean; collectionId: string | null; collectionName: string | null; connected: boolean };

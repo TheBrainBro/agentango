@@ -53,10 +53,11 @@ The base class builds the events: `_message`, `_activity`, `_tool_started`, `_to
 
 Each session provider also receives:
 
-- `self.memory`: the [BrainBro](memory.md) of the project, with `url` and `token`, or `None`. If the
-  provider supports remote MCP servers, give it this one, with the token in an environment variable
-  and never in its arguments, and only let the tools that BrainBro marks as read-only run without
-  asking.
+- `self.memory`: what the project uses of [BrainBro](memory.md), with `url`, `token` and, if it
+  chose one, `collection_id` and `collection_name`, or `None`. If the provider supports remote MCP
+  servers, give it this one, with the token in an environment variable and never in its arguments,
+  only let the tools that BrainBro marks as read-only run without asking, and give the agent the
+  text of `memory_instructions(self.memory)` from `services/brainbro.py`, when there is one.
 - The [coordination tools](coordination.md#tools): give the provider the server in
   `agents/mcp/`, as both built-in adapters do.
 

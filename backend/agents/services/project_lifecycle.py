@@ -9,7 +9,6 @@ from agents.models import (
     AgentStatus,
     Approval,
     Artifact,
-    BrainBroConnection,
     CoordinationItem,
     Environment,
     EnvironmentGraph,
@@ -18,6 +17,7 @@ from agents.models import (
     Message,
     Project,
     ProjectEventCursor,
+    ProjectMemory,
     Promotion,
     PullRequestStatus,
     Question,
@@ -88,7 +88,7 @@ def delete_project(*, project_id):
         EnvironmentGraph,
         Repository,
         ProjectEventCursor,
-        BrainBroConnection,
+        ProjectMemory,
     ):
         model.objects.filter(project_id=project_id).delete()
     project.delete()

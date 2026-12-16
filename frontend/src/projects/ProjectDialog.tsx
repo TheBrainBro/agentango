@@ -20,8 +20,10 @@ type ProjectDialogProps = {
   existingProjects: Array<{ name: string; slug: string }>;
   /** The environments of the project, in their own tab. Only a project that exists has them. */
   environments?: EnvironmentEditor;
-  /** The BrainBro of the project, in its own tab, with the environments. */
+  /** Whether the agents of the project use BrainBro, in its own tab, with the environments. */
   memory?: MemoryEditor;
+  /** Closes the dialog and opens Settings, where BrainBro is connected. */
+  onOpenSettings?: () => void;
   /** Rejects with the reason when the project cannot be saved. */
   onSave: (draft: ProjectDraft) => Promise<void>;
   onCancel: () => void;
@@ -36,7 +38,7 @@ export function ProjectEditDialog({ api, projectId, ...props }: Omit<ProjectDial
   return <ProjectDialog {...props} environments={environments} memory={memory} />;
 }
 
-export function ProjectDialog({ project, folderLockedReason, existingProjects, environments, memory, onSave, onCancel }: ProjectDialogProps) {
+export function ProjectDialog({ project, folderLockedReason, existingProjects, environments, memory, onOpenSettings, onSave, onCancel }: ProjectDialogProps) {
   const tabs: Tab[] = ['General', ...(environments ? ['Environments' as const] : []), ...(memory ? ['Memory' as const] : [])];
   const [name, setName] = useState(project?.name ?? '');
   const [localPath, setLocalPath] = useState(project?.localPath ?? '');
@@ -133,7 +135,7 @@ export function ProjectDialog({ project, folderLockedReason, existingProjects, e
             </>
           )}
           {tab === 'Environments' && environments && <EnvironmentsPanel editor={environments} folder={folder} onOpenGeneral={() => setTab('General')} />}
-          {tab === 'Memory' && memory && <MemoryPanel editor={memory} />}
+          {tab === 'Memory' && memory && <MemoryPanel editor={memory} onOpenSettings={onOpenSettings} />}
           <div className="dialog-actions">
             <button type="button" disabled={submitting} onClick={onCancel}>Cancel</button>
             <button className="primary" type="submit" disabled={submitting}>{project ? (submitting ? 'Saving...' : 'Save') : submitting ? 'Creating project...' : 'Create project'}</button>

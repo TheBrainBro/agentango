@@ -322,9 +322,13 @@ interface and a complete example, and test it against a fake of the provider's p
 
 ### Memory
 
-A project can connect a BrainBro (`models/brainbro.py`, `services/brainbro.py`). When it has one,
-`runtime/service.py` gives it to the provider of each new conversation, and both providers add it as
-the MCP server `brainbro`, with the token in the environment variable `AGENTANGO_BRAINBRO_TOKEN`.
+Agentango connects one BrainBro (`BrainBroAccount` in `models/brainbro.py`), and each project
+chooses whether it uses it and in which collection (`ProjectMemory`). `services/brainbro.py`
+decides what a project gets, and `runtime/service.py` gives it to the provider of each new
+conversation. Both providers add it as the MCP server `brainbro`, with the token in the environment
+variable `AGENTANGO_BRAINBRO_TOKEN`, and tell the agent its collection: Claude Code as its system
+prompt and Codex as `developerInstructions`.
+
 Claude Code lets the tools that BrainBro marks as read-only run without asking, once it has asked
 Claude Code which ones they are. Codex does it with `default_tools_approval_mode = "writes"`, and
 asks for the others with an MCP elicitation that `runtime/codex_app_server.py` turns into an

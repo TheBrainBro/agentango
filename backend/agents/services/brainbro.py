@@ -1,9 +1,9 @@
-"""BrainBro as the optional memory of a project.
+"""BrainBro as the optional memory of the agents.
 
-BrainBro serves its tools over MCP at `https://<host>/api/mcp`, and a personal token can be limited
-to some collections. Agentango only gives that server to the agents of the project, and the
-providers call it themselves. Only the tools that BrainBro marks as read-only run without asking
-the user."""
+BrainBro serves its tools over MCP at `https://<host>/api/mcp`. Agentango connects one BrainBro
+for every project, and each project chooses whether its agents use it and, optionally, the
+collection where they read and write. The providers call BrainBro themselves. Only the tools that
+BrainBro marks as read-only run without asking the user."""
 
 import ipaddress
 import json
@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from agents.models import BrainBroConnection, Project
+from agents.models import BrainBroAccount, Project, ProjectMemory
 
 SERVER_NAME = "brainbro"
 # The providers read the token from their environment, so it is not in their arguments.
@@ -35,39 +35,89 @@ class BrainBroError(Exception):
 
 @dataclass(frozen=True)
 class Memory:
-    """What the provider of an agent needs to reach the BrainBro of its project."""
+    """What the provider of an agent needs to reach BrainBro, and where its project keeps notes."""
 
     url: str
     token: str
+    collection_id: str = ""
+    collection_name: str = ""
+
+
+def account():
+    return BrainBroAccount.objects.first()
+
+
+def save_account(*, url, token=None):
+    """Connect BrainBro, or change its address. Without a token, keep the one it has."""
+    url = clean_url(url)
+    with transaction.atomic():
+        current = BrainBroAccount.objects.select_for_update().first()
+        token = (token or "").strip() or (current.token if current else "")
+        if not token:
+            raise ValidationError({"token": "Enter a personal token of BrainBro."})
+        current = current or BrainBroAccount()
+        current.url = url
+        current.token = token
+        current.full_clean()
+        current.save()
+    return current
+
+
+def delete_account():
+    """Disconnect BrainBro. What each project chose stays, for when it is connected again."""
+    BrainBroAccount.objects.all().delete()
+
+
+def project_memory(project_id):
+    """What the project chose. Without a choice, its agents use all of BrainBro."""
+    return ProjectMemory.objects.for_project(project_id).first() or ProjectMemory(
+        project_id=project_id
+    )
+
+
+def save_project_memory(*, project_id, enabled, collection_id="", collection_name=""):
+    collection_id = (collection_id or "").strip()
+    collection_name = (collection_name or "").strip()
+    if enabled and collection_id and not collection_name:
+        raise ValidationError({"collectionName": "Give the name of the collection."})
+    with transaction.atomic():
+        project = Project.objects.select_for_update().get(id=project_id)
+        memory = ProjectMemory.objects.for_project(project.id).first() or ProjectMemory(
+            project=project
+        )
+        memory.enabled = enabled
+        memory.collection_id = collection_id if enabled else ""
+        memory.collection_name = collection_name if enabled and collection_id else ""
+        memory.full_clean()
+        memory.save()
+    return memory
 
 
 def memory_for(project_id) -> Memory | None:
-    connection = BrainBroConnection.objects.for_project(project_id).first()
-    return Memory(connection.url, connection.token) if connection else None
+    """What the agents of the project get, or None when BrainBro is not connected or the project
+    does not use it."""
+    connected = account()
+    if connected is None:
+        return None
+    chosen = project_memory(project_id)
+    if not chosen.enabled:
+        return None
+    return Memory(connected.url, connected.token, chosen.collection_id, chosen.collection_name)
 
 
-def save_connection(*, project_id, url, token=None):
-    """Connect a project to BrainBro, or change its address.
+def memory_instructions(memory):
+    """What the agent is told about its collection, or None when it may use all of BrainBro.
 
-    Without a token, keep the one it has."""
-    url = clean_url(url)
-    with transaction.atomic():
-        project = Project.objects.select_for_update().get(id=project_id)
-        connection = BrainBroConnection.objects.for_project(project.id).first()
-        token = (token or "").strip() or (connection.token if connection else "")
-        if not token:
-            raise ValidationError({"token": "Enter a personal token of BrainBro."})
-        if connection is None:
-            connection = BrainBroConnection(project=project)
-        connection.url = url
-        connection.token = token
-        connection.full_clean()
-        connection.save()
-    return connection
-
-
-def delete_connection(*, project_id):
-    BrainBroConnection.objects.for_project(project_id).delete()
+    BrainBro does not limit a token per project, so this is the only thing that keeps the agent
+    there. What it writes still waits for the user."""
+    if memory is None or not memory.collection_id:
+        return None
+    return (
+        f"The `{SERVER_NAME}` tools are the memory of this project, in BrainBro. Keep to the "
+        f'collection "{memory.collection_name}" (collection_id {memory.collection_id}) and the '
+        "collections inside it: pass that collection_id when you search, list or capture, and do "
+        "not read or change notes outside it unless the user asks."
+    )
 
 
 def clean_url(url):
@@ -90,15 +140,7 @@ def check_connection(url, token):
 
     It can take seconds: never call it inside a database transaction."""
     session = _McpSession(url, token)
-    session.request(
-        "initialize",
-        {
-            "protocolVersion": PROTOCOL_VERSION,
-            "capabilities": {},
-            "clientInfo": {"name": "Agentango", "version": "0.1"},
-        },
-    )
-    session.notify("notifications/initialized")
+    session.open()
     tools = []
     cursor = None
     for _page in range(MAX_TOOL_PAGES):
@@ -116,8 +158,46 @@ def check_connection(url, token):
     return {"tools": names, "readOnlyTools": read_only}
 
 
+def list_collections(url, token):
+    """The collections that the token reaches, each with its `id`, `name`, `kind` and `parent`, in
+    the order of BrainBro. Raise `BrainBroError` with what went wrong.
+
+    It can take seconds: never call it inside a database transaction."""
+    session = _McpSession(url, token)
+    session.open()
+    result = session.request("tools/call", {"name": "list_collections", "arguments": {}})
+    if result.get("isError"):
+        raise BrainBroError(f"BrainBro could not list the collections: {_text(result)}")
+    content = result.get("structuredContent")
+    if not isinstance(content, dict):
+        try:
+            content = json.loads(_text(result))
+        except ValueError as error:
+            raise BrainBroError(
+                "BrainBro answered the collections in a way Agentango does not understand."
+            ) from error
+    return [
+        {
+            "id": str(item["id"]),
+            "name": str(item.get("name") or ""),
+            "kind": str(item.get("kind") or ""),
+            "parent": str(item["parent"]) if item.get("parent") else None,
+        }
+        for item in content.get("collections") or []
+        if isinstance(item, dict) and item.get("id")
+    ]
+
+
+def _text(result):
+    return "\n".join(
+        str(block.get("text") or "")
+        for block in result.get("content") or []
+        if isinstance(block, dict) and block.get("type") == "text"
+    )
+
+
 class _McpSession:
-    """The few requests of MCP over Streamable HTTP that the check needs."""
+    """The few requests of MCP over Streamable HTTP that Agentango needs."""
 
     def __init__(self, url, token):
         self.url = url
@@ -125,6 +205,17 @@ class _McpSession:
         self.session_id = None
         self.protocol_version = None
         self.next_id = 1
+
+    def open(self):
+        self.request(
+            "initialize",
+            {
+                "protocolVersion": PROTOCOL_VERSION,
+                "capabilities": {},
+                "clientInfo": {"name": "Agentango", "version": "0.1"},
+            },
+        )
+        self.notify("notifications/initialized")
 
     def request(self, method, params):
         request_id = self.next_id
