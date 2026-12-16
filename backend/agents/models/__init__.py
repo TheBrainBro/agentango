@@ -22,6 +22,7 @@ from .event import (
     Question,
     QuestionStatus,
 )
+from .github import ChecksState, PullRequestState, PullRequestStatus
 from .project import Project, ProjectStatus
 from .repository import Repository, RepositoryStatus
 from .session import DataOrigin, RuntimeStatus, Session
@@ -35,6 +36,7 @@ __all__ = [
     "Artifact",
     "Attachment",
     "ArtifactKind",
+    "ChecksState",
     "CoordinationActor",
     "CoordinationItem",
     "CoordinationKind",
@@ -51,6 +53,8 @@ __all__ = [
     "ProjectEventCursor",
     "ProjectStatus",
     "Question",
+    "PullRequestState",
+    "PullRequestStatus",
     "QuestionStatus",
     "Relationship",
     "Repository",

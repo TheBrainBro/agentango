@@ -3,8 +3,12 @@ from django.urls import path
 from agents.mcp.views import mcp_view
 
 from .views import (
+    AgentChangesView,
+    AgentClaimListView,
     AgentCommandsView,
     AgentDetailView,
+    AgentFileDiffView,
+    AgentGitHubView,
     AgentListView,
     AgentWorkspaceRemovalView,
     AgentWorkspaceRestoreView,
@@ -75,6 +79,22 @@ urlpatterns = [
     path(
         "projects/<uuid:project_id>/agents/<uuid:agent_id>/workspace/restore/",
         AgentWorkspaceRestoreView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/agents/<uuid:agent_id>/claims/",
+        AgentClaimListView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/agents/<uuid:agent_id>/github/refresh/",
+        AgentGitHubView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/agents/<uuid:agent_id>/changes/",
+        AgentChangesView.as_view(),
+    ),
+    path(
+        "projects/<uuid:project_id>/agents/<uuid:agent_id>/changes/file/",
+        AgentFileDiffView.as_view(),
     ),
     path("projects/<uuid:project_id>/sessions/", SessionListView.as_view()),
     path(

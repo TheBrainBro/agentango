@@ -562,6 +562,14 @@ function App() {
       .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
+  const claimIssue = async (agentId: string, issue: number): Promise<string | null> => {
+    const projectId = nodes.find((node) => node.id === agentId)?.data.project;
+    if (!projectId) throw new Error('This agent is not loaded.');
+    const { claim, warning } = await api.claimIssue(projectId, agentId, issue);
+    setClaims((current) => current.some((known) => known.id === claim.id) ? current : [...current, claim]);
+    return warning;
+  };
+
   const createPendingRelationship = () => {
     if (!pendingConnection) return;
     if (canRepeat(relationshipDraft.kind)) {
@@ -913,7 +921,7 @@ function App() {
         <AgentInspector
           api={api}
           agent={agent}
-          coordination={{ items, claims, agents: agentSummaries, onItemAction: changeItem, onReleaseClaim: releaseClaim }}
+          coordination={{ items, claims, agents: agentSummaries, onItemAction: changeItem, onReleaseClaim: releaseClaim, onClaimIssue: claimIssue }}
           docked={inspectorState.docked}
           models={modelsOf(agent)}
           session={inspectorSession}

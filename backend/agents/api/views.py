@@ -73,6 +73,7 @@ from agents.services.agent_lifecycle import (
     delete_agent_worktree,
 )
 from agents.services.attachments import attachment_path, received_attachments
+from agents.services.changes import agent_changes, agent_file_diff
 from agents.services.coordination import (
     OPEN,
     change_item,
@@ -82,6 +83,7 @@ from agents.services.coordination import (
     release_issue,
 )
 from agents.services.event_stream import stream_events
+from agents.services.github_sync import agent_github, reserve_issue
 from agents.services.project_lifecycle import (
     create_project_with_codebase,
     delete_project,
@@ -718,6 +720,54 @@ class RelationshipDetailView(APIView):
         get_object_or_404(Relationship.objects.for_project(project_id), id=relationship_id)
         delete_relationship(project_id=project_id, relationship_id=relationship_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ClaimIssueSerializer(serializers.Serializer):
+    issue = serializers.IntegerField(min_value=1, max_value=2**31 - 1)
+
+
+class AgentClaimListView(APIView):
+    """The user gives an issue to an agent. GitHub confirms that it exists, if it can."""
+
+    def post(self, request, project_id, agent_id):
+        agent = get_object_or_404(Agent.objects.for_project(project_id), id=agent_id)
+        serializer = ClaimIssueSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        claim, warning = reserve_issue(
+            project_id=project_id,
+            agent_id=agent.id,
+            issue=serializer.validated_data["issue"],
+            by=CoordinationActor.USER,
+        )
+        return Response(
+            {"claim": TaskClaimSerializer(claim).data, "warning": warning},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class AgentGitHubView(APIView):
+    """Ask GitHub again for the pull request and checks of an agent. A change is recorded as an
+    event, so it is a POST."""
+
+    def post(self, request, project_id, agent_id):
+        agent = get_object_or_404(Agent.objects.for_project(project_id), id=agent_id)
+        return Response(agent_github(project_id=project_id, agent_id=agent.id))
+
+
+class AgentChangesView(APIView):
+    def get(self, request, project_id, agent_id):
+        agents = Agent.objects.for_project(project_id).select_related("repository")
+        return Response(agent_changes(get_object_or_404(agents, id=agent_id)))
+
+
+class AgentFileDiffView(APIView):
+    def get(self, request, project_id, agent_id):
+        agents = Agent.objects.for_project(project_id).select_related("repository")
+        agent = get_object_or_404(agents, id=agent_id)
+        path = request.query_params.get("path", "")
+        if not path:
+            raise ValidationError({"path": "Say which file."})
+        return Response(agent_file_diff(agent, path))
 
 
 class TaskClaimReleaseView(APIView):

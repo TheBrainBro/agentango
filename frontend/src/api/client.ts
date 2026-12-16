@@ -1,8 +1,8 @@
-import type { ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, ProjectBootstrap, ProjectUsage, RepositoryWorktrees, WorktreeRemoval } from './contracts';
+import type { AgentChanges, AgentGitHub, ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, ProjectBootstrap, FileDiff, ProjectUsage, RepositoryWorktrees, WorktreeRemoval } from './contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { RuntimeEvent } from '../runtime/contract';
 import type { AgentWorkspace, WorkspaceMode } from '../types/canvas';
-import type { ItemAction, Relationship } from '../types/coordination';
+import type { ItemAction, Relationship, TaskClaim } from '../types/coordination';
 
 const API_BASE = '/api/v1';
 
@@ -69,6 +69,12 @@ export class AgentangoApi {
   createRelationship(projectId: string, relationship: NewRelationship): Promise<Relationship> { return this.mutate(`/projects/${projectId}/relationships/`, relationship); }
   changeRelationship(projectId: string, relationshipId: string, change: { paused?: boolean; instructions?: string }): Promise<Relationship> { return this.mutate(`/projects/${projectId}/relationships/${relationshipId}/`, change, 'PATCH'); }
   deleteRelationship(projectId: string, relationshipId: string): Promise<void> { return this.mutate(`/projects/${projectId}/relationships/${relationshipId}/`, undefined, 'DELETE'); }
+  /** The user gives an issue to an agent. `warning` says what GitHub could not confirm. */
+  claimIssue(projectId: string, agentId: string, issue: number): Promise<{ claim: TaskClaim; warning: string | null }> { return this.mutate(`/projects/${projectId}/agents/${agentId}/claims/`, { issue }); }
+  /** Asks GitHub again. A change of the pull request or its checks stays in the history. */
+  agentGitHub(projectId: string, agentId: string): Promise<AgentGitHub> { return this.mutate(`/projects/${projectId}/agents/${agentId}/github/refresh/`, {}); }
+  agentChanges(projectId: string, agentId: string): Promise<AgentChanges> { return this.request(`/projects/${projectId}/agents/${agentId}/changes/`); }
+  agentFileDiff(projectId: string, agentId: string, path: string): Promise<FileDiff> { return this.request(`/projects/${projectId}/agents/${agentId}/changes/file/?path=${encodeURIComponent(path)}`); }
   releaseClaim(projectId: string, claimId: string): Promise<void> { return this.mutate(`/projects/${projectId}/claims/${claimId}/release/`, {}); }
   streamUrl(cursors: { projectId: string; after: number }[]): string { return `${API_BASE}/events/stream/?${cursors.map(({ projectId, after }) => `after=${projectId}:${after}`).join('&')}`; }
   private async mutate<T>(path: string, body: unknown, method = 'POST'): Promise<T> {

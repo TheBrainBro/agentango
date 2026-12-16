@@ -13,7 +13,7 @@ import { ConversationHistory, type HistoryApi } from '../history/ConversationHis
 import { MenuButton, type MenuItem } from '../menu/Menu';
 import { isBusy, needsNewSession } from '../runtime/session';
 import { ActivityTab } from './ActivityTab';
-import { EnvironmentsTab } from './EnvironmentsTab';
+import { EnvironmentsTab, type ChangesApi } from './EnvironmentsTab';
 import { HandoffTab, type CoordinationProps } from './HandoffTab';
 import {
   inspectorTabs,
@@ -22,7 +22,7 @@ import {
 } from './state';
 
 type AgentInspectorProps = {
-  api: HistoryApi & CommandsApi;
+  api: HistoryApi & CommandsApi & ChangesApi;
   agent: AgentNode;
   coordination: CoordinationProps;
   docked: boolean;
@@ -184,7 +184,7 @@ export function AgentInspector({
 onQueuedMessage={(entry, action) => onQueuedMessage(agent.id, entry, action)}
           />
         )}
-        {session.activeTab === 'Environments' && <EnvironmentsTab />}
+        {session.activeTab === 'Environments' && <EnvironmentsTab key={agent.id} api={api} projectId={agent.data.project} agentId={agent.id} />}
         {session.activeTab === 'Handoff' && <HandoffTab agentId={agent.id} {...coordination} />}
       </div>
     </section>

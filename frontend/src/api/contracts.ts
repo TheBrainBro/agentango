@@ -42,3 +42,22 @@ export type ProjectUsage = {
   turns: UsageTurn[];
   rateLimits: RateLimitReading[];
 };
+
+export type ChecksState = 'passing' | 'failing' | 'pending' | 'none';
+export type CheckRun = { name: string; state: 'passing' | 'failing' | 'pending' | 'skipped'; url: string };
+export type PullRequest = { number: number; title: string; state: 'open' | 'merged' | 'closed'; draft: boolean; url: string; baseBranch: string; headBranch: string; headSha: string };
+
+/** What GitHub says of the branch of an agent now. `problem` says why something is missing. */
+export type AgentGitHub = {
+  repository: { fullName: string; url: string; defaultBranch: string } | null;
+  branch: string | null;
+  pullRequest: PullRequest | null;
+  checks: { state: ChecksState; runs: CheckRun[] } | null;
+  problem: { code: string; message: string } | null;
+  checkedAt: string;
+};
+
+export type ChangedFile = { path: string; status: 'added' | 'deleted' | 'modified'; additions: number; deletions: number; binary: boolean };
+/** What an agent changed from where its work began, committed or not. */
+export type AgentChanges = { base: { name: string; commit: string } | null; files: ChangedFile[]; truncated: boolean; problem: string | null };
+export type FileDiff = { path: string; patch: string; truncated: boolean; binary: boolean };

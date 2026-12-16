@@ -40,6 +40,7 @@ export type Relationship = {
 };
 
 /** An issue that only this agent works on. */
-export type TaskClaim = { id: string; projectId: string; agentId: string; issue: number; claimedAt: string };
+/** `title` and `url` are what GitHub said when it was claimed, or empty. */
+export type TaskClaim = { id: string; projectId: string; agentId: string; issue: number; title: string; url: string; claimedAt: string };
 
 export type ItemAction = 'approve' | 'decline' | 'cancel' | 'complete' | 'resend' | 'deliver';

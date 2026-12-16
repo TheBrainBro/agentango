@@ -96,8 +96,11 @@ export type CoordinationEvent =
   | (CoordinationEventBase & { type: 'coordination.created'; itemId: string } & Pick<CoordinationItem, 'kind' | 'recipientId' | 'requestedBy' | 'content' | 'artifacts' | 'uncommittedChanges' | 'status'> & Partial<Pick<CoordinationItem, 'senderRequest' | 'senderResponse' | 'relationshipId'>>)
   | (CoordinationEventBase & { type: 'coordination.status_changed'; itemId: string; previousStatus: CoordinationStatus; status: CoordinationStatus; by: 'user' | 'agent' | 'system'; note: string })
   | (CoordinationEventBase & { type: 'artifact.published'; artifactId: string })
-  | (CoordinationEventBase & { type: 'task.claimed'; claimId: string; repositoryId: string; issue: number })
-  | (CoordinationEventBase & { type: 'task.released'; claimId: string; issue: number });
+  | (CoordinationEventBase & { type: 'task.claimed'; claimId: string; repositoryId: string; issue: number; title?: string; url?: string; by?: 'user' | 'agent' })
+  | (CoordinationEventBase & { type: 'task.released'; claimId: string; issue: number })
+  // What changed of the pull request of the branch of an agent, the last time that someone looked.
+  | (CoordinationEventBase & { type: 'github.pull_request.changed'; repositoryId: string; number: number; title: string; url: string; state: 'open' | 'merged' | 'closed'; previousState: 'open' | 'merged' | 'closed' | null; draft: boolean; baseBranch: string; headBranch: string; headSha: string })
+  | (CoordinationEventBase & { type: 'github.checks.changed'; repositoryId: string; number: number; headSha: string; state: 'passing' | 'failing' | 'pending' | 'none'; previousState: 'passing' | 'failing' | 'pending' | 'none'; failing: string[] });
 
 export type StreamEvent = RuntimeEvent | CoordinationEvent;
 
