@@ -13,7 +13,7 @@ function renderInspector(data: Partial<AgentData>) {
       coordination={{ items: [], claims: [], agents: new Map(), onItemAction: vi.fn(), onReleaseClaim: vi.fn() }}
       docked={false}
       models={[]}
-      session={{ activeTab: 'Activity', instructionDraft: '', answerDrafts: {} }}
+      session={{ activeTab: 'Activity', instructionDraft: '', attachmentDraft: [], answerDrafts: {} }}
       onAction={vi.fn()}
       onInstruction={vi.fn()}
       onPreferencesChange={vi.fn()} onRestoreWorkspace={vi.fn()}

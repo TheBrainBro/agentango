@@ -55,6 +55,19 @@ describe('inspector state', () => {
     expect(getInspectorSession(kept, 'agent-campaign').instructionDraft).toBe('Run tests');
   });
 
+  it('restores the images of a rejected message with its text, and clears both when it is sent', () => {
+    const image = new File(['png'], 'screen.png', { type: 'image/png' });
+    const restored = inspectorReducer(initialInspectorState, { type: 'restore-instruction', agentId: 'agent-campaign', value: 'Look', attachments: [image] });
+    expect(getInspectorSession(restored, 'agent-campaign')).toMatchObject({ instructionDraft: 'Look', attachmentDraft: [image] });
+
+    const attached = inspectorReducer(initialInspectorState, { type: 'set-attachments', agentId: 'agent-campaign', attachments: [image] });
+    const kept = inspectorReducer(attached, { type: 'restore-instruction', agentId: 'agent-campaign', value: 'Older text' });
+    expect(getInspectorSession(kept, 'agent-campaign')).toMatchObject({ instructionDraft: '', attachmentDraft: [image] });
+
+    const cleared = inspectorReducer(restored, { type: 'clear-instruction', agentId: 'agent-campaign' });
+    expect(getInspectorSession(cleared, 'agent-campaign')).toMatchObject({ instructionDraft: '', attachmentDraft: [] });
+  });
+
   it('clears only the selected agent composer', () => {
     const withDrafts = inspectorReducer(
       inspectorReducer(initialInspectorState, {

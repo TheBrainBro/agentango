@@ -1,4 +1,5 @@
 from .agent import Agent, AgentStatus, WorkspaceMode
+from .attachment import Attachment
 from .coordination import (
     Artifact,
     ArtifactKind,
@@ -30,6 +31,7 @@ __all__ = [
     "Approval",
     "ApprovalStatus",
     "Artifact",
+    "Attachment",
     "ArtifactKind",
     "CoordinationActor",
     "CoordinationItem",

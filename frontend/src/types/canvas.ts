@@ -45,7 +45,11 @@ export type TimelineEntry = {
   question?: QuestionRecord;
   /** Another agent sent this message, not the user. */
   received?: ReceivedItem;
+  /** The images that the user sent with this message. */
+  attachments?: SentImage[];
 };
+
+export type SentImage = { id: string; name: string; url: string };
 
 export type AgentAction = {
   id: string;

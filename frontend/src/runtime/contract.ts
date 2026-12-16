@@ -37,6 +37,9 @@ export type RuntimeSession = {
   origin: DataOrigin;
 };
 
+/** An image that the user sent with a message. */
+export type MessageAttachment = { id: string; name: string; mediaType: string; size: number };
+
 type EventBase = {
   schemaVersion: 1;
   eventId: string;
@@ -53,7 +56,7 @@ export type RuntimeEvent =
   | (EventBase & { type: 'session.started'; provider: string })
   | (EventBase & { type: 'session.resumed' })
   | (EventBase & { type: 'session.status_changed'; status: RuntimeStatus })
-  | (EventBase & { type: 'message.created'; role: 'user' | 'assistant' | 'system'; content: string; commandId: string; coordination?: ReceivedItem })
+  | (EventBase & { type: 'message.created'; role: 'user' | 'assistant' | 'system'; content: string; commandId: string; coordination?: ReceivedItem; attachments?: MessageAttachment[] })
   | (EventBase & { type: 'activity.reported'; summary: string; tool?: ToolCall; callId?: string; output?: string; truncated?: boolean })
   | (EventBase & { type: 'tool.completed'; callId: string } & ToolResult)
   | (EventBase & { type: 'approval.requested'; approvalId: string; title: string; summary: string; tool?: ToolCall })
@@ -88,6 +91,7 @@ export type StartSessionInput = {
   agentId: string;
   provider: string;
   instruction: string;
+  attachments?: File[];
 };
 
 export type SessionCommandInput = {
@@ -97,7 +101,7 @@ export type SessionCommandInput = {
   commandId: string;
 };
 
-export type SendInstructionInput = SessionCommandInput & { instruction: string };
+export type SendInstructionInput = SessionCommandInput & { instruction: string; attachments?: File[] };
 export type ApprovalResponseInput = SessionCommandInput & {
   approvalId: string;
   resolution: 'approved' | 'rejected';

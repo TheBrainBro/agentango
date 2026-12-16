@@ -29,7 +29,7 @@ type AgentInspectorProps = {
   session: AgentInspectorSession;
   onAction: (action: InspectorAction) => void;
   onClose: () => void;
-  onInstruction: (agentId: string, instruction: string) => void;
+  onInstruction: (agentId: string, instruction: string, attachments?: File[]) => void;
   onPreferencesChange: (agentId: string, preferences: AgentPreferences) => void;
   onStop: (agentId: string) => void;
   onNewConversation: (agentId: string) => void;
@@ -45,6 +45,7 @@ type AgentInspectorProps = {
 type AgentScopedAction =
   | { type: 'set-tab'; tab: AgentInspectorSession['activeTab'] }
   | { type: 'set-instruction'; value: string }
+  | { type: 'set-attachments'; attachments: File[] }
   | { type: 'clear-instruction' };
 
 export function AgentInspector({
@@ -160,6 +161,7 @@ export function AgentInspector({
             api={api}
             agent={agent}
             draft={session.instructionDraft}
+            attachments={session.attachmentDraft}
             answerDrafts={session.answerDrafts}
             models={models}
             onRestoreWorkspace={() => onRestoreWorkspace(agent.id)}
@@ -167,8 +169,9 @@ export function AgentInspector({
             onDraftChange={(value) =>
               dispatchForAgent({ type: 'set-instruction', value })
             }
-            onSubmit={(instruction) => {
-              onInstruction(agent.id, instruction);
+            onAttachmentsChange={(attachments) => dispatchForAgent({ type: 'set-attachments', attachments })}
+            onSubmit={(instruction, attachments) => {
+              onInstruction(agent.id, instruction, attachments);
               dispatchForAgent({ type: 'clear-instruction' });
             }}
             onResolveApproval={(approvalId, resolution) => onResolveApproval(agent.id, approvalId, resolution)}

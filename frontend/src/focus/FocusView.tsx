@@ -21,7 +21,7 @@ type FocusViewProps = {
   session?: AgentInspectorSession;
   onCreateAgent: () => void;
   onAction: (action: InspectorAction) => void;
-  onInstruction: (agentId: string, instruction: string) => void;
+  onInstruction: (agentId: string, instruction: string, attachments?: File[]) => void;
   onPreferencesChange: (agentId: string, preferences: AgentPreferences) => void;
   onStop: (agentId: string) => void;
   onNewConversation: (agentId: string) => void;
@@ -95,13 +95,15 @@ export function FocusView({
         api={api}
         agent={agent}
         draft={session.instructionDraft}
+        attachments={session.attachmentDraft}
         answerDrafts={session.answerDrafts}
         models={models}
         onPreferencesChange={(preferences) => onPreferencesChange(agent.id, preferences)}
         highlightedActionId={highlightedActionId}
         onDraftChange={(value) => onAction({ type: 'set-instruction', agentId: agent.id, value })}
-        onSubmit={(instruction) => {
-          onInstruction(agent.id, instruction);
+        onAttachmentsChange={(attachments) => onAction({ type: 'set-attachments', agentId: agent.id, attachments })}
+        onSubmit={(instruction, attachments) => {
+          onInstruction(agent.id, instruction, attachments);
           onAction({ type: 'clear-instruction', agentId: agent.id });
         }}
         onResolveApproval={(approvalId, resolution) => onResolveApproval(agent.id, approvalId, resolution)}

@@ -134,6 +134,13 @@ describe('runtime projections', () => {
     const status = (sessionId: string, sequence: number, value: 'cancelled' | 'waiting_for_input'): RuntimeEvent => ({ ...base, eventId: `${sessionId}-${sequence}`, sessionId, sequence, type: 'session.status_changed', status: value });
     const shown = (data: ReturnType<typeof agentAfter>) => currentEntries(data).map((entry) => entry.content);
 
+    it('shows where the images of a message are', () => {
+      const withImage = { ...message('session-1', 1, 'Look'), attachments: [{ id: 'image-1', name: 'screen.png', mediaType: 'image/png', size: 3 }] } as RuntimeEvent;
+
+      expect(currentEntries(agentAfter(withImage))[0].attachments).toEqual([{ id: 'image-1', name: 'screen.png', url: '/api/v1/projects/Project Alpha/attachments/image-1/' }]);
+      expect(currentEntries(agentAfter(message('session-1', 1, 'Text')))[0]).not.toHaveProperty('attachments');
+    });
+
     it('empties the chat when the user closes it', () => {
       expect(shown(agentAfter(message('session-1', 1, 'First task')))).toEqual(['First task']);
       expect(shown(agentAfter(message('session-1', 1, 'First task'), status('session-1', 2, 'cancelled')))).toEqual([]);

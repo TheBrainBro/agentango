@@ -3,7 +3,7 @@ from uuid import UUID
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Count, F, OuterRef, Q, RowRange, Subquery, Window
-from django.http import StreamingHttpResponse
+from django.http import FileResponse, Http404, StreamingHttpResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers, status
@@ -32,6 +32,7 @@ from agents.api.serializers import (
 from agents.models import (
     Agent,
     Approval,
+    Attachment,
     CoordinationActor,
     CoordinationItem,
     CoordinationKind,
@@ -69,6 +70,7 @@ from agents.services.agent_lifecycle import (
     delete_agent,
     delete_agent_worktree,
 )
+from agents.services.attachments import attachment_path, received_attachments
 from agents.services.coordination import (
     OPEN,
     change_item,
@@ -432,10 +434,13 @@ class SessionListView(APIView):
         project_or_404(project_id)
         serializer = StartSessionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        get_object_or_404(
+        agent = get_object_or_404(
             Agent.objects.for_project(project_id), id=serializer.validated_data["agent_id"]
         )
-        session = start_session(project_id=project_id, **serializer.validated_data)
+        with _attachments(request, project_id, agent.id, serializer) as attachments:
+            session = start_session(
+                project_id=project_id, attachments=attachments, **serializer.validated_data
+            )
         return Response(SessionSerializer(session).data, status=status.HTTP_201_CREATED)
 
 
@@ -450,12 +455,14 @@ class SessionInstructionView(APIView):
         session = get_object_or_404(Session.objects.for_project(project_id), id=session_id)
         serializer = InstructionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        send_instruction(
-            project_id=project_id,
-            agent_id=session.agent_id,
-            session_id=session.id,
-            **serializer.validated_data,
-        )
+        with _attachments(request, project_id, session.agent_id, serializer) as attachments:
+            send_instruction(
+                project_id=project_id,
+                agent_id=session.agent_id,
+                session_id=session.id,
+                attachments=attachments,
+                **serializer.validated_data,
+            )
         return Response(status=status.HTTP_202_ACCEPTED)
 
 
@@ -464,13 +471,41 @@ class SessionResumeView(APIView):
         session = get_object_or_404(Session.objects.for_project(project_id), id=session_id)
         serializer = InstructionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        resumed = resume_session(
-            project_id=project_id,
-            agent_id=session.agent_id,
-            session_id=session.id,
-            **serializer.validated_data,
-        )
+        with _attachments(request, project_id, session.agent_id, serializer) as attachments:
+            resumed = resume_session(
+                project_id=project_id,
+                agent_id=session.agent_id,
+                session_id=session.id,
+                attachments=attachments,
+                **serializer.validated_data,
+            )
         return Response(SessionSerializer(resumed).data, status=status.HTTP_202_ACCEPTED)
+
+
+def _attachments(request, project_id, agent_id, serializer):
+    """The images sent with the instruction, in a multipart request. They go if it fails."""
+    return received_attachments(
+        request.FILES.getlist("attachments"),
+        project_id=project_id,
+        agent_id=agent_id,
+        instruction=serializer.validated_data["instruction"],
+    )
+
+
+class AttachmentDetailView(APIView):
+    """The file of an image that the user sent."""
+
+    def get(self, request, project_id, attachment_id):
+        attachment = get_object_or_404(Attachment.objects.for_project(project_id), id=attachment_id)
+        try:
+            file = attachment_path(attachment).open("rb")
+        except FileNotFoundError:
+            raise Http404("The file of this image is gone.") from None
+        response = FileResponse(file, content_type=attachment.media_type)
+        response["X-Content-Type-Options"] = "nosniff"
+        # It never changes.
+        response["Cache-Control"] = "private, max-age=31536000, immutable"
+        return response
 
 
 class SessionReopenView(APIView):

@@ -25,6 +25,8 @@ from agents.models import (
 )
 from agents.models.session import TERMINAL_RUNTIME_STATUSES
 
+from .attachments import delete_project_attachments
+
 
 def create_project_with_codebase(project, local_path):
     """Save a new project with the folder of its code, or neither of them.
@@ -61,6 +63,7 @@ def delete_project(*, project_id):
     project = Project.objects.select_for_update().get(id=project_id)
     if _open_sessions(project_id).exists():
         raise ValidationError({"project": "Stop the agents of this project before deleting it."})
+    delete_project_attachments(project_id=project_id)
     # In this order because the rows protect what they point to.
     for model in (
         CoordinationItem,
