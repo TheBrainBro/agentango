@@ -10,7 +10,16 @@ from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase, TransactionTestCase
 from django.utils import timezone
 
-from agents.models import Agent, Approval, Event, Project, Repository, RuntimeStatus, Session
+from agents.models import (
+    Agent,
+    Approval,
+    Event,
+    Project,
+    Repository,
+    RuntimeStatus,
+    Session,
+    TurnUsage,
+)
 from agents.runtime.availability import claude_code_availability, codex_availability
 from agents.runtime.claude_code import (
     _approval_summary,
@@ -172,9 +181,65 @@ class CodexAppServerProviderTests(TransactionTestCase):
                 payload__content="Mock Codex response",
             ).exists()
         )
-        rate_limit = Event.objects.filter(session=self.session, type="rate_limit.reported").first()
-        self.assertEqual(rate_limit.payload["rateLimitType"], "codex")
-        self.assertEqual(rate_limit.payload["utilization"], 0.25)
+        readings = Event.objects.filter(session=self.session, type="rate_limit.reported").order_by(
+            "session_sequence"
+        )
+        # Each window is a limit of its own, in the words of Claude Code.
+        self.assertEqual(
+            [event.payload for event in readings],
+            [
+                {
+                    "status": "allowed",
+                    "rateLimitType": "codex_primary",
+                    "resetsAt": 4102444800,
+                    "utilization": 0.25,
+                    "windowMinutes": 300,
+                    "limitName": None,
+                },
+                {
+                    "status": "rejected",
+                    "rateLimitType": "codex_secondary",
+                    "resetsAt": 4103049600,
+                    "utilization": 1.0,
+                    "windowMinutes": 10080,
+                    "limitName": None,
+                },
+            ],
+        )
+
+    def usage_reports(self):
+        return [
+            event.payload
+            for event in Event.objects.filter(session=self.session, type="usage.reported").order_by(
+                "session_sequence"
+            )
+        ]
+
+    def test_reports_what_a_turn_used_across_its_requests(self):
+        async_to_sync(self.provider().start)("use tokens in two requests", "command-1")
+
+        [report] = self.usage_reports()
+        # Codex counts the cached input inside the input.
+        self.assertEqual(
+            report["tokens"],
+            {"input": 300, "output": 120, "cacheRead": 1900, "cacheWrite": 0, "reasoning": 10},
+        )
+        self.assertIsNone(report["estimatedTurnCostUsd"])
+        self.assertEqual(report["outcome"], "completed")
+        usage = TurnUsage.objects.get(session=self.session)
+        self.assertEqual((usage.provider, usage.cache_read_tokens), ("Codex", 1900))
+
+    def test_reports_what_a_failed_turn_used(self):
+        async_to_sync(self.provider().start)("fail after using tokens", "command-1")
+
+        [report] = self.usage_reports()
+        self.assertEqual(report["outcome"], "failed")
+        self.assertEqual(report["tokens"]["input"], 400)
+
+    def test_a_turn_without_token_usage_reports_none(self):
+        async_to_sync(self.provider().start)("say hello", "command-1")
+
+        self.assertEqual(self.usage_reports(), [])
 
     def test_reports_how_full_the_context_is_from_the_last_request(self):
         async_to_sync(self.provider().start)("report token usage", "command-1")

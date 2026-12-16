@@ -17,6 +17,7 @@ from agents.models import (
     Repository,
     RuntimeStatus,
     Session,
+    TurnUsage,
 )
 from agents.runtime.claude_code import ClaudeCodeProvider, _turn_error
 from agents.runtime.preferences import Preferences
@@ -37,8 +38,28 @@ def result(*, is_error=False, **fields):
     )
 
 
+def turn_result(*, output, total_cost, process_output, thinking=None):
+    """A result like those of Claude Code: `usage` is the turn, and the rest the whole process."""
+    usage = {
+        "input_tokens": 10,
+        "output_tokens": output,
+        "cache_read_input_tokens": 100,
+        "cache_creation_input_tokens": 5,
+    }
+    if thinking is not None:
+        usage["output_tokens_details"] = {"thinking_tokens": thinking}
+    return {
+        "usage": usage,
+        "total_cost_usd": total_cost,
+        "model_usage": {"claude-opus": {"outputTokens": process_output, "costUSD": total_cost}},
+    }
+
+
 class FakeClaudeClient:
     """Stands in for the SDK client. Like the CLI, an interrupt ends the turn with an error."""
+
+    # What the result of each turn has, in order, for every client. Each test sets its own.
+    planned_results = []
 
     def __init__(self, options=None):
         self.options = options
@@ -88,7 +109,8 @@ class FakeClaudeClient:
                 yield result(is_error=True)
                 return
         yield AssistantMessage(content=[TextBlock(text=f"Done: {prompt}")], model="mock")
-        yield result()
+        planned = FakeClaudeClient.planned_results
+        yield result(**(planned.pop(0) if planned else {}))
 
     async def get_context_usage(self):
         if isinstance(self.context_usage, Exception):
@@ -151,6 +173,7 @@ class ClaudeCodeProviderTests(TransactionTestCase):
             status=RuntimeStatus.STARTING,
             started_at=timezone.now(),
         )
+        FakeClaudeClient.planned_results = []
         client = patch("agents.runtime.claude_code.ClaudeSDKClient", FakeClaudeClient)
         client.start()
         self.addCleanup(client.stop)
@@ -247,6 +270,93 @@ class ClaudeCodeProviderTests(TransactionTestCase):
 
         self.assertEqual(status, RuntimeStatus.WAITING_FOR_INPUT)
         self.assertIsNone(kept["percentage"])
+
+    def usage_reports(self):
+        return [
+            event.payload
+            for event in Event.objects.filter(session=self.session, type="usage.reported").order_by(
+                "session_sequence"
+            )
+        ]
+
+    def test_reports_the_tokens_and_the_own_cost_of_each_turn(self):
+        FakeClaudeClient.planned_results = [
+            turn_result(output=20, total_cost=0.5, process_output=20, thinking=7),
+            turn_result(output=30, total_cost=0.8, process_output=50),
+        ]
+
+        async def scenario():
+            await self.provider.start("first", "command-1")
+            await self.provider.send("second", "command-2", Preferences())
+
+        async_to_sync(scenario)()
+
+        first, second = self.usage_reports()
+        self.assertEqual(
+            first["tokens"],
+            {"input": 10, "output": 20, "cacheRead": 100, "cacheWrite": 5, "reasoning": 7},
+        )
+        self.assertEqual(first["estimatedTurnCostUsd"], 0.5)
+        self.assertEqual(first["outcome"], "completed")
+        self.assertEqual(first["providerUsage"]["totalCostUsd"], 0.5)
+        # Claude Code adds up the cost of the conversation.
+        self.assertAlmostEqual(second["estimatedTurnCostUsd"], 0.3)
+        self.assertIsNone(second["tokens"]["reasoning"])
+        rows = TurnUsage.objects.filter(session=self.session).order_by("occurred_at")
+        self.assertEqual([row.output_tokens for row in rows], [20, 30])
+        self.assertEqual(rows[0].provider, "Claude Code")
+
+    def test_a_new_process_that_begins_from_zero_counts_its_whole_cost(self):
+        FakeClaudeClient.planned_results = [
+            turn_result(output=20, total_cost=0.5, process_output=20),
+            # The counters of the new process only hold this turn.
+            turn_result(output=30, total_cost=0.2, process_output=30),
+        ]
+
+        self.run_in_two_processes()
+
+        self.assertEqual([r["estimatedTurnCostUsd"] for r in self.usage_reports()], [0.5, 0.2])
+
+    def test_a_new_process_that_brings_the_cost_back_counts_only_what_it_adds(self):
+        FakeClaudeClient.planned_results = [
+            turn_result(output=20, total_cost=0.5, process_output=20),
+            # Claude Code resumed the last conversation of the folder with its counters.
+            turn_result(output=30, total_cost=0.9, process_output=50),
+        ]
+
+        self.run_in_two_processes()
+
+        second = self.usage_reports()[1]["estimatedTurnCostUsd"]
+        self.assertAlmostEqual(second, 0.4)
+
+    def run_in_two_processes(self):
+        async def scenario():
+            await self.provider.start("first", "command-1")
+            # Another effort opens a new process.
+            await self.provider.send("second", "command-2", Preferences("opus", "high"))
+
+        async_to_sync(scenario)()
+
+    def test_a_cost_or_a_count_that_is_not_reported_stays_unknown(self):
+        FakeClaudeClient.planned_results = [
+            {"usage": {"output_tokens": 4, "input_tokens": "many"}, "total_cost_usd": None},
+            {"usage": {"output_tokens": 4}, "total_cost_usd": -1, "is_error": True},
+        ]
+
+        async def scenario():
+            await self.provider.start("first", "command-1")
+            await self.provider.send("second", "command-2", Preferences())
+
+        async_to_sync(scenario)()
+
+        first, second = self.usage_reports()
+        self.assertEqual(
+            first["tokens"],
+            {"input": None, "output": 4, "cacheRead": None, "cacheWrite": None, "reasoning": None},
+        )
+        self.assertIsNone(first["estimatedTurnCostUsd"])
+        self.assertIsNone(second["estimatedTurnCostUsd"])
+        self.assertEqual(second["outcome"], "failed")
 
     def test_changes_the_model_only_when_another_one_is_chosen(self):
         async def scenario():
