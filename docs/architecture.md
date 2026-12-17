@@ -456,13 +456,24 @@ files of the repository are text, and each code block has a button that copies i
 The number on Inbox counts the items of every project, whichever one is selected. With sounds on,
 `notifications/useAttentionSound.ts` plays one when an approval, a question, an
 error, a blocker or something that an agent wants to send enters Inbox. Work ready for review is silent.
+In the desktop app, `notifications/useDesktopNotifications.ts` shows the same items as notifications
+of macOS while the window is not in front.
+
+`notifications/preferences.ts` decides which items alert: the user turns each kind on or off in Settings
+(approvals and questions together, blockers, handoffs, errors), chooses one of the sounds made in
+`notifications/sound.ts`, and can turn on do not disturb for a while or until turning it off. An item
+that arrives while its kind is off or do not disturb is on never alerts later, not even when it ends.
+
+Settings (`settings/SettingsDialog.tsx`) lists its pages on the side, in groups: *General* and
+*Notifications* under App, *BrainBro* under Integrations. Other parts of the interface can open it on
+a given page, as Edit project does with BrainBro.
 
 `coordination/items.ts` keeps what the agents send and the issues that they claim, from the bootstrap and
 the stream. It is shown in the Handoff tab, in Inbox while it waits for the user, and as arrows on the
 canvas while it is open. A dependency is only a drawing, and so are the arrows that older versions stored.
 
 The browser stores the canvas layout, the order of the projects, the relationships that are only drawings, the open
-view, the theme, the sound preference and whether the tour was seen. Nothing else.
+view, the theme, the notification preferences and whether the tour was seen. Nothing else.
 
 `tour/Tour.tsx` is a short tour of the interface: it lights up one element at a time, marked with a
 `data-tour` attribute, from left to right, with a sentence on what it is for (`tour/steps.ts`). It

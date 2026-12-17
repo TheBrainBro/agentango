@@ -61,7 +61,7 @@ import {
   initialInspectorState,
   inspectorReducer,
 } from './inspector/state';
-import { playAttentionSound, unlockSound } from './notifications/sound';
+import { loadPreferences, savePreferences } from './notifications/preferences';
 import { useAttentionSound } from './notifications/useAttentionSound';
 import { useDesktopNotifications } from './notifications/useDesktopNotifications';
 import { loadStoredValue } from './storage';
@@ -88,7 +88,7 @@ import { useAgentWorkspace } from './workspace/useAgentWorkspace';
 import { useRepositoryWorktrees } from './workspace/useRepositoryWorktrees';
 import { keptWorktree } from './workspace/text';
 import { DeleteAgentDialog } from './agents/DeleteAgentDialog';
-import { SettingsDialog } from './settings/SettingsDialog';
+import { SettingsDialog, type SettingsPage } from './settings/SettingsDialog';
 import { Tour } from './tour/Tour';
 import { tourSteps } from './tour/steps';
 import { useTour } from './tour/useTour';
@@ -124,8 +124,8 @@ function App() {
   const [creationDraft, setCreationDraft] = useState<AgentDraft>(emptyAgentDraft);
   const [creationPosition, setCreationPosition] = useState<XYPosition | null>(null);
   const [creationMode, setCreationMode] = useState<'toolbar' | 'canvas'>('toolbar');
-  const [settings, setSettings] = useState(false);
-  const [sound, setSound] = useState(loadStoredValue('agentango.sound', false));
+  const [settings, setSettings] = useState<SettingsPage | null>(null);
+  const [notifications, setNotifications] = useState(() => loadPreferences());
   const [theme, setTheme] = useState<Theme>(() =>
     normalizeTheme(loadStoredValue<unknown>('agentango.theme', 'dark')),
   );
@@ -213,8 +213,8 @@ function App() {
   const agentSummaries = useMemo(() => new Map(nodes.map((node) => [node.id, { name: node.data.name, busy: isBusy(node.data) }])), [nodes]);
   // From every project, so nothing is missed while another project is selected.
   const inboxItems = useMemo(() => getInboxItems(nodes, items, promotions), [items, nodes, promotions]);
-  useAttentionSound(inboxItems, { enabled: sound, loaded: localLoaded });
-  useDesktopNotifications(inboxItems, { loaded: localLoaded });
+  useAttentionSound(inboxItems, { preferences: notifications, loaded: localLoaded });
+  useDesktopNotifications(inboxItems, { preferences: notifications, loaded: localLoaded });
   const focusAgent = selectFocusAgent(filteredNodes, selected);
 
   const showWorkspace = useCallback((agentId: string, workspace: AgentWorkspace) => {
@@ -257,7 +257,7 @@ function App() {
     if (!tour.open) return;
     setView('Canvas');
     setInspectorOpen(false);
-    setSettings(false);
+    setSettings(null);
     setMenu(null);
   }, [tour.open]);
 
@@ -283,8 +283,8 @@ function App() {
   }, [edges, localLoaded, nodes, viewport]);
 
   useEffect(() => {
-    localStorage.setItem('agentango.sound', JSON.stringify(sound));
-  }, [sound]);
+    savePreferences(notifications);
+  }, [notifications]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -479,13 +479,6 @@ function App() {
     setCreating(false);
     setCreationPosition(null);
   }, []);
-
-  const changeSound = (enabled: boolean) => {
-    setSound(enabled);
-    if (!enabled) return;
-    unlockSound();
-    playAttentionSound();
-  };
 
   const closeContextMenu = useCallback(() => setMenu(null), []);
   const closeInspector = useCallback(() => setInspectorOpen(false), []);
@@ -822,7 +815,7 @@ function App() {
               </MenuButton>
             </div>
           )}
-          <button aria-label="Settings" data-tour="settings" onClick={() => setSettings(true)}>
+          <button aria-label="Settings" data-tour="settings" onClick={() => setSettings('general')}>
             <Settings size={20} />
           </button>
         </div>
@@ -1017,7 +1010,7 @@ function App() {
           onCancel={closeProjectEdition}
           onOpenSettings={() => {
             closeProjectEdition();
-            setSettings(true);
+            setSettings('brainbro');
           }}
         />
       )}
@@ -1038,7 +1031,7 @@ function App() {
           />
         ) : null;
       })()}
-      {settings && <SettingsDialog api={api} theme={theme} sound={sound} onThemeChange={setTheme} onSoundChange={changeSound} onStartTour={tour.start} onClose={() => setSettings(false)} />}
+      {settings && <SettingsDialog api={api} page={settings} theme={theme} notifications={notifications} onThemeChange={setTheme} onNotificationsChange={setNotifications} onStartTour={tour.start} onClose={() => setSettings(null)} />}
       {edgeInfo?.data?.itemId && <CoordinationDialog item={items.find((item) => item.id === edgeInfo.data?.itemId)} agents={agentSummaries} onAction={(itemId, action) => { closeRelationship(); changeItem(itemId, action); }} onClose={closeRelationship} />}
       {edgeInfo?.data?.relationshipId && (() => {
         const relationship = relationships.find((candidate) => candidate.id === edgeInfo.data?.relationshipId);

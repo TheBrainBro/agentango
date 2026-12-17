@@ -1,14 +1,16 @@
 import { useEffect, useRef } from 'react';
 
 import type { InboxItem } from '../inbox/actions';
+import { alerts, type NotificationPreferences } from './preferences';
 import { playAttentionSound, unlockSound } from './sound';
 
-export const urgentKinds: ReadonlySet<InboxItem['kind']> = new Set(['approval', 'question', 'error', 'blocker', 'handoff']);
-
-/** Plays a sound when a decision, a blocker or an error enters Inbox. Work ready for review is silent. What was already there when the app
- * loaded stays silent, and so does the same item arriving again. */
-export function useAttentionSound(items: InboxItem[], { enabled, loaded }: { enabled: boolean; loaded: boolean }): void {
+/** Plays a sound when a decision, a blocker or an error enters Inbox, for the kinds turned on in
+ * Settings. Work ready for review is silent. What was already there when the app loaded stays
+ * silent, and so does the same item arriving again, or arriving while sounds were off or do not
+ * disturb was on. */
+export function useAttentionSound(items: InboxItem[], { preferences, loaded }: { preferences: NotificationPreferences; loaded: boolean }): void {
   const known = useRef<Set<string> | null>(null);
+  const enabled = preferences.sound;
 
   useEffect(() => {
     if (!enabled) return;
@@ -22,9 +24,10 @@ export function useAttentionSound(items: InboxItem[], { enabled, loaded }: { ena
 
   useEffect(() => {
     if (!loaded) return;
-    const urgent = items.filter((item) => urgentKinds.has(item.kind)).map((item) => item.id);
     const previous = known.current;
-    known.current = new Set([...(previous ?? []), ...urgent]);
-    if (enabled && previous && urgent.some((id) => !previous.has(id))) playAttentionSound();
-  }, [enabled, items, loaded]);
+    known.current = new Set([...(previous ?? []), ...items.map((item) => item.id)]);
+    if (!enabled || !previous) return;
+    const now = Date.now();
+    if (items.some((item) => !previous.has(item.id) && alerts(item.kind, preferences, now))) playAttentionSound(preferences.tone);
+  }, [enabled, items, loaded, preferences]);
 }

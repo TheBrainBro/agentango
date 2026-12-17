@@ -8,7 +8,7 @@ Without it, Agentango works the same, and nobody needs a BrainBro account.
 
 You connect it once, for every project.
 
-1. In Agentango, open *Settings*, *BrainBro memory*, and enter the MCP address of your BrainBro,
+1. In Agentango, open *Settings*, *BrainBro*, and enter the MCP address of your BrainBro,
    such as `https://brainbro.example.com/api/mcp`.
 2. Keep *Sign in* chosen and press *Connect*: BrainBro opens in a new tab. Sign in there if you
    are not, choose what Agentango may do and which collections it reaches, and allow it.
