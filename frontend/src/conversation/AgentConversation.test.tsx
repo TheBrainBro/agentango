@@ -86,6 +86,15 @@ describe('Agent conversation', () => {
     expect(terminal.compareDocumentPosition(screen.getByRole('button', { name: 'Approve' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
+  it('disables an approval while its answer is on its way', () => {
+    const agent = agentWith([]);
+    agent.data.actions = [{ ...agent.data.actions[0], applying: 'approved' }];
+    render(<AgentConversation api={fixtureAgentApi} agent={agent} draft="" attachments={[]} onAttachmentsChange={vi.fn()} models={[]} onDraftChange={vi.fn()} onPreferencesChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} {...questionProps} />);
+
+    expect(screen.getByRole('button', { name: 'Approving…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled();
+  });
+
   it('shows the reason of an approval once when there is nothing else to show', () => {
     const agent = agentWith([]);
     agent.data.actions = [{ ...agent.data.actions[0], summary: 'Codex wants to perform a file change. Fix the tests', tool: { kind: 'edit', name: '', detail: '', description: 'Fix the tests' } }];

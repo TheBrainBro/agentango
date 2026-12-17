@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { getInboxItems } from '../inbox/actions';
+import type { AgentData } from '../types/canvas';
 import { fixtureAgents } from '../test/fixtures';
 import type { RuntimeEvent } from './contract';
 import { currentEntries, isVisibleEntry } from './presentation';
-import { applyHistory, applyReopenedSession, applyRuntimeEvent, applyStartedSession, questionAction } from './projection';
+import { addSendingMessage, applyHistory, applyReopenedSession, applyRuntimeEvent, applyStartedSession, approvalAction, dropSendingMessage, markApplying, markMessageUnconfirmed, questionAction, removeAction } from './projection';
 
 const base = {
   schemaVersion: 1 as const,
@@ -271,5 +272,65 @@ describe('queued messages', () => {
     const entries = entriesOf([message('now', 'Now', false), { ...base, eventId: 'change', type: 'message.status_changed', messageEventId: 'old', status: 'delivered' }]);
 
     expect(entries.map((entry) => [entry.id, entry.queue])).toEqual([['now', undefined]]);
+  });
+});
+
+describe('actions shown before the backend confirms them', () => {
+  const agent = fixtureAgents.find((candidate) => candidate.id === base.agentId)!;
+  const data: AgentData = { ...agent.data, sessionId: base.sessionId, events: [] };
+  const written = (commandId: string): RuntimeEvent => ({ ...base, eventId: 'written', type: 'message.created', role: 'user', content: 'Fix it', commandId });
+  const project = (agentData: AgentData, event: RuntimeEvent) => applyRuntimeEvent([{ ...agent, data: agentData }], event)[0].data;
+
+  it('shows a message at once and replaces it with the one that the backend writes', () => {
+    const sending = addSendingMessage(data, 'command-1', 'Fix it');
+    expect(sending.events.map((entry) => [entry.content, entry.sending?.status])).toEqual([['Fix it', 'sending']]);
+
+    const confirmed = project(sending, written('command-1'));
+    expect(confirmed.events.map((entry) => [entry.id, entry.sending])).toEqual([['written', undefined]]);
+  });
+
+  it('keeps a message that takes long, and still replaces it when it arrives', () => {
+    const slow = markMessageUnconfirmed(addSendingMessage(data, 'command-1', 'Fix it'), 'command-1');
+    expect(slow.events[0].sending?.status).toBe('unconfirmed');
+    // Another message of the user does not confirm this one.
+    expect(project(slow, written('command-2')).events.filter((entry) => entry.sending)).toHaveLength(1);
+
+    expect(project(slow, written('command-1')).events.map((entry) => entry.id)).toEqual(['written']);
+  });
+
+  it('takes back a message that the backend refused, and ignores one that already arrived', () => {
+    expect(dropSendingMessage(addSendingMessage(data, 'command-1', 'Fix it'), 'command-1').events).toEqual([]);
+    expect(markMessageUnconfirmed(data, 'command-1')).toBe(data);
+  });
+
+  it('names the images of a message that is being sent', () => {
+    const image = new File(['x'], 'screen.png', { type: 'image/png' });
+    expect(addSendingMessage(data, 'command-1', '', [image]).events[0].content).toBe('Images: screen.png');
+  });
+
+  it('does not repeat a message that arrives with the history', () => {
+    const sending = addSendingMessage(data, 'command-1', 'Fix it');
+    expect(applyHistory(sending, base.sessionId, [written('command-1')]).events.map((entry) => entry.id)).toEqual(['written']);
+  });
+
+  it('marks an approval while its answer goes, and removes it once the backend resolved it', () => {
+    const waiting = { ...data, actions: [approvalAction({ id: 'approval-1', title: 'Allow Bash?', summary: 'ls' })] };
+    const applying = markApplying(waiting, 'approval-1', 'approved');
+    expect(applying.actions?.[0].applying).toBe('approved');
+    expect(markApplying(applying, 'approval-1', undefined).actions?.[0].applying).toBeUndefined();
+
+    const resolved = removeAction(applying, 'approval-1');
+    expect(resolved.actions).toEqual([]);
+    // Its event arrives later and changes nothing.
+    expect(project(resolved, { ...base, type: 'approval.resolved', approvalId: 'approval-1', resolution: 'approved' }).actions).toEqual([]);
+  });
+
+  it('keeps an answered question that was not loaded, so its answer has an entry', () => {
+    const questions = [{ header: 'Pick', question: 'Which one?', options: [{ label: 'A', description: '' }], multiSelect: false, allowOther: false, isSecret: false }];
+    const waiting = { ...data, actions: [questionAction({ id: 'question-1', questions })] };
+
+    const answered = removeAction(waiting, 'question-1');
+    expect(answered.actions).toEqual([]);
+    expect(answered.events.map((entry) => [entry.id, entry.question?.status])).toEqual([['question-1', 'pending']]);
   });
 });
