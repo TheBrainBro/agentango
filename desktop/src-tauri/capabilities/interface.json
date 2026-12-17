@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/remote-schema.json",
+  "identifier": "interface",
+  "description": "The interface, served by the local backend, may only send notifications.",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["http://127.0.0.1:8765"]
+  },
+  "permissions": ["notification:default"]
+}

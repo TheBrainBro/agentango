@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Agentango</title>
+    <style>
+      :root { color-scheme: dark; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #10061f; color: #fff4f2; }
+      main { max-width: 560px; padding: 32px; text-align: center; }
+      img { width: 112px; height: 112px; }
+      h1 { margin: 16px 0 8px; font-size: 20px; font-weight: 600; }
+      p { margin: 0; color: #a39cb5; line-height: 1.5; }
+      pre { margin: 16px 0 0; max-height: 240px; overflow: auto; padding: 12px; border-radius: 8px; background: #1c0f33; color: #e8dff0; font-size: 12px; text-align: left; white-space: pre-wrap; }
+      button { margin-top: 20px; padding: 8px 16px; border: 0; border-radius: 8px; background: #ff8500; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+      [hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="icon.png" alt="" />
+      <h1 id="title" hidden>Agentango could not start</h1>
+      <p id="message" hidden></p>
+      <pre id="details" hidden></pre>
+      <button id="retry" type="button" hidden>Try again</button>
+    </main>
+    <script>
+      // Called by the app when the backend cannot start.
+      window.showProblem = (message, details) => {
+        document.getElementById('title').hidden = false;
+        const text = document.getElementById('message');
+        text.textContent = message;
+        text.hidden = false;
+        const pre = document.getElementById('details');
+        pre.textContent = details || '';
+        pre.hidden = !details;
+        document.getElementById('retry').hidden = false;
+      };
+      document.getElementById('retry').addEventListener('click', () => {
+        document.getElementById('title').hidden = true;
+        document.getElementById('message').hidden = true;
+        document.getElementById('details').hidden = true;
+        document.getElementById('retry').hidden = true;
+        window.__TAURI_INTERNALS__.invoke('retry');
+      });
+    </script>
+  </body>
+</html>

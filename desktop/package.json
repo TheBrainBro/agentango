@@ -1,0 +1,11 @@
+{
+  "name": "@agentango/desktop",
+  "private": true,
+  "scripts": {
+    "build": "tauri build --bundles app",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  }
+}

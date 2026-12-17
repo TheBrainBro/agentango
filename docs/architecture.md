@@ -25,6 +25,13 @@ It runs in two ways:
   database in `backend/db.sqlite3`. Without `AGENTANGO_DATA_DIR` the backend does not serve the
   interface.
 
+The desktop app in `desktop/` is a Tauri 2 shell around `make start`. It runs `make start` from
+the checkout it was built from, through the login shell of the user, in its own process group, and
+loads the interface from `http://127.0.0.1:8765` once `/api/health/` answers. If Agentango already
+answers there, it only opens the window. Closing the window hides it; quitting sends `SIGINT` to the
+group of the backend it started, as `Ctrl+C` does. Only the interface at that address may call the
+app, and only to send notifications (`desktop/src-tauri/capabilities/`).
+
 Agents never inherit `AGENTANGO_DATA_DIR` or `AGENTANGO_PORT`, so an agent that runs `make dev` in
 a worktree of Agentango uses its own database.
 
