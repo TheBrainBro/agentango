@@ -2,7 +2,6 @@ import { Bell, Moon, Sun, X } from 'lucide-react';
 
 import type { Theme } from '../theme';
 import { BrainBroSection } from './BrainBroSection';
-import { DesktopNotificationsSection } from './DesktopNotificationsSection';
 import type { BrainBroApi } from './useBrainBroSettings';
 
 type SettingsDialogProps = {
@@ -42,7 +41,6 @@ export function SettingsDialog({ api, theme, sound, onThemeChange, onSoundChange
             </label>
             <button id="notification-sounds" type="button" role="switch" aria-checked={sound} className={`switch ${sound ? 'on' : ''}`} onClick={() => onSoundChange(!sound)}><span /></button>
           </section>
-          <DesktopNotificationsSection />
           <BrainBroSection api={api} />
         </div>
       </section>

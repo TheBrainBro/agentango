@@ -8,17 +8,15 @@ export function inDesktopApp(): boolean {
 
 let allowed: Promise<boolean> | null = null;
 
-/** Asks macOS once, the first time there is something to show. */
-function permission(): Promise<boolean> {
+/** Asks macOS for permission. It shows its dialog only the first time, and then answers with what the
+ * user chose. */
+export function askForNotifications(): Promise<boolean> {
   allowed ??= isPermissionGranted()
     .then((granted) => granted || requestPermission().then((answer) => answer === 'granted'))
     .catch(() => false);
   return allowed;
 }
 
-/** Returns whether macOS allows Agentango to show it. */
-export async function notifyDesktop(title: string, body: string): Promise<boolean> {
-  if (!(await permission())) return false;
-  sendNotification({ title, body });
-  return true;
+export async function notifyDesktop(title: string, body: string): Promise<void> {
+  if (await askForNotifications()) sendNotification({ title, body });
 }

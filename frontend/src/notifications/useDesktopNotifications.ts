@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 import type { InboxItem } from '../inbox/actions';
-import { inDesktopApp, notifyDesktop } from './desktop';
+import { askForNotifications, inDesktopApp, notifyDesktop } from './desktop';
 import { urgentKinds } from './useAttentionSound';
 
 /** More at once become a single notification. */
@@ -12,6 +12,11 @@ const BODY_LENGTH = 180;
  * while the window is not in front. The same items as the sound, which a hidden window cannot play. */
 export function useDesktopNotifications(items: InboxItem[], { loaded }: { loaded: boolean }): void {
   const known = useRef<Set<string> | null>(null);
+
+  // When the app opens, not when the first agent needs something and the user is elsewhere.
+  useEffect(() => {
+    if (inDesktopApp()) void askForNotifications();
+  }, []);
 
   useEffect(() => {
     if (!loaded || !inDesktopApp()) return;

@@ -112,7 +112,8 @@ app is built on your Mac and is not signed, which macOS allows for apps that wer
   or the Dock. **Quit Agentango** in the menu bar icon stops the agents, as `Ctrl+C` does, unless
   the backend was started in a terminal.
 - macOS shows a notification when an agent needs your approval, is blocked or stops with an
-  error, and the window is not in front. Settings has a button to send a test.
+  error, and the window is not in front. The app asks for permission the first time it opens; to
+  change it later, use System Settings, Notifications.
 - To update, `git pull` and open the app again: it builds what changed when it starts. Run
   `make desktop` again only when the app itself changes.
 - What the backend prints goes to `~/.agentango/desktop.log`.
