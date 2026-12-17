@@ -183,7 +183,17 @@ describe('Agent questions', () => {
 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Skip' })); });
 
-    expect(screen.getByRole('button', { name: 'Skip' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Skipping…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Send answer' })).toBeDisabled();
+  });
+
+  it('says that an answer is on its way', async () => {
+    render(<Asking questions={[base]} onResolve={vi.fn(() => new Promise<boolean>(() => undefined))} />);
+
+    fireEvent.click(screen.getByRole('radio', { name: /develop/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }));
+
+    expect(await screen.findByRole('button', { name: 'Answering…' })).toBeDisabled();
   });
 
   it('can be skipped, or answered in the composer', async () => {
