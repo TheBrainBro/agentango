@@ -35,7 +35,7 @@ function promotionItem(promotion: Promotion, agent: AgentNode): AgentAction {
     id: promotionActionId(promotion),
     kind: 'approval',
     title: requestedBy === 'agent' ? `${agent.data.name} wants to promote ${sourceBranch} to ${targetBranch}` : `Promote ${sourceBranch} to ${targetBranch}`,
-    summary: summary || 'Review what it moves in the Environments tab, and approve it to open its pull request.',
+    summary: summary || 'Review what it moves in the Promotions tab, and approve it to open its pull request.',
     age: new Date(createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }),
   };
 }

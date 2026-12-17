@@ -14,8 +14,10 @@ import { ConversationHistory, type HistoryApi } from '../history/ConversationHis
 import { MenuButton, type MenuItem } from '../menu/Menu';
 import { isBusy, needsNewSession } from '../runtime/session';
 import { ActivityTab } from './ActivityTab';
-import { EnvironmentsTab, type EnvironmentsApi } from './EnvironmentsTab';
+import { ChangesTab, type ChangesApi } from './ChangesTab';
 import { HandoffTab, type CoordinationProps } from './HandoffTab';
+import type { PromotionsApi } from './PromotionsPanel';
+import { PromotionsTab } from './PromotionsTab';
 import {
   inspectorTabs,
   type AgentInspectorSession,
@@ -23,7 +25,7 @@ import {
 } from './state';
 
 type AgentInspectorProps = {
-  api: HistoryApi & CommandsApi & EnvironmentsApi;
+  api: HistoryApi & CommandsApi & ChangesApi & PromotionsApi;
   agent: AgentNode;
   coordination: CoordinationProps;
   promotions: Promotion[];
@@ -195,7 +197,8 @@ export function AgentInspector({
 onQueuedMessage={(entry, action) => onQueuedMessage(agent.id, entry, action)}
           />
         )}
-        {session.activeTab === 'Environments' && <EnvironmentsTab key={agent.id} api={api} projectId={agent.data.project} agentId={agent.id} promotions={promotions} onPromotionChange={onPromotionChange} />}
+        {session.activeTab === 'Changes' && <ChangesTab key={agent.id} api={api} projectId={agent.data.project} agentId={agent.id} />}
+        {session.activeTab === 'Promotions' && <PromotionsTab key={agent.id} api={api} projectId={agent.data.project} agentId={agent.id} promotions={promotions} onPromotionChange={onPromotionChange} />}
         {session.activeTab === 'Handoff' && <HandoffTab agentId={agent.id} newConversationPerTask={agent.data.newConversationPerTask ?? false} onTaskConversationsChange={(value) => onTaskConversationsChange(agent.id, value)} {...coordination} />}
       </div>
     </section>

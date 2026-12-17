@@ -979,7 +979,7 @@ function App() {
               }
               if (promotions.some((promotion) => promotionActionId(promotion) === actionId)) {
                 setSelectedAction(null);
-                dispatchInspector({ type: 'set-tab', agentId, tab: 'Environments' });
+                dispatchInspector({ type: 'set-tab', agentId, tab: 'Promotions' });
                 setInspectorOpen(true);
                 return;
               }

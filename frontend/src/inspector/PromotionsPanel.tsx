@@ -1,4 +1,4 @@
-import { ArrowRight, ExternalLink } from 'lucide-react';
+import { ArrowRight, ExternalLink, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import type { AgentangoApi } from '../api/client';
@@ -24,11 +24,14 @@ type PromotionsPanelProps = {
   revision: number;
   promotions: Promotion[];
   onPromotionChange: (promotion: Promotion) => void;
+  /** Asks GitHub again, when the user wants. */
+  onRefresh?: () => void;
 };
 
 /** What each promotion of the environments would move for the codebase of the agent, and the request to move it. */
-export function PromotionsPanel({ api, projectId, agentId, revision, promotions, onPromotionChange }: PromotionsPanelProps) {
+export function PromotionsPanel({ api, projectId, agentId, revision, promotions, onPromotionChange, onRefresh }: PromotionsPanelProps) {
   const [review, setReview] = useState<Loaded<PromotionReview>>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [problems, setProblems] = useState<Record<string, string>>({});
 
@@ -38,7 +41,8 @@ export function PromotionsPanel({ api, projectId, agentId, revision, promotions,
 
   useEffect(() => {
     let active = true;
-    void load(() => active);
+    setRefreshing(true);
+    void load(() => active).finally(() => { if (active) setRefreshing(false); });
     return () => { active = false; };
   }, [load, revision]);
 
@@ -57,7 +61,14 @@ export function PromotionsPanel({ api, projectId, agentId, revision, promotions,
 
   return (
     <section className="changes-section">
-      <span className="section-eyebrow">Promotions</span>
+      <div className="changes-heading">
+        <span className="section-eyebrow">From one environment to the next</span>
+        {onRefresh && (
+          <button type="button" className="changes-refresh" onClick={onRefresh} disabled={refreshing} aria-label="Refresh from GitHub" title="Ask GitHub again">
+            <RefreshCw size={14} className={refreshing ? 'is-spinning' : ''} />
+          </button>
+        )}
+      </div>
       <PromotionsContent
         review={review}
         promotions={promotions}

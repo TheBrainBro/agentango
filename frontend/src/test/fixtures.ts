@@ -1,11 +1,12 @@
 import type { ApiProvider, ModelOption } from '../api/contracts';
 import type { CommandsApi } from '../conversation/AgentConversation';
 import type { HistoryApi } from '../history/ConversationHistory';
-import type { EnvironmentsApi } from '../inspector/EnvironmentsTab';
+import type { ChangesApi } from '../inspector/ChangesTab';
+import type { PromotionsApi } from '../inspector/PromotionsPanel';
 import type { AgentEdge, AgentNode } from '../types/canvas';
 import type { CoordinationItem } from '../types/coordination';
 
-export const fixtureAgentApi: HistoryApi & CommandsApi & EnvironmentsApi = {
+export const fixtureAgentApi: HistoryApi & CommandsApi & ChangesApi & PromotionsApi = {
   agentCommands: async () => [],
   conversations: async () => [],
   sessionEvents: async () => [],
