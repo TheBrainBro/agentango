@@ -38,5 +38,18 @@ def log_streamed(event):
     )
 
 
+def log_shown(sample):
+    """What the interface measured: `received` goes from the moment the backend sent the event to
+    the moment the tab got it, and `shown` to the first paint after it."""
+    logger.info(
+        "shown %s project=%s sequence=%s received=%dms shown=%dms",
+        sample["type"],
+        sample["project_id"],
+        sample["project_sequence"],
+        sample["received_ms"],
+        sample["shown_ms"],
+    )
+
+
 def _ms(delta):
     return delta.total_seconds() * 1000

@@ -60,6 +60,8 @@ type EventBase = {
   agentId: string;
   sessionId: string;
   origin: DataOrigin;
+  /** When the backend sent it, only with `AGENTANGO_TIMING=1`. */
+  sentAt?: string;
 };
 
 export type RuntimeEvent =

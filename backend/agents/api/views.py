@@ -1,5 +1,6 @@
 from uuid import UUID
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Count, F, JSONField, OuterRef, Q, RowRange, Subquery, Window
@@ -140,6 +141,7 @@ from agents.services.relationships import (
     create_relationship,
     delete_relationship,
 )
+from agents.services.timing import log_shown
 from agents.services.usage import usage_summary
 from agents.services.workspace import (
     describe_removal,
@@ -1270,3 +1272,28 @@ async def event_stream_view(request):
     response["Cache-Control"] = "no-cache, no-transform"
     response["X-Accel-Buffering"] = "no"
     return response
+
+
+class TimingSampleSerializer(serializers.Serializer):
+    projectId = serializers.UUIDField(source="project_id")
+    projectSequence = serializers.IntegerField(source="project_sequence", min_value=1)
+    type = serializers.CharField(max_length=64)
+    receivedMs = serializers.IntegerField(source="received_ms")
+    shownMs = serializers.IntegerField(source="shown_ms")
+
+
+class TimingReportSerializer(serializers.Serializer):
+    samples = TimingSampleSerializer(many=True, max_length=200)
+
+
+class TimingReportView(APIView):
+    """What the interface measured for each event, written in the log with `AGENTANGO_TIMING=1`."""
+
+    def post(self, request):
+        if not settings.AGENTANGO_TIMING:
+            raise Http404
+        serializer = TimingReportSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        for sample in serializer.validated_data["samples"]:
+            log_shown(sample)
+        return Response(status=status.HTTP_204_NO_CONTENT)

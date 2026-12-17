@@ -427,15 +427,20 @@ The interface does not wait for the stream to show what the user did:
 
 - A message shows at once as "Sending…", and the `message.created` event with the same `commandId`
   replaces it. After 30 seconds without it, it says "Not confirmed yet": the message can still
-  arrive, and then it replaces it all the same. If the request fails, it goes back to the composer.
-- An approval disables its buttons while its answer goes. The backend writes `approval.resolved` and
+  arrive, and then it replaces it all the same. If the backend refuses it, it goes back to the
+  composer. If the connection fails instead, the backend can have it: it stays as "Not confirmed yet",
+  so the user does not send it twice.
+- An approval or a question disables its buttons and says "Approving…", "Answering…" and so on
+  while its answer goes. The backend writes `approval.resolved` and
   `question.resolved` before it replies, so a successful reply removes the card, and the event only
   confirms it.
 
 To see where an action spends its time, start the backend with `AGENTANGO_TIMING=1`. It logs how long
 each request that changes something took, and for each event sent to the stream, how long it took to
 be written (`written`, including the wait for the SQLite write lock) and to be sent after that
-(`sent`). It logs kinds, routes, ids and durations, never the content. The desktop app starts the
+(`sent`). The events then carry `sentAt`, and the interface reports to `POST /api/v1/timing/` when
+it received each one (`received`) and painted it (`shown`), so the log covers the whole way. It logs
+kinds, routes, ids and durations, never the content. The desktop app starts the
 backend through the login shell, so an `export AGENTANGO_TIMING=1` in the shell profile reaches it, and
 its log is `~/.agentango/desktop.log`.
 

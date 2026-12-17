@@ -24,6 +24,9 @@ function withAttachments(fields: Record<string, string>, attachments: File[] = [
 }
 const PAGE_SIZE = 500;
 
+/** How long an event took to reach this tab and to be shown, from the moment the backend sent it. */
+export type TimingSample = { projectId: string; projectSequence: number; type: string; receivedMs: number; shownMs: number };
+
 export class ApiError extends Error {
   constructor(public code: string, message: string, public status: number) { super(message); this.name = 'ApiError'; }
 }
@@ -110,6 +113,7 @@ export class AgentangoApi {
   projectMemory(projectId: string): Promise<ProjectMemory> { return this.request(`/projects/${projectId}/memory/`); }
   saveProjectMemory(projectId: string, input: { enabled: boolean; collectionId?: string; collectionName?: string }): Promise<ProjectMemory> { return this.mutate(`/projects/${projectId}/memory/`, input, 'PUT'); }
   releaseClaim(projectId: string, claimId: string): Promise<void> { return this.mutate(`/projects/${projectId}/claims/${claimId}/release/`, {}); }
+  reportTiming(samples: TimingSample[]): Promise<void> { return this.mutate('/timing/', { samples }); }
   streamUrl(cursors: { projectId: string; after: number }[]): string { return `${API_BASE}/events/stream/?${cursors.map(({ projectId, after }) => `after=${projectId}:${after}`).join('&')}`; }
   private async mutate<T>(path: string, body: unknown, method = 'POST'): Promise<T> {
     if (!this.csrfToken) this.csrfToken = (await this.request<{ csrfToken: string }>('/csrf/')).csrfToken;

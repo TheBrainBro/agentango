@@ -74,6 +74,7 @@ import { normalizeTheme, type Theme } from './theme';
 import type { AgentEdge, AgentNode, AgentWorkspace, TimelineEntry } from './types/canvas';
 import { nodeFromApi, nodesFromBootstrap } from './runtime/bootstrap';
 import { addSendingMessage, applyReopenedSession, applyRuntimeEvent, applyStartedSession, dropSendingMessage, markApplying, markMessageUnconfirmed, removeAction, UNCONFIRMED_AFTER_MS } from './runtime/projection';
+import { sendWasRefused, UNCERTAIN_SEND_MESSAGE } from './runtime/sending';
 import { useMissingHistory } from './runtime/useMissingHistory';
 import { PreferenceChanges } from './runtime/PreferenceChanges';
 import { isReady, selectedAfterCheck } from './agents/providers';
@@ -84,6 +85,7 @@ import { messageSummary } from './runtime/presentation';
 import { isBusy, needsNewSession } from './runtime/session';
 import { AgentangoApi } from './api/client';
 import type { ApiProvider, ProjectBootstrap, Promotion } from './api/contracts';
+import { createTimingReporter } from './api/timing';
 import { useAgentWorkspace } from './workspace/useAgentWorkspace';
 import { useRepositoryWorktrees } from './workspace/useRepositoryWorktrees';
 import { keptWorktree } from './workspace/text';
@@ -273,7 +275,9 @@ function App() {
 
   useEffect(() => {
     if (!localLoaded || streamedProjects.length === 0) return;
+    const measure = createTimingReporter((samples) => api.reportTiming(samples));
     return runtime.subscribe(streamedProjects, (event) => {
+      measure(event);
       setNodes((current) => applyRuntimeEvent(current, event));
       setItems((current) => applyItemEvent(current, event));
       setClaims((current) => applyClaimEvent(current, event));
@@ -674,11 +678,21 @@ function App() {
     const commandId = crypto.randomUUID();
     changeAgentData(agentId, (data) => addSendingMessage(data, commandId, instruction, attachments));
     const unconfirmed = setTimeout(() => changeAgentData(agentId, (data) => markMessageUnconfirmed(data, commandId)), UNCONFIRMED_AFTER_MS);
-    void preferencesSaved.then(() => runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId!, commandId, instruction, attachments }))
+    let requested = false;
+    void preferencesSaved.then(() => {
+      requested = true;
+      return runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId!, commandId, instruction, attachments });
+    })
       .catch((error: unknown) => {
         clearTimeout(unconfirmed);
-        changeAgentData(agentId, (data) => dropSendingMessage(data, commandId));
-        handleRejection(error);
+        if (sendWasRefused(error, requested)) {
+          changeAgentData(agentId, (data) => dropSendingMessage(data, commandId));
+          handleRejection(error);
+          return;
+        }
+        // Its event can still replace it, or it can already have.
+        changeAgentData(agentId, (data) => markMessageUnconfirmed(data, commandId));
+        setRuntimeError(UNCERTAIN_SEND_MESSAGE);
       });
   };
 

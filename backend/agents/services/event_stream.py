@@ -2,6 +2,8 @@ import asyncio
 import json
 
 from asgiref.sync import sync_to_async
+from django.conf import settings
+from django.utils import timezone
 
 from agents.api.serializers import EventSerializer
 from agents.models import Event
@@ -13,7 +15,11 @@ PROJECT_BATCH_SIZE = 100
 def encode_sse(event):
     # Without an `id`: it could only hold the position of one project, and the browser would send it
     # back for all of them. The client keeps the position of each project instead.
-    payload = json.dumps(EventSerializer(event).data, separators=(",", ":"))
+    data = EventSerializer(event).data
+    if settings.AGENTANGO_TIMING:
+        # The interface measures from here how long it took to receive and show the event.
+        data["sentAt"] = timezone.now().isoformat()
+    payload = json.dumps(data, separators=(",", ":"))
     return f"event: runtime-event\ndata: {payload}\n\n"
 
 
