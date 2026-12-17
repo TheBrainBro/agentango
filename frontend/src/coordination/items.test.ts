@@ -37,6 +37,13 @@ describe('Coordination items', () => {
     expect(relationshipEdges([relationship]).map((edge) => [edge.source, edge.target, edge.animated, edge.data?.relationshipId, edge.data?.paused])).toEqual([['agent-campaign', 'agent-review', false, 'relationship-1', true]]);
   });
 
+  it('draws a relationship that lasts as a still line, and what was sent once as a moving one', () => {
+    const relationship = { id: 'relationship-1', projectId: 'Project Alpha', kind: 'review' as const, sourceId: 'agent-campaign', targetId: 'agent-review', instructions: 'Check it.', paused: false, createdAt: fixtureItem.createdAt };
+    const once = { ...fixtureItem, kind: 'review' as const, status: 'pending' as const };
+    expect(relationshipEdges([relationship])[0].animated).toBe(false);
+    expect(itemEdges([once]).map((edge) => [edge.animated, edge.data?.relationshipId])).toEqual([[true, undefined]]);
+  });
+
   it('does not draw the results that Agentango reports, and shows only the result', () => {
     const notice = { ...fixtureItem, kind: 'message' as const, status: 'pending' as const, requestedBy: 'system' as const, content: 'Review completed your review item-1.\n\nIt is right.' };
     expect(itemEdges([notice])).toEqual([]);
