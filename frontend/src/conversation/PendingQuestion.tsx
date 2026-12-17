@@ -16,19 +16,20 @@ type PendingQuestionProps = {
 };
 
 export function PendingQuestion({ action, drafts, highlighted, ref, onDraftsChange, onResolve }: PendingQuestionProps) {
-  const [sending, setSending] = useState(false);
+  // The reply on its way, if there is one.
+  const [sending, setSending] = useState<QuestionReply['resolution'] | null>(null);
   const questions = action.questions ?? [];
   const answers = completeAnswers(questions, drafts);
 
   const resolve = (reply: QuestionReply) => {
-    setSending(true);
-    // Once accepted, the card stays until its event arrives, and a second reply would fail.
-    void onResolve(reply).then((accepted) => { if (!accepted) setSending(false); });
+    setSending(reply.resolution);
+    // Once accepted, the card goes away: a second reply would fail.
+    void onResolve(reply).then((accepted) => { if (!accepted) setSending(null); });
   };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (answers && !sending) resolve({ resolution: 'answered', answers });
+    if (answers && sending === null) resolve({ resolution: 'answered', answers });
   };
 
   return (
@@ -44,8 +45,8 @@ export function PendingQuestion({ action, drafts, highlighted, ref, onDraftsChan
         ))}
       </div>
       <div className="pending-approval-actions">
-        <button type="button" title="The agent continues with its own judgement" disabled={sending} onClick={() => resolve({ resolution: 'skipped' })}>Skip</button>
-        <button type="submit" className="primary" disabled={!answers || sending}>Send answer</button>
+        <button type="button" title="The agent continues with its own judgement" disabled={sending !== null} onClick={() => resolve({ resolution: 'skipped' })}>{sending === 'skipped' ? 'Skipping…' : 'Skip'}</button>
+        <button type="submit" className="primary" disabled={!answers || sending !== null}>{sending === 'answered' ? 'Answering…' : 'Send answer'}</button>
       </div>
     </form>
   );

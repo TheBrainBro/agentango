@@ -58,12 +58,14 @@ from .views import (
     SessionResumeView,
     SessionStopView,
     TaskClaimReleaseView,
+    TimingReportView,
     UsageView,
     event_stream_view,
 )
 
 urlpatterns = [
     path("csrf/", CsrfView.as_view()),
+    path("timing/", TimingReportView.as_view()),
     path("providers/", ProviderListView.as_view()),
     path("events/stream/", event_stream_view),
     path("mcp/", mcp_view),
