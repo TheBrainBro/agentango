@@ -141,7 +141,7 @@ its remotes, `origin` first, and only accepts `github.com` with a plain owner an
 inside a transaction, and stops waiting after 20 seconds.
 
 - **Issues**: `reserve_issue` (`services/github_sync.py`) asks GitHub before a
-  [claim](coordination.md#claims). The agents do it with `claim_issue`, the user from the Handoff tab.
+  [claim](coordination.md#claims). The agents do it with `claim_issue`. The interface does not show claims.
 - **Pull request and checks**: the Changes tab asks for them when it opens and every minute while
   it is open, through `github/refresh/`. The pull request of a branch is the open one, or else the last
   one. Its checks are the check runs and the commit statuses of its last commit.

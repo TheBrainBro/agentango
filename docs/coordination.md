@@ -124,8 +124,8 @@ archived or deleted. It does not end with the conversation, because the work can
 When the codebase has a remote on GitHub, Agentango asks GitHub first: an issue that does not exist,
 or that is a pull request, is rejected. A closed one is claimed with a warning. When GitHub cannot
 answer, the claim is made anyway with a warning, so Agentango keeps working without a connection. The
-claim keeps the title and the address that GitHub gave. The user can also give an issue to an agent,
-from its Handoff tab.
+claim keeps the title and the address that GitHub gave. Claims are for the agents: the interface does
+not show them, and the API endpoints that claim and release an issue have no button.
 
 ## Tools
 

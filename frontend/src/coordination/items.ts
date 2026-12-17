@@ -1,5 +1,5 @@
 import type { AgentEdge } from '../types/canvas';
-import type { CoordinationItem, CoordinationKind, CoordinationStatus, ItemAction, Relationship, TaskClaim } from '../types/coordination';
+import type { CoordinationItem, CoordinationKind, CoordinationStatus, ItemAction, Relationship } from '../types/coordination';
 import type { StreamEvent } from '../runtime/contract';
 import { relationshipIsAnimated, relationshipLabels } from '../canvas/relationship';
 
@@ -23,14 +23,6 @@ export function applyItemEvent(items: CoordinationItem[], event: StreamEvent): C
     return item ? mergeItem(items, { ...item, status: event.status, note: event.note, updatedAt: event.occurredAt }) : items;
   }
   return items;
-}
-
-export function applyClaimEvent(claims: TaskClaim[], event: StreamEvent): TaskClaim[] {
-  if (event.type === 'task.claimed') {
-    if (claims.some((claim) => claim.id === event.claimId)) return claims;
-    return [...claims, { id: event.claimId, projectId: event.projectId, agentId: event.agentId, issue: event.issue, title: event.title ?? '', url: event.url ?? '', claimedAt: event.occurredAt }];
-  }
-  return event.type === 'task.released' ? claims.filter((claim) => claim.id !== event.claimId) : claims;
 }
 
 const openStatuses: ReadonlySet<CoordinationStatus> = new Set(['requested', 'pending', 'delivered', 'accepted']);

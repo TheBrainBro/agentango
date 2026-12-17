@@ -33,8 +33,8 @@ development.
 - **Agents that work together.** Connect two agents on the canvas to send a message, a handoff or a
   review. They can also ask for it themselves: a handoff or a review waits in Inbox until you allow it.
 - **GitHub.** The Changes tab of an agent shows the pull request of its branch, its checks and
-  every file it changed, committed or not, with the diff. In the Handoff tab you give it an issue,
-  and GitHub confirms that it exists. It uses your `gh` login and only reads.
+  every file it changed, committed or not, with the diff. Agents reserve the issues they work on, so
+  two of them never take the same one. It uses your `gh` login and only reads.
 - **Sounds and notifications.** Optional sounds when an agent needs your approval, is blocked or
   stops with an error, while Agentango is open. The [desktop app](#the-desktop-app) also shows a
   notification of macOS. In *Settings*, *Notifications* you choose the sound (Tango included),
