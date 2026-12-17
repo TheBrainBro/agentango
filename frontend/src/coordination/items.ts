@@ -110,7 +110,8 @@ export function relationshipEdges(relationships: Relationship[]): AgentEdge[] {
     source: relationship.sourceId,
     target: relationship.targetId,
     label: relationshipLabels[relationship.kind],
-    animated: !relationship.paused && relationshipIsAnimated(relationship.kind),
+    // A solid line: it stays. The dashed and moving one is for what was sent once and is still open.
+    animated: false,
     data: { kind: relationship.kind, summary: relationship.instructions, artifacts: [], createdAt: relationship.createdAt, relationshipId: relationship.id, paused: relationship.paused },
   }));
 }
