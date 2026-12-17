@@ -44,11 +44,18 @@ class CleanModelSerializer(serializers.ModelSerializer):
 class ProjectSerializer(CleanModelSerializer):
     createdAt = serializers.DateTimeField(source="created_at", read_only=True)
     updatedAt = serializers.DateTimeField(source="updated_at", read_only=True)
+    # When the icon last changed, which the interface adds to its address, or None without one.
+    iconUpdatedAt = serializers.SerializerMethodField()
 
     class Meta:
         model = Project
-        fields = ("id", "name", "slug", "status", "createdAt", "updatedAt")
+        fields = ("id", "name", "slug", "status", "iconUpdatedAt", "createdAt", "updatedAt")
         read_only_fields = ("id", "createdAt", "updatedAt")
+
+    def get_iconUpdatedAt(self, project):
+        if not project.icon_media_type or project.icon_updated_at is None:
+            return None
+        return serializers.DateTimeField().to_representation(project.icon_updated_at)
 
 
 class RepositorySerializer(CleanModelSerializer):

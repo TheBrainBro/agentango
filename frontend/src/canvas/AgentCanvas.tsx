@@ -39,6 +39,8 @@ export type CanvasContextMenu = {
 
 type AgentCanvasProps = {
   agents: AgentNodeType[];
+  /** When the icon of each project changed, by project id. */
+  projectIcons?: ReadonlyMap<string, string | null | undefined>;
   edges: AgentEdge[];
   theme: 'dark' | 'light';
   defaultViewport: Viewport;
@@ -67,6 +69,7 @@ type ProjectDrag = { from: XYPosition; agents: Record<string, XYPosition> };
 
 export function AgentCanvas({
   agents,
+  projectIcons,
   edges,
   theme,
   defaultViewport,
@@ -83,7 +86,7 @@ export function AgentCanvas({
   const flow = useReactFlow();
   const draggingIds = useRef<ReadonlySet<string>>(new Set());
   const projectDrag = useRef<ProjectDrag | null>(null);
-  const projectGroups = useMemo(() => buildProjectGroups(agents), [agents]);
+  const projectGroups = useMemo(() => buildProjectGroups(agents, projectIcons), [agents, projectIcons]);
   const externalNodes = useMemo<CanvasNode[]>(
     () => [...projectGroups, ...agents],
     [agents, projectGroups],

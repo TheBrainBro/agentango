@@ -1,5 +1,7 @@
 import { useViewportStore, type NodeProps } from '@xyflow/react';
 import type { CSSProperties } from 'react';
+
+import { ProjectIcon } from '../projects/ProjectIcon';
 import type { ProjectGroupNode as ProjectGroupNodeType } from './layout';
 
 export function projectInitials(name: string): string {
@@ -18,7 +20,9 @@ export function ProjectGroupNode({ data }: NodeProps<ProjectGroupNodeType>) {
       aria-label={data.project}
     >
       <header>
-        <span className="project-icon" style={{ '--project-hue': hue } as CSSProperties}>{initials}</span>
+        <span className="project-icon" style={{ '--project-hue': hue } as CSSProperties}>
+          <ProjectIcon projectId={data.projectId} iconUpdatedAt={data.iconUpdatedAt} fallback={initials} />
+        </span>
         <span>
           <strong>{data.project}</strong>
           <small>Project</small>

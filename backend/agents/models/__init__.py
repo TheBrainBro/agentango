@@ -24,7 +24,7 @@ from .event import (
     QuestionStatus,
 )
 from .github import ChecksState, PullRequestState, PullRequestStatus
-from .project import Project, ProjectStatus
+from .project import Project, ProjectIconSource, ProjectStatus
 from .promotion import ACTIVE_PROMOTION_STATUSES, Promotion, PromotionStatus
 from .repository import Repository, RepositoryStatus
 from .session import DataOrigin, RuntimeStatus, Session
@@ -57,6 +57,7 @@ __all__ = [
     "Project",
     "ProjectEventCursor",
     "ProjectMemory",
+    "ProjectIconSource",
     "ProjectStatus",
     "Promotion",
     "PromotionStatus",

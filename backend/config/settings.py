@@ -37,6 +37,12 @@ AGENTANGO_WORKTREES_DIR = os.path.abspath(
 AGENTANGO_ATTACHMENTS_DIR = os.path.abspath(
     os.path.expanduser(os.environ.get("AGENTANGO_ATTACHMENTS_DIR") or "~/.agentango/attachments")
 )
+# The icons of the projects, found in their folders or uploaded by the user.
+AGENTANGO_PROJECT_ICONS_DIR = os.path.abspath(
+    os.path.expanduser(
+        os.environ.get("AGENTANGO_PROJECT_ICONS_DIR") or "~/.agentango/project-icons"
+    )
+)
 CSRF_TRUSTED_ORIGINS = sorted(AGENTANGO_ALLOWED_ORIGINS)
 ROOT_URLCONF = "config.urls"
 INSTALLED_APPS = [

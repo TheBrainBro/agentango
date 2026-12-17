@@ -1,11 +1,14 @@
 import { X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 
+import type { ApiProject } from '../api/contracts';
 import { EnvironmentsPanel } from '../environments/EnvironmentsPanel';
 import { useEnvironmentEditor, type EnvironmentEditor, type EnvironmentsApi } from '../environments/useEnvironmentEditor';
 import { MemoryPanel } from '../memory/MemoryPanel';
 import { useMemoryEditor, type MemoryApi, type MemoryEditor } from '../memory/useMemoryEditor';
 import { useEscape } from '../menu/useEscape';
+import { ProjectIconField } from './ProjectIconField';
+import { useProjectIconEditor, type ProjectIconApi, type ProjectIconEditor } from './useProjectIconEditor';
 import { projectSlug } from './slug';
 
 export type ProjectDraft = { name: string; slug: string; localPath: string };
@@ -22,6 +25,8 @@ type ProjectDialogProps = {
   environments?: EnvironmentEditor;
   /** Whether the agents of the project use BrainBro, in its own tab, with the environments. */
   memory?: MemoryEditor;
+  /** The icon of the project. Only a project that exists has one. */
+  icon?: ProjectIconEditor;
   /** Closes the dialog and opens Settings, where BrainBro is connected. */
   onOpenSettings?: () => void;
   /** Rejects with the reason when the project cannot be saved. */
@@ -32,13 +37,22 @@ type ProjectDialogProps = {
 type Tab = 'General' | 'Environments' | 'Memory';
 
 /** The dialog that edits a project, with its environments and its memory. */
-export function ProjectEditDialog({ api, projectId, ...props }: Omit<ProjectDialogProps, 'environments' | 'memory'> & { api: EnvironmentsApi & MemoryApi; projectId: string }) {
+type ProjectEditDialogProps = Omit<ProjectDialogProps, 'environments' | 'memory' | 'icon'> & {
+  api: EnvironmentsApi & MemoryApi & ProjectIconApi;
+  projectId: string;
+  iconUpdatedAt?: string | null;
+  /** The project after its icon changed. */
+  onIconChange?: (project: ApiProject) => void;
+};
+
+export function ProjectEditDialog({ api, projectId, iconUpdatedAt, onIconChange, ...props }: ProjectEditDialogProps) {
   const environments = useEnvironmentEditor(api, projectId);
   const memory = useMemoryEditor(api, projectId);
-  return <ProjectDialog {...props} environments={environments} memory={memory} />;
+  const icon = useProjectIconEditor(api, projectId, iconUpdatedAt, (project) => onIconChange?.(project));
+  return <ProjectDialog {...props} environments={environments} memory={memory} icon={icon} />;
 }
 
-export function ProjectDialog({ project, folderLockedReason, existingProjects, environments, memory, onOpenSettings, onSave, onCancel }: ProjectDialogProps) {
+export function ProjectDialog({ project, folderLockedReason, existingProjects, environments, memory, icon, onOpenSettings, onSave, onCancel }: ProjectDialogProps) {
   const tabs: Tab[] = ['General', ...(environments ? ['Environments' as const] : []), ...(memory ? ['Memory' as const] : [])];
   const [name, setName] = useState(project?.name ?? '');
   const [localPath, setLocalPath] = useState(project?.localPath ?? '');
@@ -131,6 +145,7 @@ export function ProjectDialog({ project, folderLockedReason, existingProjects, e
                 <input id="project-location" autoFocus={Boolean(project && !project.localPath)} value={localPath} disabled={Boolean(folderLockedReason)} onChange={(event) => setLocalPath(event.target.value)} placeholder="/Users/name/my-project" aria-describedby="project-location-help" spellCheck={false} />
                 <small id="project-location-help">{folderLockedReason ?? 'The folder on this computer that contains your code.'}</small>
               </div>
+              {icon && project && <ProjectIconField editor={icon} name={name.trim() || project.name} />}
               {error && <span className="field-error" role="alert">{error}</span>}
             </>
           )}

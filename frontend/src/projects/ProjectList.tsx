@@ -4,6 +4,7 @@ import { useState, type DragEvent, type KeyboardEvent } from 'react';
 import type { ApiProject } from '../api/contracts';
 import { MenuButton } from '../menu/Menu';
 import { moveProject } from './order';
+import { ProjectIcon } from './ProjectIcon';
 
 export const ALL_PROJECTS = 'All projects';
 
@@ -102,7 +103,7 @@ export function ProjectList({ projects, selected, busyProjects, onSelect, onCrea
               onClick={() => onSelect(project.id)}
               onKeyDown={(event) => moveWithKeys(event, project, index)}
             >
-              <Folder size={16} aria-hidden="true" /> <span>{project.name}</span>
+              <ProjectIcon projectId={project.id} iconUpdatedAt={project.iconUpdatedAt} className="project-avatar" fallback={<Folder size={16} aria-hidden="true" />} /> <span>{project.name}</span>
             </button>
             <MenuButton
               label={`Actions of ${project.name}`}
