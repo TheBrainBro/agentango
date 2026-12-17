@@ -92,6 +92,9 @@ class AgentSerializer(CleanModelSerializer):
         source="reasoning_effort", required=False, allow_blank=True
     )
     approvalMode = serializers.CharField(source="approval_mode", required=False)
+    newConversationPerTask = serializers.BooleanField(
+        source="new_conversation_per_task", required=False
+    )
     workspaceMode = serializers.CharField(source="workspace_mode", required=False)
     baseBranch = serializers.CharField(
         source="base_branch", required=False, allow_blank=True, max_length=255
@@ -115,6 +118,7 @@ class AgentSerializer(CleanModelSerializer):
             "branch",
             "workspacePath",
             "definition",
+            "newConversationPerTask",
             "status",
             "createdAt",
             "updatedAt",

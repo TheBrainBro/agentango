@@ -93,6 +93,10 @@ turn with Codex. If the model changed too, `auto_review` waits for the next inst
 that is already pending still waits for its answer. An empty model or effort leaves the choice to the
 provider.
 
+`newConversationPerTask` (default `false`) gives each handoff or review that the agent receives a new
+conversation: its idle conversation closes first. It can change at any time, and messages are not
+affected. See [coordination.md](coordination.md).
+
 An agent works in the folder of its codebase (`workspaceMode` `folder`, the default) or in its own
 branch and worktree (`worktree`). Both `workspaceMode` and `baseBranch`, the local or remote branch
 where the worktree begins, are chosen when the agent is created and cannot change. An empty

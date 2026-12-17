@@ -58,6 +58,13 @@ Everything waits in the database, so closing Agentango loses nothing.
 - A **message** is read with the next turn of its agent, up to 10 in each turn. It never starts one.
 - A **handoff** or a **review** starts a turn when its agent is free, and opens a conversation if it has
   none. If the agent works, it waits until the end of the turn. They are delivered one by one, in order.
+- An agent with **Start a new conversation for each task** (`newConversationPerTask`, off by default)
+  gets each handoff or review in a conversation of its own. When the task arrives and the agent is
+  idle, Agentango closes its open conversation, waits until it has closed and then starts a new one
+  with the task. The task stays pending until then, so it never reaches the old conversation. A task
+  that arrives during a turn waits in the queue, and every task in the queue gets its own conversation,
+  not only the first. Messages never close a conversation. If the conversation does not close, the
+  task waits for the next end of a turn or for the user.
 - If the agent cannot start, the item keeps waiting and the user can try again. An agent whose session
   failed does not start again on its own.
 - After a restart, what was not delivered is delivered. What was delivered is not repeated, because the

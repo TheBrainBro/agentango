@@ -12,7 +12,7 @@ export type WorktreeRemoval = { available: boolean; reason: string | null; ignor
 export type ApprovalMode = 'ask' | 'auto_review';
 export type ModelOption = { id: string; name: string; description: string; reasoningEfforts: Array<{ id: string; description: string }>; approvalModes: ApprovalMode[]; older: boolean };
 export type ProviderConfiguration = { models: ModelOption[] };
-export type ApiAgent = { id: string; projectId: string; repositoryId: string | null; name: string; provider: string; model: string; reasoningEffort: string; approvalMode: ApprovalMode; workspaceMode: WorkspaceMode; baseBranch: string; branch: string; workspacePath: string; definition: string; status: 'idle' | 'active' | 'archived' };
+export type ApiAgent = { id: string; projectId: string; repositoryId: string | null; name: string; provider: string; model: string; reasoningEffort: string; approvalMode: ApprovalMode; workspaceMode: WorkspaceMode; baseBranch: string; branch: string; workspacePath: string; definition: string; newConversationPerTask: boolean; status: 'idle' | 'active' | 'archived' };
 export type ApiProvider = { id: string; name: string; available: boolean; authenticated: boolean; version: string | null; reason: string | null; capabilities: Record<string, 'supported' | 'unsupported' | 'unknown'>; configuration: ProviderConfiguration };
 /** `contextUsage` is the last reading of the conversation, or null before its first one. */
 export type ApiSession = { id: string; projectId: string; agentId: string; provider: string; status: RuntimeStatus; origin: DataOrigin; contextUsage?: ContextUsage | null };

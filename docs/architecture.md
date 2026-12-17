@@ -51,6 +51,11 @@ the next task starts a new one. Until then the session is active, also while it 
 `disconnected`, and an agent has only one: two would change the same folder at once. Different agents
 run at the same time, each one in its own worktree.
 
+An agent with `new_conversation_per_task` gets each handoff or review in a new session. `deliver_work`
+(`runtime/service.py`) cancels its idle session and returns: the item stays pending. When the provider
+has closed, the same function runs again under the lock of the agent, finds the oldest item and starts
+the session with it. A busy session keeps the item until its turn ends, as without the setting.
+
 `require_no_other_active_session` (`services/active_session.py`) rejects a second one with a clear
 error, in the same short transaction that creates or reopens the session. A unique constraint in the
 database guarantees it for any other path. The slow checks of the provider stay out of that

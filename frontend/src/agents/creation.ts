@@ -12,6 +12,8 @@ export type AgentDraft = {
   ownWorktree: boolean;
   /** Empty is the branch that the project folder is in. */
   baseBranch: string;
+  /** Each handoff or review that it receives starts a conversation of its own. */
+  newConversationPerTask: boolean;
   instruction: string;
   /** The images of the first instruction. */
   attachments: File[];
@@ -29,6 +31,7 @@ export const emptyAgentDraft: AgentDraft = {
   repository: '',
   ownWorktree: true,
   baseBranch: '',
+  newConversationPerTask: false,
   instruction: '',
   attachments: [],
 };

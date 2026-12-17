@@ -105,6 +105,8 @@ export type AgentData = {
   status: AgentStatus;
   task: string;
   definition: string;
+  /** Each handoff or review that it receives starts a conversation of its own. */
+  newConversationPerTask?: boolean;
   /** The ones of the current conversation. The others are in its history. */
   events: TimelineEntry[];
   /** The current conversation is older than its first event here, and the rest has to be loaded. */
