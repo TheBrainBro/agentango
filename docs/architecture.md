@@ -504,8 +504,11 @@ of macOS while the window is not in front.
 that arrives while its kind is off or do not disturb is on never alerts later, not even when it ends.
 
 Settings (`settings/SettingsDialog.tsx`) lists its pages on the side, in groups: *General* and
-*Notifications* under App, *BrainBro* under Integrations. Other parts of the interface can open it on
-a given page, as Edit project does with BrainBro.
+*Notifications* under App, *GitHub*, *Claude Code*, *Codex* and *BrainBro* under Integrations. The
+pages of GitHub and the providers say whether each one is installed and signed in, and which command
+to run when it is not: they read `settings/github/` and `providers/` when they open and with Check
+again. Agentango never signs in for them. Other parts of the interface can open Settings on a given
+page, as Edit project does with BrainBro.
 
 `coordination/items.ts` keeps what the agents send, from the bootstrap and
 the stream. It is shown in the Handoff tab, in Inbox while it waits for the user, and as arrows on the

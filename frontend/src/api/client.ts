@@ -1,4 +1,4 @@
-import type { ActiveEnvironmentGraph, AgentChanges, BrainBroCheck, BrainBroCollection, BrainBroConnection, BrainBroDisconnection, ProjectMemory, AgentGitHub, EnvironmentGraphDraft, EnvironmentGraphSuggestion, ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, ProjectBootstrap, FileDiff, PromotionResult, PromotionReview, ProjectUsage, RepositoryWorktrees, WorktreeRemoval } from './contracts';
+import type { ActiveEnvironmentGraph, AgentChanges, BrainBroCheck, BrainBroCollection, BrainBroConnection, BrainBroDisconnection, GitHubAccount, ProjectMemory, AgentGitHub, EnvironmentGraphDraft, EnvironmentGraphSuggestion, ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, ProjectBootstrap, FileDiff, PromotionResult, PromotionReview, ProjectUsage, RepositoryWorktrees, WorktreeRemoval } from './contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { RuntimeEvent } from '../runtime/contract';
 import type { AgentWorkspace, WorkspaceMode } from '../types/canvas';
@@ -102,6 +102,7 @@ export class AgentangoApi {
   async environmentGraphYaml(projectId: string): Promise<string> { return (await this.request<{ yaml: string }>(`/projects/${projectId}/environment-graphs/active/yaml/`)).yaml; }
   async importEnvironmentGraph(projectId: string, yaml: string): Promise<EnvironmentGraphDraft> { return (await this.mutate<{ graph: EnvironmentGraphDraft }>(`/projects/${projectId}/environment-graphs/import/`, { yaml })).graph; }
   async environmentGraphSuggestions(projectId: string): Promise<EnvironmentGraphSuggestion[]> { return (await this.request<{ results: EnvironmentGraphSuggestion[] }>(`/projects/${projectId}/environment-graphs/suggestions/`)).results; }
+  githubAccount(): Promise<GitHubAccount> { return this.request('/settings/github/'); }
   brainbro(): Promise<BrainBroConnection> { return this.request('/settings/brainbro/'); }
   /** Without a token, the saved one stays. */
   saveBrainbro(input: { url: string; token?: string }): Promise<BrainBroConnection> { return this.mutate('/settings/brainbro/', input, 'PUT'); }

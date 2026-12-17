@@ -1,17 +1,19 @@
-import { Bell, Brain, Moon, SlidersHorizontal, Sun, X, type LucideIcon } from 'lucide-react';
+import { Bell, Brain, Github, Moon, SlidersHorizontal, Sun, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
+import { ProviderLogo } from '../agents/ProviderLogo';
 import type { NotificationPreferences } from '../notifications/preferences';
 import type { Theme } from '../theme';
 import { BrainBroPage } from './BrainBroPage';
+import { GitHubPage, ProviderPage, type IntegrationsApi } from './IntegrationPages';
 import { SettingsGroup } from './controls';
 import { NotificationsPage } from './NotificationsPage';
 import type { BrainBroApi } from './useBrainBroSettings';
 
-export type SettingsPage = 'general' | 'notifications' | 'brainbro';
+export type SettingsPage = 'general' | 'notifications' | 'github' | 'claude-code' | 'codex' | 'brainbro';
 
 type SettingsDialogProps = {
-  api: BrainBroApi;
+  api: BrainBroApi & IntegrationsApi;
   page?: SettingsPage;
   theme: Theme;
   notifications: NotificationPreferences;
@@ -20,15 +22,23 @@ type SettingsDialogProps = {
   onClose: () => void;
 };
 
-const groups: { label: string; pages: { id: SettingsPage; label: string; icon: LucideIcon }[] }[] = [
+const groups: { label: string; pages: { id: SettingsPage; label: string; icon: ReactNode }[] }[] = [
   {
     label: 'App',
     pages: [
-      { id: 'general', label: 'General', icon: SlidersHorizontal },
-      { id: 'notifications', label: 'Notifications', icon: Bell },
+      { id: 'general', label: 'General', icon: <SlidersHorizontal size={16} aria-hidden="true" /> },
+      { id: 'notifications', label: 'Notifications', icon: <Bell size={16} aria-hidden="true" /> },
     ],
   },
-  { label: 'Integrations', pages: [{ id: 'brainbro', label: 'BrainBro', icon: Brain }] },
+  {
+    label: 'Integrations',
+    pages: [
+      { id: 'github', label: 'GitHub', icon: <Github size={16} aria-hidden="true" /> },
+      { id: 'claude-code', label: 'Claude Code', icon: <ProviderLogo provider="Claude Code" /> },
+      { id: 'codex', label: 'Codex', icon: <ProviderLogo provider="Codex" /> },
+      { id: 'brainbro', label: 'BrainBro', icon: <Brain size={16} aria-hidden="true" /> },
+    ],
+  },
 ];
 
 /** A list of pages on the side, grouped, and the open page next to it. */
@@ -46,6 +56,9 @@ export function SettingsDialog({ api, page: initialPage = 'general', theme, noti
       </SettingsGroup>
     ),
     notifications: <NotificationsPage preferences={notifications} onChange={onNotificationsChange} />,
+    github: <GitHubPage api={api} />,
+    'claude-code': <ProviderPage api={api} providerId="claude-code" name="Claude Code" />,
+    codex: <ProviderPage api={api} providerId="codex" name="Codex" />,
     brainbro: <BrainBroPage api={api} />,
   };
 
@@ -61,9 +74,9 @@ export function SettingsDialog({ api, page: initialPage = 'general', theme, noti
             {groups.map((group) => (
               <div key={group.label} className="settings-nav-group">
                 <span>{group.label}</span>
-                {group.pages.map(({ id, label, icon: Icon }) => (
+                {group.pages.map(({ id, label, icon }) => (
                   <button key={id} type="button" aria-current={id === open ? 'page' : undefined} onClick={() => setOpen(id)}>
-                    <Icon size={16} aria-hidden="true" /> {label}
+                    {icon} {label}
                   </button>
                 ))}
               </div>

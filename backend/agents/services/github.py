@@ -179,6 +179,16 @@ def _last_line(text):
     return lines[-1][:300] if lines else ""
 
 
+def github_account():
+    """The account that the GitHub CLI signed in with, or the problem that hides it."""
+    try:
+        data = run_gh("user")
+    except GitHubError as error:
+        problem = {"code": error.code, "message": error.message}
+        return {"login": None, "url": None, "problem": problem}
+    return {"login": data.get("login"), "url": data.get("html_url"), "problem": None}
+
+
 def repository_details(github):
     """Its default branch and address. GitHub is asked again every few minutes at most."""
     now = time.monotonic()

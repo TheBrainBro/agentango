@@ -113,6 +113,7 @@ from agents.services.environment_graphs import (
     suggestions,
 )
 from agents.services.event_stream import stream_events
+from agents.services.github import github_account
 from agents.services.github_sync import agent_github, reserve_issue
 from agents.services.project_icons import (
     detect_icon,
@@ -244,6 +245,13 @@ class CsrfView(APIView):
 class ProviderListView(APIView):
     def get(self, request):
         return Response({"results": provider_catalog()})
+
+
+class GitHubAccountView(APIView):
+    """Asks the GitHub CLI each time, so a new sign-in shows at once."""
+
+    def get(self, request):
+        return Response(github_account())
 
 
 class ProjectFolderSerializer(serializers.Serializer):
