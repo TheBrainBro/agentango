@@ -464,6 +464,10 @@ of macOS while the window is not in front.
 `notifications/sound.ts`, and can turn on do not disturb for a while or until turning it off. An item
 that arrives while its kind is off or do not disturb is on never alerts later, not even when it ends.
 
+Settings (`settings/SettingsDialog.tsx`) lists its pages on the side, in groups: *General* and
+*Notifications* under App, *BrainBro memory* under Integrations. Other parts of the interface can open it on
+a given page, as Edit project does with BrainBro memory.
+
 `coordination/items.ts` keeps what the agents send and the issues that they claim, from the bootstrap and
 the stream. It is shown in the Handoff tab, in Inbox while it waits for the user, and as arrows on the
 canvas while it is open. A dependency is only a drawing, and so are the arrows that older versions stored.

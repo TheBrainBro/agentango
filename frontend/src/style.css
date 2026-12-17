@@ -311,25 +311,58 @@ html[data-theme='dark'] :is(.flow-step code, .flow-summary-empty, .environment-c
 html:not([data-theme]) :is(.environments-hint, .environments-empty, .promotion-flow, .environments-format ul),
 html[data-theme='dark'] :is(.environments-hint, .environments-empty, .promotion-flow, .environments-format ul) { color: #a79db5; }
 
-.settings-dialog { width: min(520px, 94vw); }
-.settings-dialog header > span small { display: block; margin-top: 4px; }
-.settings-body { gap: 14px; }
-.settings-section { display: flex; flex-direction: column; gap: 14px; border: 1px solid #e7e2ed; border-radius: 12px; padding: 16px; }
-.settings-section > div:first-child, .settings-row label { display: flex; flex: 1; flex-direction: column; gap: 4px; }
-.settings-row { flex-direction: row; align-items: center; }
-.settings-icon { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--violet-soft); color: var(--violet); }
-.notification-settings > .settings-row, .notification-events .settings-row { display: flex; gap: 14px; }
-.notification-tone { display: flex; align-items: center; gap: 10px; }
-.notification-tone select { flex: 1; width: auto; padding: 7px 10px; }
-.notification-events { display: flex; flex-direction: column; gap: 12px; margin: 0; border: 0; padding: 0; }
-.notification-events legend { margin-bottom: 10px; padding: 0; font-size: 12px; font-weight: 650; }
-.notification-quiet { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.quiet-options { display: flex; flex-wrap: wrap; gap: 6px; }
-.quiet-options button { padding: 6px 10px; font-size: 12px; }
-.switch { position: relative; flex: 0 0 42px; justify-content: flex-start; width: 42px; min-width: 42px; height: 24px; border-radius: 999px; background: #ddd7e5; padding: 3px; }
-.switch span { display: block; width: 18px; height: 18px; border-radius: 50%; background: white; box-shadow: 0 1px 4px #0003; transition: transform .18s ease; }
+.settings-dialog { display: flex; flex-direction: column; width: min(780px, 94vw); height: min(620px, 88vh); overflow: hidden; }
+.settings-dialog header { padding: 14px 18px; }
+.settings-layout { display: flex; flex: 1; min-height: 0; }
+.settings-nav { display: flex; flex: none; flex-direction: column; align-items: stretch; gap: 14px; width: 200px; border-right: 1px solid #eee9f5; padding: 14px 10px; overflow-y: auto; }
+.settings-nav-group { display: flex; flex-direction: column; gap: 2px; }
+.settings-nav-group > span { padding: 0 10px 4px; color: #7c718b; font-size: 11px; font-weight: 600; }
+.settings-nav button { justify-content: flex-start; padding: 7px 10px; color: #6d6379; font-size: 13px; }
+.settings-nav button[aria-current='page'] { background: #f0ecf6; color: inherit; font-weight: 600; }
+.settings-page { flex: 1; min-width: 0; padding: 18px 24px 24px; overflow-y: auto; }
+.settings-page > h3 { margin: 0 0 4px; font-size: 16px; font-weight: 650; }
+.settings-group { display: flex; flex-direction: column; gap: 4px; padding: 18px 0; border-top: 1px solid #eee9f5; }
+.settings-page > h3 + .settings-group { border-top: 0; padding-top: 10px; }
+.settings-group-heading { margin-bottom: 6px; }
+.settings-group-heading h4 { margin: 0; font-size: 13px; font-weight: 650; }
+.settings-group-heading p, .settings-intro { margin: 3px 0 0; color: #7c718b; font-size: 12px; line-height: 1.5; }
+.settings-intro a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.brainbro-settings { gap: 14px; }
+.setting-row { display: flex; align-items: center; gap: 16px; min-height: 44px; padding: 6px 0; }
+.setting-row-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.body .setting-row-text label, .setting-row-text label, .setting-row-label { font-size: 13px; font-weight: 500; }
+.setting-row-text small { line-height: 1.4; }
+.setting-row-control { display: flex; flex: none; align-items: center; gap: 6px; }
+.settings-select { width: 150px; padding: 6px 10px; }
+.settings-play { padding: 7px; border: 1px solid #e3ddea; }
+.settings-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings-choices button { flex: 1; border: 1px solid #e3ddea; padding: 8px 12px; font-size: 13px; white-space: nowrap; }
+.switch { position: relative; flex: 0 0 36px; justify-content: flex-start; width: 36px; min-width: 36px; height: 20px; border-radius: 999px; background: #ddd7e5; padding: 2px; transition: background .18s ease; }
+.switch span { display: block; width: 16px; height: 16px; border-radius: 50%; background: white; box-shadow: 0 1px 3px #0003; transition: transform .18s ease; }
 .switch.on { background: var(--accent); }
-.switch.on span { transform: translateX(18px); }
+.switch.on span { transform: translateX(16px); }
+
+html:not([data-theme]) :is(.settings-nav, .settings-group),
+html[data-theme='dark'] :is(.settings-nav, .settings-group) { border-color: #2f2639; }
+html:not([data-theme]) .settings-nav button[aria-current='page'],
+html[data-theme='dark'] .settings-nav button[aria-current='page'] { background: #2d223b; }
+html:not([data-theme]) .settings-nav button,
+html[data-theme='dark'] .settings-nav button { color: #b3a9c0; }
+html:not([data-theme]) .settings-nav button[aria-current='page'],
+html[data-theme='dark'] .settings-nav button[aria-current='page'] { color: #f1edf6; }
+html:not([data-theme]) :is(.settings-choices button, .settings-play),
+html[data-theme='dark'] :is(.settings-choices button, .settings-play) { border-color: #3f344e; }
+html:not([data-theme]) .switch,
+html[data-theme='dark'] .switch { background: #3f344e; }
+html:not([data-theme]) .switch.on,
+html[data-theme='dark'] .switch.on { background: var(--accent); }
+
+@media (max-width: 640px) {
+  .settings-layout { flex-direction: column; }
+  .settings-nav { flex-direction: row; width: auto; border-right: 0; border-bottom: 1px solid #eee9f5; overflow-x: auto; }
+  .settings-nav-group { flex-direction: row; }
+  .settings-nav-group > span { display: none; }
+}
 
 .theme-setting {
   margin: 0;
@@ -399,6 +432,8 @@ html button.primary:hover { background: var(--accent-fill); }
 html button.primary:hover:enabled { background: var(--accent-fill-hover); }
 html button.danger-ghost:hover { background: rgba(184, 59, 69, .12); }
 html button.switch:hover { background: #ddd7e5; }
+html:not([data-theme]) button.switch:not(.on):hover,
+html[data-theme='dark'] button.switch:not(.on):hover { background: #4a3d5b; }
 html button.switch.on:hover { background: var(--accent); }
 
 html:not([data-theme]) .inspector,
@@ -1635,9 +1670,7 @@ html[data-theme='dark'] .relationship-explanation { background: #17111f; }
 html:not([data-theme]) .artifact-list li,
 html[data-theme='dark'] .artifact-list li { border-color: #3b3149; background: #1b1424; }
 
-html:not([data-theme]) .settings-section,
 html:not([data-theme]) .inbox-item,
-html[data-theme='dark'] .settings-section,
 html[data-theme='dark'] .inbox-item {
   border-color: #372d44;
   background: #1e1728;
@@ -1670,9 +1703,7 @@ html[data-theme='dark'] .markdown :not(pre) > code,
 html[data-theme='dark'] .markdown th { background: #2b2139; }
 
 html:not([data-theme]) .environment-empty-icon,
-html:not([data-theme]) .settings-icon,
-html[data-theme='dark'] .environment-empty-icon,
-html[data-theme='dark'] .settings-icon { background: var(--violet-soft); color: var(--violet); }
+html[data-theme='dark'] .environment-empty-icon { background: var(--violet-soft); color: var(--violet); }
 
 html:not([data-theme]) .timeline-entry.is-error .timeline-icon,
 html[data-theme='dark'] .timeline-entry.is-error .timeline-icon { background: rgba(229, 72, 77, .16); color: #f2868a; }
@@ -1930,7 +1961,6 @@ html[data-theme='dark'] .tour-spotlight { box-shadow: 0 0 0 2px var(--accent), 0
 html:not([data-theme]) :is(.tour-count, .tour-skip),
 html[data-theme='dark'] :is(.tour-count, .tour-skip) { color: #a79db5; }
 .tour-target { display: flex; }
-.settings-text { display: flex; flex: 1; flex-direction: column; gap: 4px; }
 .settings-action { flex: none; border: 1px solid #e3ddea; }
 html:not([data-theme]) .settings-action,
 html[data-theme='dark'] .settings-action { border-color: #3f344e; }

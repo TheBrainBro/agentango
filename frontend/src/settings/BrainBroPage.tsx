@@ -4,21 +4,18 @@ import { MEMORY_DOCS_URL } from '../memory/MemoryPanel';
 import { useBrainBroSettings, type BrainBroApi } from './useBrainBroSettings';
 
 /** The BrainBro of Agentango: optional memory that the agents of every project can use. */
-export function BrainBroSection({ api }: { api: BrainBroApi }) {
+export function BrainBroPage({ api }: { api: BrainBroApi }) {
   const { saved, mode, setMode, url, token, setUrl, setToken, dirty, save, signIn, waiting, check, runCheck, disconnect, busy, loadError, error, notice } = useBrainBroSettings(api);
   const signedIn = saved?.auth === 'oauth';
   const canTest = mode === 'oauth' ? Boolean(saved?.connected) && !saved?.signedOut && url.trim() === saved?.url : Boolean(url.trim()) && (Boolean(token.trim()) || Boolean(saved?.hasToken && saved.auth === 'token'));
 
   return (
-    <section className="settings-section brainbro-settings" aria-labelledby="brainbro-title">
-      <div>
-        <strong id="brainbro-title">BrainBro memory</strong>
-        <small>
-          Optional. Agents search and save notes in your BrainBro. Each project chooses whether it uses it, and in which
-          collection, in Edit project, Memory.{' '}
-          <a href={MEMORY_DOCS_URL} target="_blank" rel="noreferrer">How it works <ExternalLink size={12} aria-hidden="true" /></a>
-        </small>
-      </div>
+    <div className="settings-group brainbro-settings">
+      <p className="settings-intro">
+        Optional. Agents search and save notes in your BrainBro. Each project chooses whether it uses it, and in which
+        collection, in Edit project, Memory.{' '}
+        <a href={MEMORY_DOCS_URL} target="_blank" rel="noreferrer">How it works <ExternalLink size={12} aria-hidden="true" /></a>
+      </p>
       {loadError && <p className="field-error" role="alert">{loadError}</p>}
       {!loadError && !saved && <small>Loading…</small>}
       {saved && (
@@ -96,7 +93,7 @@ export function BrainBroSection({ api }: { api: BrainBroApi }) {
           {error && <span className="field-error" role="alert">{error}</span>}
         </>
       )}
-    </section>
+    </div>
   );
 }
 

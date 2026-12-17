@@ -37,8 +37,9 @@ development.
   and GitHub confirms that it exists. It uses your `gh` login and only reads.
 - **Sounds and notifications.** Optional sounds when an agent needs your approval, is blocked or
   stops with an error, while Agentango is open. The [desktop app](#the-desktop-app) also shows a
-  notification of macOS. In Settings you choose the sound, which kinds of alert you get, and turn
-  on *Do not disturb* for an hour, eight hours or until you turn it off.
+  notification of macOS. In *Settings*, *Notifications* you choose the sound (Tango included),
+  which kinds of alert you get, and turn on *Do not disturb* for an hour, eight hours or until
+  you turn it off.
 
 Dependencies drawn on the canvas are visual only. The [issues](https://github.com/TheBrainBro/agentango/issues) are the roadmap.
 
@@ -115,7 +116,7 @@ app is built on your Mac and is not signed, which macOS allows for apps that wer
 - macOS shows a notification when an agent needs your approval, is blocked or stops with an
   error, and the window is not in front. The app asks for permission the first time it opens; to
   change it later, use System Settings, Notifications. To turn them off in Agentango only, use
-  *Desktop notifications* in Settings.
+  *Desktop notifications* in *Settings*, *Notifications*.
 - To update, `git pull` and open the app again: it builds what changed when it starts. Run
   `make desktop` again only when the app itself changes.
 - What the backend prints goes to `~/.agentango/desktop.log`.
