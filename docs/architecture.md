@@ -465,8 +465,8 @@ of macOS while the window is not in front.
 that arrives while its kind is off or do not disturb is on never alerts later, not even when it ends.
 
 Settings (`settings/SettingsDialog.tsx`) lists its pages on the side, in groups: *General* and
-*Notifications* under App, *BrainBro memory* under Integrations. Other parts of the interface can open it on
-a given page, as Edit project does with BrainBro memory.
+*Notifications* under App, *BrainBro* under Integrations. Other parts of the interface can open it on
+a given page, as Edit project does with BrainBro.
 
 `coordination/items.ts` keeps what the agents send and the issues that they claim, from the bootstrap and
 the stream. It is shown in the Handoff tab, in Inbox while it waits for the user, and as arrows on the

@@ -29,7 +29,7 @@ const groups: { label: string; pages: { id: SettingsPage; label: string; icon: L
       { id: 'notifications', label: 'Notifications', icon: Bell },
     ],
   },
-  { label: 'Integrations', pages: [{ id: 'brainbro', label: 'BrainBro memory', icon: Brain }] },
+  { label: 'Integrations', pages: [{ id: 'brainbro', label: 'BrainBro', icon: Brain }] },
 ];
 
 /** A list of pages on the side, grouped, and the open page next to it. */

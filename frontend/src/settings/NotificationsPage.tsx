@@ -49,8 +49,8 @@ export function NotificationsPage({ preferences, onChange }: NotificationsPagePr
 
   return (
     <>
-      <SettingsGroup title="Sound">
-        <SettingRow label="Notification sounds" description="Play a sound when an agent needs you, while Agentango is open." htmlFor="notification-sounds">
+      <SettingsGroup>
+        <SettingRow label="Sounds" description="Play a sound when an agent needs you, while Agentango is open." htmlFor="notification-sounds">
           <Switch id="notification-sounds" checked={preferences.sound} onChange={changeSound} />
         </SettingRow>
         <SettingRow label="Tone" htmlFor="notification-tone">
