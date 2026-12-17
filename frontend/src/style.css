@@ -471,6 +471,32 @@ html[data-theme='dark'] select {
   color: #f1edf6;
 }
 
+/* WebKit, the engine of the desktop app, ignores the padding of a native select and draws it shorter
+   than an input. Without the native look it takes the same padding, so we draw the arrow ourselves. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 32px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%237c718b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 14px;
+}
+
+.environment-row select,
+.settings-select {
+  padding-right: 28px;
+  background-position: right 8px center;
+}
+
+html:not([data-theme]) select,
+html[data-theme='dark'] select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23a199ac' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+}
+
 html:not([data-theme]) .theme-options button,
 html[data-theme='dark'] .theme-options button {
   border-color: #3f344e;
