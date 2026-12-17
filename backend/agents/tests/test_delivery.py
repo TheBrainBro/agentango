@@ -1,5 +1,6 @@
 import asyncio
 import uuid
+from concurrent.futures import Future
 from pathlib import Path
 from unittest.mock import patch
 
@@ -193,6 +194,140 @@ class DeliverWorkTests(DeliveryTestCase):
         [prompt] = self.prompts()
         self.assertEqual(prompt.lower().count("</agentango-handoff>"), 1)
         self.assertNotIn("< / AGENTANGO", prompt)
+
+
+class ClosingSupervisor(HeldSupervisor):
+    """Like `HeldSupervisor`, with the futures of a real one, which end when the commands run."""
+
+    def submit(self, provider, coroutine):
+        future = Future()
+
+        async def settle():
+            try:
+                future.set_result(await coroutine)
+            except Exception as error:
+                future.set_exception(error)
+
+        super().submit(provider, settle())
+        return future
+
+
+class HeldDeliveries:
+    """Keeps the deliveries that would run in other threads until `run`."""
+
+    def __init__(self):
+        self.calls = []
+
+    def submit(self, function, *args):
+        self.calls.append((function, args))
+
+    def run(self):
+        calls, self.calls = self.calls, []
+        for function, args in calls:
+            function(*args)
+
+
+class NewConversationPerTaskTests(DeliveryTestCase):
+    def setUp(self):
+        super().setUp()
+        Agent.objects.filter(id=self.recipient.id).update(new_conversation_per_task=True)
+        self.supervisor = ClosingSupervisor()
+        self.deliveries = HeldDeliveries()
+        for replacement in (
+            patch("agents.runtime.service.supervisor", self.supervisor),
+            patch("agents.runtime.service._deliveries", self.deliveries),
+        ):
+            replacement.start()
+            self.addCleanup(replacement.stop)
+
+    def conversations(self):
+        """The tasks that each conversation received, oldest first."""
+        sessions = Session.objects.filter(agent=self.recipient).order_by("created_at")
+        return [
+            list(
+                Message.objects.filter(session=session, role="user")
+                .order_by("event__session_sequence")
+                .values_list("content", flat=True)
+            )
+            for session in sessions
+        ]
+
+    def test_an_idle_conversation_closes_and_the_task_starts_a_new_one(self):
+        old = self.add_session(RuntimeStatus.WAITING_FOR_INPUT, provider_session_id="old")
+        item = self.create("review", content="Review the page.")
+
+        self.deliver()
+
+        old.refresh_from_db()
+        self.assertEqual(old.status, RuntimeStatus.CANCELLED)
+        self.assertEqual(self.status(item), "delivered")
+        self.assertIsNone(self.clients[0].options.resume)
+        self.assertEqual(self.conversations(), [[], ["Review the page."]])
+
+    def test_each_task_in_the_queue_gets_its_own_conversation(self):
+        first = self.create("review", content="Review the page.")
+        second = self.create("review", content="Review the form.")
+
+        self.deliver()
+        # The end of the turn asks for the review that waits.
+        self.deliveries.run()
+        # Twice, as when two deliveries meet: the conversation is still closing.
+        self.deliver_without_running()
+        self.assertEqual(self.status(second), "pending")
+        self.supervisor.run()
+        # The fake client gives the same id to every conversation.
+        Session.objects.filter(agent=self.recipient).update(provider_session_id="first")
+        # The close gives the work again, once for each delivery that asked for it.
+        self.deliveries.run()
+        self.supervisor.run()
+        self.deliveries.run()
+
+        self.assertEqual(self.status(first), "delivered")
+        self.assertEqual(self.status(second), "delivered")
+        self.assertEqual(self.conversations(), [["Review the page."], ["Review the form."]])
+        statuses = Session.objects.filter(agent=self.recipient).order_by("created_at")
+        self.assertEqual(
+            list(statuses.values_list("status", flat=True)),
+            [RuntimeStatus.CANCELLED, RuntimeStatus.WAITING_FOR_INPUT],
+        )
+        self.assertEqual(len(self.prompts()), 2)
+
+    def deliver_without_running(self):
+        deliver_work(project_id=self.project.id, agent_id=self.recipient.id)
+
+    def test_a_working_agent_keeps_its_conversation_and_the_task_waits(self):
+        session = self.add_session(RuntimeStatus.RUNNING)
+        item = self.create("review")
+
+        self.deliver()
+
+        session.refresh_from_db()
+        self.assertEqual(session.status, RuntimeStatus.RUNNING)
+        self.assertEqual(self.status(item), "pending")
+
+    def test_messages_do_not_start_a_new_conversation(self):
+        session = self.add_session(RuntimeStatus.WAITING_FOR_INPUT, provider_session_id="old")
+        message = self.create("message", content="Use port 3000.")
+
+        self.deliver()
+
+        session.refresh_from_db()
+        self.assertEqual(session.status, RuntimeStatus.WAITING_FOR_INPUT)
+        self.assertEqual(self.status(message), "pending")
+        self.assertEqual(self.clients, [])
+
+    def test_the_work_waits_when_the_conversation_does_not_close(self):
+        old = self.add_session(RuntimeStatus.WAITING_FOR_INPUT, provider_session_id="old")
+        item = self.create("review")
+        with patch("agents.runtime.service.cancel_session", return_value=Future()) as cancel:
+            cancel.return_value.set_result(None)
+            self.deliver()
+            self.deliveries.run()
+
+        old.refresh_from_db()
+        self.assertEqual(old.status, RuntimeStatus.WAITING_FOR_INPUT)
+        self.assertEqual(self.status(item), "pending")
+        self.assertEqual(cancel.call_count, 1)
 
 
 class TurnTests(DeliveryTestCase):

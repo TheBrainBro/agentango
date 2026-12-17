@@ -552,6 +552,20 @@ class LiveSessionServiceTests(TransactionTestCase):
         )
 
     @patch("agents.runtime.service.supervisor")
+    def test_a_new_conversation_per_task_does_not_touch_the_open_one(self, supervisor):
+        url = f"/api/v1/projects/{self.project.id}/agents/{self.agent.id}/"
+
+        response = self.client.patch(
+            url, {"newConversationPerTask": True}, content_type="application/json"
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(response.json()["newConversationPerTask"])
+        self.agent.refresh_from_db()
+        self.assertTrue(self.agent.new_conversation_per_task)
+        supervisor.submit.assert_not_called()
+
+    @patch("agents.runtime.service.supervisor")
     def test_the_open_conversation_gets_the_preferences_saved_last(self, supervisor):
         # This request saved the automatic review, and another one went back to asking.
         self.agent.approval_mode = "auto_review"

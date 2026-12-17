@@ -18,7 +18,7 @@ function renderInspector(data: Partial<AgentData>) {
       session={{ activeTab: 'Activity', instructionDraft: '', attachmentDraft: [], answerDrafts: {} }}
       onAction={vi.fn()}
       onInstruction={vi.fn()}
-      onPreferencesChange={vi.fn()} onRestoreWorkspace={vi.fn()}
+      onPreferencesChange={vi.fn()} onTaskConversationsChange={vi.fn()} onRestoreWorkspace={vi.fn()}
       onOpenFocus={vi.fn()}
       onResolveApproval={vi.fn()}
       onResolveQuestion={vi.fn()} onQueuedMessage={vi.fn()}
@@ -61,7 +61,7 @@ describe('agent inspector actions', () => {
 
   it('shows how full the context is', () => {
     renderInspector({ provider: 'Codex', status: 'Idle', sessionStatus: 'waiting_for_input', contextUsage: { usedTokens: 15_594, maxTokens: 258_400, percentage: 6 } });
-    expect(screen.getByText('Context 6%')).toHaveAttribute('title', '15,594 of 258,400 tokens, after the last turn.');
+    expect(screen.getByText('Context 6%')).toHaveAccessibleDescription('15,594 of 258,400 tokens, after the last turn.');
     expect(screen.getByTestId('context-ring')).toHaveClass('is-low');
   });
 
@@ -77,7 +77,7 @@ describe('agent inspector actions', () => {
 
   it('shows a context that the provider did not report as unavailable', () => {
     renderInspector({ provider: 'Codex', status: 'Idle', sessionStatus: 'waiting_for_input', contextUsage: { usedTokens: null, maxTokens: null, percentage: null } });
-    expect(screen.getByText('Context unavailable')).toHaveAttribute('title', 'Codex did not say how full the context is.');
+    expect(screen.getByText('Context unavailable')).toHaveAccessibleDescription('Codex did not say how full the context is.');
     expect(screen.getByTestId('context-ring')).toHaveClass('is-unknown');
     expect(screen.getByTestId('context-ring').querySelector('.context-ring-fill')).toBeNull();
   });
