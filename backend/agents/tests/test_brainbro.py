@@ -391,7 +391,9 @@ class BrainBroApiTests(TestCase):
 
         response = self.send("delete", self.path)
 
-        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response.status_code, 200)
+        # A personal token has no sign-in for BrainBro to end.
+        self.assertEqual(response.json(), {"revoked": False})
         self.assertFalse(self.get(self.path).json()["connected"])
 
     def test_a_project_chooses_a_collection(self):
