@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { defaultPreferences } from '../notifications/preferences';
 import { SettingsDialog } from './SettingsDialog';
+import type { IntegrationsApi } from './IntegrationPages';
 import type { BrainBroApi } from './useBrainBroSettings';
 
 const api = {
@@ -11,7 +12,9 @@ const api = {
   deleteBrainbro: vi.fn(),
   checkBrainbro: vi.fn(),
   signInBrainbro: vi.fn(),
-} satisfies BrainBroApi;
+  providers: vi.fn().mockResolvedValue([]),
+  githubAccount: vi.fn().mockResolvedValue({ login: null, url: null, problem: null }),
+} satisfies BrainBroApi & IntegrationsApi;
 
 describe('settings', () => {
   it('opens on the appearance, without the tour, which lives in the app menu', () => {
@@ -30,5 +33,13 @@ describe('settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'BrainBro' }));
     expect(screen.getByRole('heading', { name: 'BrainBro' })).toBeTruthy();
     expect(screen.queryByRole('switch', { name: 'Sounds' })).toBeNull();
+  });
+
+  it('lists GitHub, Claude Code and Codex with the integrations', () => {
+    render(<SettingsDialog api={api} theme="dark" notifications={defaultPreferences} onThemeChange={vi.fn()} onNotificationsChange={vi.fn()} onClose={vi.fn()} />);
+    for (const name of ['GitHub', 'Claude Code', 'Codex', 'BrainBro']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Codex' }));
+    expect(screen.getByRole('heading', { name: 'Codex' })).toBeTruthy();
+    expect(api.providers).toHaveBeenCalled();
   });
 });

@@ -554,3 +554,24 @@ class ApiTests(GitHubTestCase):
     def test_refreshing_needs_the_csrf_token(self):
         response = self.client.post(f"{self.base}/github/refresh/", HTTP_ORIGIN=self.origin)
         self.assertEqual(response.status_code, 403)
+
+    def test_the_account_of_the_github_cli(self):
+        self.answer(
+            {"user": {"json": {"login": "octocat", "html_url": "https://github.com/octocat"}}}
+        )
+        response = self.client.get("/api/v1/settings/github/", HTTP_ORIGIN=self.origin)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {"login": "octocat", "url": "https://github.com/octocat", "problem": None},
+        )
+
+        self.answer(
+            {"user": {"error": "To get started with GitHub CLI, run: gh auth login", "code": 4}}
+        )
+        body = self.client.get("/api/v1/settings/github/", HTTP_ORIGIN=self.origin).json()
+        self.assertEqual((body["login"], body["problem"]["code"]), (None, "signed_out"))
+
+        with patch("agents.services.github.shutil.which", return_value=None):
+            body = self.client.get("/api/v1/settings/github/", HTTP_ORIGIN=self.origin).json()
+        self.assertEqual(body["problem"]["code"], "gh_missing")
