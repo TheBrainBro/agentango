@@ -33,7 +33,7 @@ backend/.venv/.installed: backend/requirements.lock
 	backend/.venv/bin/python -m pip install -q -r backend/requirements.lock
 	touch $@
 
-# The desktop app, built from this checkout and installed in ~/Applications. It runs `make start`
+# The desktop app, built from this checkout and installed in /Applications. It runs `make start`
 # from here, so update the code as before: the app picks up the changes when it starts.
 DESKTOP_APP := desktop/src-tauri/target/release/bundle/macos/Agentango.app
 CARGO_PATH := $(HOME)/.cargo/bin
@@ -43,9 +43,9 @@ desktop: desktop/node_modules/.package-lock.json
 	@PATH="$(CARGO_PATH):$$PATH" command -v cargo >/dev/null \
 		|| { echo "The desktop app needs Rust: https://rustup.rs" >&2; exit 1; }
 	cd desktop && PATH="$(CARGO_PATH):$$PATH" npm run build
-	mkdir -p "$(HOME)/Applications"
-	ditto "$(DESKTOP_APP)" "$(HOME)/Applications/Agentango.app"
-	@echo "Agentango.app is in $(HOME)/Applications."
+	@[ -w /Applications ] || { echo "Your user cannot write to /Applications. Ask an administrator, or copy $(DESKTOP_APP) yourself." >&2; exit 1; }
+	ditto "$(DESKTOP_APP)" /Applications/Agentango.app
+	@echo "Agentango.app is in /Applications."
 
 desktop/node_modules/.package-lock.json: desktop/package-lock.json
 	@$(CHECK_NODE)

@@ -103,7 +103,7 @@ On macOS, Agentango can also run as an app, with its own window and an icon in t
 make desktop
 ```
 
-It needs [Rust](https://rustup.rs) to build, and installs `Agentango.app` in `~/Applications`. The
+It needs [Rust](https://rustup.rs) to build, and installs `Agentango.app` in `/Applications`. The
 app is built on your Mac and is not signed, which macOS allows for apps that were not downloaded.
 
 - Opening it runs `make start` from this folder, through your shell, so it uses the same Node.js and
