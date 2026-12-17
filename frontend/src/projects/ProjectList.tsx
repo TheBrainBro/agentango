@@ -58,7 +58,7 @@ export function ProjectList({ projects, selected, busyProjects, onSelect, onCrea
   };
 
   return (
-    <aside aria-label="Projects">
+    <aside aria-label="Projects" data-tour="projects">
       <div className="aside-heading">
         <h2>Projects</h2>
         {projects.length > 0 && <button type="button" aria-label="New project" title="New project" onClick={onCreate}><Plus size={15} /></button>}

@@ -1,4 +1,4 @@
-import { Bell, Moon, Sun, X } from 'lucide-react';
+import { Bell, Compass, Moon, Sun, X } from 'lucide-react';
 
 import type { Theme } from '../theme';
 import { BrainBroSection } from './BrainBroSection';
@@ -10,10 +10,11 @@ type SettingsDialogProps = {
   sound: boolean;
   onThemeChange: (theme: Theme) => void;
   onSoundChange: (enabled: boolean) => void;
+  onStartTour: () => void;
   onClose: () => void;
 };
 
-export function SettingsDialog({ api, theme, sound, onThemeChange, onSoundChange, onClose }: SettingsDialogProps) {
+export function SettingsDialog({ api, theme, sound, onThemeChange, onSoundChange, onStartTour, onClose }: SettingsDialogProps) {
   return (
     <div className="overlay" onMouseDown={onClose}>
       <section className="dialog settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" onMouseDown={(event) => event.stopPropagation()}>
@@ -40,6 +41,14 @@ export function SettingsDialog({ api, theme, sound, onThemeChange, onSoundChange
               <small>Play a sound when an agent needs your approval, is blocked or stops with an error. Agentango must be open.</small>
             </label>
             <button id="notification-sounds" type="button" role="switch" aria-checked={sound} className={`switch ${sound ? 'on' : ''}`} onClick={() => onSoundChange(!sound)}><span /></button>
+          </section>
+          <section className="settings-section settings-row">
+            <span className="settings-icon"><Compass size={17} /></span>
+            <span className="settings-text">
+              <strong>Interface tour</strong>
+              <small>A short walk through the canvas, the views and the controls.</small>
+            </span>
+            <button type="button" className="settings-action" onClick={onStartTour}>Show the tour</button>
           </section>
           <BrainBroSection api={api} />
         </div>
