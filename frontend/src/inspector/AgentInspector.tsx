@@ -1,7 +1,8 @@
-import { Archive, ArrowRight, Ellipsis, History, Maximize2, PanelRight, Square, SquarePen, Trash2, X } from 'lucide-react';
+import { Archive, ArrowRight, Ellipsis, History, Maximize2, PanelRight, Pencil, Square, SquarePen, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { AgentFace } from '../agents/AgentFace';
+import { AgentName } from '../agents/AgentName';
 import type { AgentNode, TimelineEntry } from '../types/canvas';
 import type { CommandsApi, QueuedMessageAction } from '../conversation/AgentConversation';
 import { AgentState } from '../conversation/AgentState';
@@ -35,6 +36,7 @@ type AgentInspectorProps = {
   onInstruction: (agentId: string, instruction: string, attachments?: File[]) => void;
   onPreferencesChange: (agentId: string, preferences: AgentPreferences) => void;
   onTaskConversationsChange: (agentId: string, newConversationPerTask: boolean) => void;
+  onRename: (agentId: string, name: string) => Promise<void>;
   onStop: (agentId: string) => void;
   onNewConversation: (agentId: string) => void;
   onContinueConversation: (agentId: string, sessionId: string) => Promise<void>;
@@ -67,6 +69,7 @@ export function AgentInspector({
   onInstruction,
   onPreferencesChange,
   onTaskConversationsChange,
+  onRename,
   onStop,
   onNewConversation,
   onContinueConversation,
@@ -80,6 +83,7 @@ export function AgentInspector({
 }: AgentInspectorProps) {
   // Of one agent, so another one opens with its conversation.
   const [historyOf, setHistoryOf] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
@@ -106,6 +110,7 @@ export function AgentInspector({
   const disabledReason = busy ? 'Stop the agent first' : undefined;
   const menuItems: MenuItem[] = [
     ...(needsNewSession(agent.data) ? [] : [{ label: 'New conversation', icon: SquarePen, disabledReason, onSelect: () => { setHistoryOf(null); onNewConversation(agent.id); } }]),
+    { label: 'Rename', icon: Pencil, onSelect: () => setRenaming(agent.id) },
     { label: 'History', icon: History, onSelect: () => { dispatchForAgent({ type: 'set-tab', tab: 'Activity' }); setHistoryOf(agent.id); } },
     { label: 'Archive', icon: Archive, disabledReason, onSelect: () => onArchive(agent.id) },
     { label: 'Delete', icon: Trash2, disabledReason, danger: true, onSelect: () => onDelete(agent.id) },
@@ -121,7 +126,7 @@ export function AgentInspector({
       <header className="inspector-header">
         <AgentFace seed={agent.id} status={agent.data.status} />
         <div className="grow">
-          <div className="inspector-title"><strong id="agent-inspector-title">{agent.data.name}</strong><AgentState data={agent.data} /></div>
+          <div className="inspector-title"><AgentName as="strong" id="agent-inspector-title" name={agent.data.name} editing={renaming === agent.id} onEditingChange={(editing) => setRenaming(editing ? agent.id : null)} onRename={(name) => onRename(agent.id, name)} /><AgentState data={agent.data} /></div>
           <small>{agent.data.projectName ?? agent.data.project}</small>
           <ContextUsage data={agent.data} />
         </div>

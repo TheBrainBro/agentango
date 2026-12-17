@@ -42,7 +42,7 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET projects/{id}/repositories/{id}/` | One codebase |
 | `GET projects/{id}/repositories/{id}/worktrees/` | Whether agents can have their own worktree of it: `available`, or the `reason` why not, `currentBranch` (`null` without one), `branches` and the number of `uncommittedChanges` |
 | `GET, POST projects/{id}/agents/` | List or create agents. Filters: `status`, `repositoryId` |
-| `GET, PATCH, DELETE projects/{id}/agents/{id}/` | Read, change, archive (`{"status": "archived"}`) or delete an agent. `DELETE` with `?deleteWorktree=true` also deletes its worktree |
+| `GET, PATCH, DELETE projects/{id}/agents/{id}/` | Read, change, rename (`name`, unique in the project), archive (`{"status": "archived"}`) or delete an agent. `DELETE` with `?deleteWorktree=true` also deletes its worktree |
 | `GET projects/{id}/agents/{id}/commands/` | What can be written after `/` in an instruction: `name`, `description`, `argumentHint` and `aliases`. Empty for a provider that is not Claude Code |
 | `GET projects/{id}/agents/{id}/workspace/` | Where the agent works now, read from Git: `mode`, `path`, `branch`, `uncommittedChanges`, `problem`, the reason why its folder cannot be used, and `canRestore`, if it can be created again |
 | `POST projects/{id}/agents/{id}/claims/` | Give an issue to an agent, with `issue`. Returns 201 with the `claim` and a `warning` or `null`. See [GitHub](architecture.md#github) |

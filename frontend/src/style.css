@@ -572,6 +572,14 @@ html[data-theme='dark'] .simulation-note {
 .inspector-header .grow { min-width: 0; }
 .inspector-title { display: flex; align-items: center; gap: 8px; }
 .inspector-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-name-title { cursor: text; }
+.agent-name-field { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
+.agent-name-field input:not([type=checkbox]) { padding: 3px 8px; font-weight: 650; }
+.focus-title .agent-name-field { max-width: 420px; }
+.focus-title .agent-name-field input:not([type=checkbox]) { font-size: 22px; font-weight: 700; }
+.agent-name-error { color: #b23a48; font-size: 12px; }
+html:not([data-theme]) .agent-name-error,
+html[data-theme='dark'] .agent-name-error { color: #f08a96; }
 /* The panel is narrower, and the name needs the space more than the buttons. */
 .inspector.docked .inspector-header { gap: 4px; }
 .inspector.docked .inspector-header .grow { margin: 0 4px 0 8px; }

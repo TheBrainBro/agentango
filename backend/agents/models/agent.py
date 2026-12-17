@@ -63,6 +63,10 @@ class Agent(models.Model):
 
     def clean(self):
         super().clean()
+        # Before the unique constraint, to name the agent in the message.
+        taken = Agent.objects.filter(project_id=self.project_id, name=self.name).exclude(id=self.id)
+        if self.project_id and taken.exists():
+            raise ValidationError({"name": f"Another agent in this project is called {self.name}."})
         if self.repository_id and self.repository.project_id != self.project_id:
             raise ValidationError(
                 {"repository": "The repository must belong to the agent project."}

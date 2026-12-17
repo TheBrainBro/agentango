@@ -650,6 +650,13 @@ function App() {
     });
   };
 
+  const renameAgent = async (agentId: string, name: string) => {
+    const target = nodes.find((node) => node.id === agentId);
+    if (!target) return;
+    const renamed = await api.renameAgent(target.data.project, agentId, name);
+    changeAgentData(agentId, (data) => ({ ...data, name: renamed.name }));
+  };
+
   const changeAgentData = (agentId: string, change: (data: AgentNode['data']) => AgentNode['data']) => {
     setNodes((current) => current.map((node) => node.id === agentId ? { ...node, data: change(node.data) } : node));
   };
@@ -937,6 +944,7 @@ function App() {
             onAction={dispatchInspector}
             onInstruction={submitInstruction}
             onPreferencesChange={changePreferences}
+            onRename={renameAgent}
             onStop={stopAgent}
             onNewConversation={closeConversation}
             onContinueConversation={continueConversation}
@@ -1012,6 +1020,7 @@ function App() {
           onInstruction={submitInstruction}
           onPreferencesChange={changePreferences}
           onTaskConversationsChange={changeTaskConversations}
+          onRename={renameAgent}
           onStop={stopAgent}
           onNewConversation={closeConversation}
           onContinueConversation={continueConversation}
