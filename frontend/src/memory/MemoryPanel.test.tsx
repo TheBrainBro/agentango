@@ -5,6 +5,7 @@ import { ApiError } from '../api/client';
 import type { BrainBroCollection, ProjectMemory } from '../api/contracts';
 import type { EnvironmentsApi } from '../environments/useEnvironmentEditor';
 import { ProjectEditDialog } from '../projects/ProjectDialog';
+import type { ProjectIconApi } from '../projects/useProjectIconEditor';
 import { collectionLabels } from './MemoryPanel';
 import type { MemoryApi } from './useMemoryEditor';
 
@@ -26,10 +27,13 @@ function makeApi(memory: ProjectMemory) {
       enabled: input.enabled, collectionId: input.collectionId ?? null, collectionName: input.collectionName ?? null, connected: true,
     })),
     brainbroCollections: vi.fn().mockResolvedValue(collections),
-  } satisfies EnvironmentsApi & MemoryApi;
+    uploadProjectIcon: vi.fn(),
+    detectProjectIcon: vi.fn(),
+    removeProjectIcon: vi.fn(),
+  } satisfies EnvironmentsApi & MemoryApi & ProjectIconApi;
 }
 
-function renderDialog(api: EnvironmentsApi & MemoryApi, onOpenSettings = vi.fn()) {
+function renderDialog(api: EnvironmentsApi & MemoryApi & ProjectIconApi, onOpenSettings = vi.fn()) {
   const onSave = vi.fn().mockResolvedValue(undefined);
   render(<ProjectEditDialog api={api} projectId="p" project={{ name: 'Shop', slug: 'shop', localPath: '/code/shop' }} existingProjects={[]} onSave={onSave} onCancel={vi.fn()} onOpenSettings={onOpenSettings} />);
   return onSave;
