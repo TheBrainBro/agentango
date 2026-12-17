@@ -51,11 +51,24 @@ INSTALLED_APPS = [
     "rest_framework",
     "agents.apps.AgentsConfig",
 ]
+# Logs how long the actions of the user take to reach the interface. See docs/architecture.md.
+AGENTANGO_TIMING = os.environ.get("AGENTANGO_TIMING", "") == "1"
 MIDDLEWARE = [
+    *(["agents.api.timing.TimingMiddleware"] if AGENTANGO_TIMING else []),
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
 ]
+if AGENTANGO_TIMING:
+    LOGGING = {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "formatters": {"timing": {"format": "%(asctime)s timing %(message)s"}},
+        "handlers": {"timing": {"class": "logging.StreamHandler", "formatter": "timing"}},
+        "loggers": {
+            "agentango.timing": {"handlers": ["timing"], "level": "INFO", "propagate": False}
+        },
+    }
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",

@@ -1097,6 +1097,8 @@ html[data-theme='dark'] .message-images a { border-color: #3f344e; }
 .activity-timeline li.is-queued p,
 .activity-timeline li.is-discarded p { outline: 1px dashed rgb(var(--violet-rgb) / .55); outline-offset: -1px; }
 .activity-timeline li.is-queued p { opacity: .8; }
+.activity-timeline li.is-sending p { opacity: .7; }
+.activity-timeline li.is-unconfirmed p { outline: 1px dashed rgb(var(--violet-rgb) / .55); outline-offset: -1px; }
 .activity-timeline li.is-discarded p { opacity: .55; }
 .queued-note { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 4px 12px; color: #7c718b; font-size: 12px; white-space: normal; }
 .queued-note .text-button,

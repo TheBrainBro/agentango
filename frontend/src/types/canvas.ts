@@ -50,7 +50,12 @@ export type TimelineEntry = {
   attachments?: SentImage[];
   /** A message of the user that the agent has not received: it waits for its turn, or it never will. */
   queue?: QueuedState;
+  /** A message of the user that the backend has not confirmed yet. The real one replaces it. */
+  sending?: SendingState;
 };
+
+/** `unconfirmed` only says that it takes long: the message can still arrive. */
+export type SendingState = { commandId: string; status: 'sending' | 'unconfirmed' };
 
 export type QueuedState = { status: 'queued' } | { status: 'discarded'; reason: DiscardReason };
 
@@ -65,6 +70,8 @@ export type AgentAction = {
   resolvable?: boolean;
   tool?: ToolCall;
   questions?: AgentQuestion[];
+  /** The answer of the user to an approval, on its way to the backend. */
+  applying?: 'approved' | 'rejected';
 };
 
 export type SessionFailure = { sessionId: string; message: string; occurredAt: string };
