@@ -41,4 +41,18 @@ describe('agent card', () => {
     expect(screen.getByRole('article', { name: /Idle, Ready for a new task$/ })).toBeInTheDocument();
     expect(screen.queryByTitle('Old task')).not.toBeInTheDocument();
   });
+
+  it('says only once that an agent without a task is ready', () => {
+    const agent = fixtureAgents[0];
+    render(card({ ...agent, data: { ...agent.data, status: 'Idle', sessionId: undefined, sessionStatus: undefined } }));
+    expect(screen.getByText('Ready for a new task')).toBeInTheDocument();
+    expect(screen.queryByText('Ready when you are')).not.toBeInTheDocument();
+  });
+
+  it('still says that an agent waits for the next message in its conversation', () => {
+    const agent = fixtureAgents[0];
+    render(card({ ...agent, data: { ...agent.data, status: 'Idle', sessionId: 'session-1', sessionStatus: 'waiting_for_input', task: 'Review the login' } }));
+    expect(screen.getByText('Review the login')).toBeInTheDocument();
+    expect(screen.getByText('Waiting for your next message')).toBeInTheDocument();
+  });
 });
