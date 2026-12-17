@@ -841,7 +841,7 @@ function App() {
         onDelete={deleteProject}
         onReorder={reorderProjects}
       />
-      <main data-tour={onboarding ? undefined : 'canvas'}>
+      <main>
         {notice && <div className="canvas-notice" role="alert">{notice}<button aria-label="Dismiss runtime error" onClick={() => { setRuntimeError(null); setProvidersError(null); }}><X size={14} /></button></div>}
         {message && <div className="canvas-notice" role="status">{message}<button aria-label="Dismiss message" onClick={() => setMessage(null)}><X size={14} /></button></div>}
         {relationshipNotice && <div className="canvas-notice" role="alert">{relationshipNotice}<button aria-label="Dismiss relationship warning" onClick={() => setRelationshipNotice(null)}><X size={14} /></button></div>}

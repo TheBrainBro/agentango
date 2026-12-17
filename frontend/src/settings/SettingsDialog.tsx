@@ -42,15 +42,15 @@ export function SettingsDialog({ api, theme, sound, onThemeChange, onSoundChange
             </label>
             <button id="notification-sounds" type="button" role="switch" aria-checked={sound} className={`switch ${sound ? 'on' : ''}`} onClick={() => onSoundChange(!sound)}><span /></button>
           </section>
+          <BrainBroSection api={api} />
           <section className="settings-section settings-row">
             <span className="settings-icon"><Compass size={17} /></span>
             <span className="settings-text">
-              <strong>Interface tour</strong>
-              <small>A short walk through the canvas, the views and the controls.</small>
+              <strong>Guided tour</strong>
+              <small>See what each part of Agentango is for.</small>
             </span>
-            <button type="button" className="settings-action" onClick={onStartTour}>Show the tour</button>
+            <button type="button" className="settings-action" onClick={onStartTour}>Start tour</button>
           </section>
-          <BrainBroSection api={api} />
         </div>
       </section>
     </div>

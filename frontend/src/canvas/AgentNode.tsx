@@ -36,7 +36,6 @@ export function AgentNode({ id, data, selected }: NodeProps<AgentNodeType>) {
     <article
       className={`canvas-agent status-${data.status.toLowerCase()} ${data.status === 'Blocked' ? 'needs-attention' : ''} ${selected ? 'is-selected' : ''} ${acceptsConnection ? 'accepts-connection' : ''}`}
       data-zoom-level={level}
-      data-tour="agent"
       aria-label={`${data.name}, ${data.status}, ${task}`}
     >
       <div className="canvas-agent-far" aria-hidden="true">

@@ -461,10 +461,10 @@ The browser stores the canvas layout, the order of the projects, the relationshi
 view, the theme, the sound preference and whether the tour was seen. Nothing else.
 
 `tour/Tour.tsx` is a short tour of the interface: it lights up one element at a time, marked with a
-`data-tour` attribute, with a sentence on what it is for (`tour/steps.ts`). It opens on the canvas the
-first time the interface loads, after the setup for new users, and Settings starts it again. Finishing
-or skipping it stores `agentango.tour.seen`. A step whose element is not on screen, like the agent card
-of a project without agents, is skipped.
+`data-tour` attribute, from left to right, with a sentence on what it is for (`tour/steps.ts`). It
+opens on the canvas the first time the interface loads, after the setup for new users, and Settings
+starts it again. Finishing or skipping it stores `agentango.tour.seen`. A step whose element is not on
+screen, like New before the first project, is skipped.
 
 `projects/ProjectDialog.tsx` creates and edits projects. The folder of a project only changes when
 none of its conversations is open, because the providers keep each conversation with the folder where
