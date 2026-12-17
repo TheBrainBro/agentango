@@ -3,6 +3,7 @@ import {
   EdgeLabelRenderer,
   type EdgeProps,
 } from '@xyflow/react';
+import { Pause, Repeat2 } from 'lucide-react';
 
 import type { AgentEdge } from '../types/canvas';
 import { relationshipIcons, relationshipLabels } from './relationship';
@@ -30,17 +31,23 @@ export function RelationshipEdge({
   const labelX = (sourceX + targetX) / 2;
   const labelY = (sourceY + targetY) / 2 + curveOffset * 0.75;
   const Icon = relationshipIcons[kind];
+  // It sends after each turn of its source, and stays until the user deletes it.
+  const lasting = Boolean(data?.relationshipId);
+  const lastingClass = lasting ? 'lasting' : '';
 
   return (
     <>
-      <BaseEdge id={id} path={path} markerEnd={markerEnd} className={`relationship-path kind-${kind} ${data?.paused ? 'paused' : ''}`} />
+      <BaseEdge id={id} path={path} markerEnd={markerEnd} className={`relationship-path kind-${kind} ${lastingClass} ${data?.paused ? 'paused' : ''}`} />
       <EdgeLabelRenderer>
         <div
-          className={`relationship-label kind-${kind} ${selected ? 'selected' : ''} ${data?.waitsForUser ? 'waits-for-user' : ''} ${data?.paused ? 'paused' : ''}`}
+          className={`relationship-label kind-${kind} ${lastingClass} ${selected ? 'selected' : ''} ${data?.waitsForUser ? 'waits-for-user' : ''} ${data?.paused ? 'paused' : ''}`}
           style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
         >
           <Icon size={12} />
-          {relationshipLabels[kind]}{data?.waitsForUser && <span className="sr-only">, waiting for you</span>}{data?.paused && <span className="sr-only">, paused</span>}
+          {relationshipLabels[kind]}{data?.waitsForUser && <span className="sr-only">, waiting for you</span>}
+          {lasting && (data?.paused
+            ? <><Pause size={11} aria-hidden="true" data-testid="relationship-paused" /><span className="sr-only">, paused</span></>
+            : <><Repeat2 size={11} aria-hidden="true" data-testid="relationship-lasting" /><span className="sr-only">, after each turn</span></>)}
         </div>
       </EdgeLabelRenderer>
     </>

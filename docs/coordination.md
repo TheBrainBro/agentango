@@ -95,6 +95,11 @@ target when it is free.
 A relationship is a setting of the user, like an agent, so it changes without events. What it sends is
 recorded as any other item. A dependency is still only a drawing of the browser.
 
+On the canvas, a relationship is a still, solid line with a repeat mark on its label, and a pause mark
+while it is paused. An item sent once, by the user or by an agent, is a dashed, moving line that stays
+only while the item is open: a message until its target receives it, a handoff or a review until it is
+completed, declined, rejected or cancelled.
+
 ## Artifacts
 
 An artifact is a reference with a title: a branch, a commit, a file, a pull request, an issue, a link or

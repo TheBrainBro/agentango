@@ -7,6 +7,7 @@ import type {
   RelationshipData,
   RelationshipKind,
 } from '../types/canvas';
+import type { CoordinationKind } from '../types/coordination';
 
 export const relationshipLabels: Record<RelationshipKind, string> = {
   message: 'Message',
@@ -48,6 +49,12 @@ export function explainDelivery(kind: RelationshipKind, target: string, source =
   if (repeat) return `Each time ${source} finishes a turn, ${target} gets what it was asked and what it answered, and starts as soon as it is free. The result goes back to ${source}.`;
   if (kind === 'message') return `${target} reads it with its next turn. It does not start any work.`;
   return `${target} starts as soon as it is free, with the last turn of ${source || 'the sender'}.`;
+}
+
+/** What an item sent once, and not by a relationship that lasts, does with its arrow. */
+export function explainOneTime(kind: CoordinationKind, target: string): string {
+  if (kind === 'message') return `Sent once, not after each turn. Its arrow goes away when ${target} receives it.`;
+  return `Sent once, not after each turn. Its arrow goes away when ${target} completes it, or when it is declined, rejected or cancelled.`;
 }
 
 /** Only messages, handoffs and reviews are sent. */
