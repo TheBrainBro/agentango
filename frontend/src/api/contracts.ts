@@ -136,6 +136,8 @@ export type EnvironmentGraphSuggestion = {
  * disconnected in BrainBro.
  */
 export type BrainBroConnection = { connected: boolean; url: string; auth: 'token' | 'oauth' | null; hasToken: boolean; signedOut: boolean; updatedAt: string | null };
+/** What disconnecting BrainBro did: `revoked`, that BrainBro ended the sign-in, so it no longer lists Agentango. */
+export type BrainBroDisconnection = { revoked: boolean };
 /** The tools that BrainBro offers, and the ones that only read and run without asking. */
 export type BrainBroCheck = { tools: string[]; readOnlyTools: string[] };
 /** A collection of BrainBro. `parent` is the id of the collection it is in. */

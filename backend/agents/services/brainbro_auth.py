@@ -14,6 +14,10 @@ metadata that finds all of it from the MCP address alone.
 When BrainBro refuses the refresh token, the sign-in expired or the user disconnected Agentango in
 BrainBro: the account is marked as signed out until the user connects again.
 
+Disconnecting, or connecting again in another way, ends the old sign-in in BrainBro too
+(`revoke`, RFC 7009), so Agentango leaves its *Connected apps*. When BrainBro has no revocation
+endpoint or cannot be reached, Agentango still disconnects, and the user disconnects it in BrainBro.
+
 Everything here can take seconds: never call it inside a database transaction."""
 
 import base64
@@ -23,7 +27,7 @@ import secrets
 import threading
 import urllib.error
 import urllib.request
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from urllib.parse import urlencode, urlsplit
 
@@ -38,7 +42,9 @@ from .brainbro import (
     Unauthorized,
     account,
     clean_url,
+    delete_account,
     is_safe,
+    save_account,
     save_signed_in_account,
 )
 
@@ -71,6 +77,7 @@ class Client:
     client_id: str
     token_endpoint: str
     redirect_uri: str
+    revocation_endpoint: str = ""
 
 
 @dataclass(frozen=True)
@@ -144,6 +151,7 @@ def start_sign_in(url, redirect_uri):
     client = _known_client(url, token_endpoint, redirect_uri) or _register(
         metadata.get("registration_endpoint"), token_endpoint, redirect_uri
     )
+    client = replace(client, revocation_endpoint=_revocation_endpoint(metadata))
     resource = protected.get("resource") if isinstance(protected.get("resource"), str) else url
     verifier = secrets.token_urlsafe(64)
     state = sign_ins.add(_SignIn(url, resource, issuer, client, verifier))
@@ -188,13 +196,53 @@ def finish_sign_in(*, state, code, issuer=None):
         raise BrainBroError("BrainBro did not accept the sign-in. Connect again.") from error
     if not tokens.get("refresh_token"):
         raise BrainBroError("BrainBro did not give a refresh token, so the sign-in cannot last.")
-    return save_signed_in_account(
-        url=sign_in.url,
-        token=tokens["access_token"],
-        refresh_token=tokens["refresh_token"],
-        expires_at=_expires_at(tokens),
-        client=sign_in.client,
-    )
+    with _refresh_lock:
+        ended = save_signed_in_account(
+            url=sign_in.url,
+            token=tokens["access_token"],
+            refresh_token=tokens["refresh_token"],
+            expires_at=_expires_at(tokens),
+            client=sign_in.client,
+        )
+    revoke(ended)
+
+
+def connect_with_token(*, url, token=None):
+    """`save_account`, and the end in BrainBro of the sign-in it replaced."""
+    with _refresh_lock:
+        ended = save_account(url=url, token=token)
+    revoke(ended)
+
+
+def disconnect():
+    """Disconnect BrainBro, and end its sign-in there. Return whether BrainBro ended it: when it
+    did not, Agentango is still listed in BrainBro under *Connected apps*."""
+    # A renewal replaces the refresh token: wait for it, so BrainBro gets the last one.
+    with _refresh_lock:
+        ended = delete_account()
+    return revoke(ended)
+
+
+def revoke(ended):
+    """Ask BrainBro to end `ended`, a sign-in that Agentango stopped using. Return whether it did.
+    Never raise: Agentango has already forgotten the tokens."""
+    if ended is None:
+        return False
+    form = {
+        "token": ended.refresh_token,
+        "token_type_hint": "refresh_token",
+        "client_id": ended.client_id,
+    }
+    try:
+        _post(
+            ended.revocation_endpoint,
+            urlencode(form).encode(),
+            "application/x-www-form-urlencoded",
+            answer_needed=False,
+        )
+    except BrainBroError:
+        return False
+    return True
 
 
 def cancel_sign_in(state):
@@ -293,6 +341,12 @@ def _known_client(url, token_endpoint, redirect_uri):
     return None
 
 
+def _revocation_endpoint(metadata):
+    """The revocation endpoint of the metadata, or blank: without one, Agentango still signs in."""
+    endpoint = metadata.get("revocation_endpoint")
+    return endpoint if isinstance(endpoint, str) and is_safe(endpoint) else ""
+
+
 def _register(endpoint, token_endpoint, redirect_uri):
     if not isinstance(endpoint, str):
         raise BrainBroError(NO_OAUTH)
@@ -355,16 +409,17 @@ def _get_json(url):
     return _send(urllib.request.Request(url, headers=_headers(), method="GET"))
 
 
-def _post(url, body, content_type):
+def _post(url, body, content_type, answer_needed=True):
     headers = {**_headers(), "Content-Type": content_type}
-    return _send(urllib.request.Request(url, data=body, headers=headers, method="POST"))
+    request = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    return _send(request, answer_needed)
 
 
 def _headers():
     return {"Accept": "application/json", "User-Agent": USER_AGENT}
 
 
-def _send(request):
+def _send(request, answer_needed=True):
     host = urlsplit(request.full_url).netloc
     try:
         with urllib.request.urlopen(request, timeout=CHECK_TIMEOUT_SECONDS) as response:
@@ -379,7 +434,7 @@ def _send(request):
         raise BrainBroError(f"BrainBro refused the sign-in: {detail}") from error
     except (urllib.error.URLError, TimeoutError, OSError) as error:
         raise BrainBroError(f"Could not reach BrainBro at {host}.") from error
-    if not answer:
+    if not answer and answer_needed:
         raise BrainBroError(NO_OAUTH)
     return answer
 

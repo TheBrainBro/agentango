@@ -15,7 +15,7 @@ function makeApi(saved: BrainBroConnection) {
   return {
     brainbro: vi.fn().mockResolvedValue(saved),
     saveBrainbro: vi.fn().mockResolvedValue(connected),
-    deleteBrainbro: vi.fn().mockResolvedValue(undefined),
+    deleteBrainbro: vi.fn().mockResolvedValue({ revoked: false }),
     checkBrainbro: vi.fn().mockResolvedValue({ tools: ['capture', 'search_items'], readOnlyTools: ['search_items'] }),
     signInBrainbro: vi.fn().mockResolvedValue(AUTHORIZATION_URL),
   } satisfies BrainBroApi;
@@ -113,6 +113,18 @@ describe('BrainBro in Settings', () => {
 
     expect(await screen.findByRole('status')).toHaveTextContent('disconnect it in BrainBro under Connected apps');
     expect(api.deleteBrainbro).toHaveBeenCalled();
+  });
+
+  it('says nothing more when BrainBro ended the sign-in too', async () => {
+    const api = makeApi(signedIn);
+    api.deleteBrainbro.mockResolvedValue({ revoked: true });
+    render(<BrainBroPage api={api} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Disconnect' })).not.toBeInTheDocument());
+    expect(api.deleteBrainbro).toHaveBeenCalled();
+    expect(screen.queryByText(/Connected apps/)).not.toBeInTheDocument();
   });
 
   it('connects with a personal token instead', async () => {

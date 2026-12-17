@@ -149,14 +149,14 @@ export function useBrainBroSettings(api: BrainBroApi) {
     const signedInBefore = saved?.auth === 'oauth';
     setBusy(true);
     try {
-      await api.deleteBrainbro();
+      const { revoked } = await api.deleteBrainbro();
       setSaved(DISCONNECTED);
       setUrlValue('');
       setTokenValue('');
       setCheck(null);
       setError(null);
       setWaiting(false);
-      setNotice(signedInBefore ? 'Disconnected. To remove Agentango from BrainBro too, disconnect it in BrainBro under Connected apps.' : null);
+      setNotice(signedInBefore && !revoked ? 'Disconnected. To remove Agentango from BrainBro too, disconnect it in BrainBro under Connected apps.' : null);
     } catch (caught) {
       setError(failure(caught, 'BrainBro could not be disconnected.'));
     } finally {
