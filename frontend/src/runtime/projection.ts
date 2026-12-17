@@ -5,6 +5,9 @@ import type { ContextUsage, RuntimeEvent, RuntimeSession, RuntimeStatus, StreamE
 import { messageSummary } from './presentation';
 import { isBusy } from './session';
 
+/** After this long without its event, a message that is being sent says that it is not confirmed. */
+export const UNCONFIRMED_AFTER_MS = 30_000;
+
 export const agentStatusByRuntimeStatus: Record<RuntimeStatus, AgentStatus> = {
   starting: 'Working',
   running: 'Working',
@@ -54,6 +57,10 @@ function applyEvent(current: AgentData, event: RuntimeEvent): AgentData {
         ? { ...entry, question: { ...entry.question, status: 'cancelled' } }
         : entry);
     }
+  }
+  // The message that this browser showed while it was on its way.
+  if (event.type === 'message.created' && event.role === 'user' && event.commandId) {
+    data.events = data.events.filter((entry) => entry.sending?.commandId !== event.commandId);
   }
   // A conversation that another agent began has its task here, because nobody wrote it in this browser.
   if (event.type === 'message.created' && event.role === 'user' && !data.historyMissing && !data.events.some((entry) => entry.type === 'user')) data.task = messageSummary(event.content, event.attachments);
@@ -146,10 +153,48 @@ export function applyHistory(data: AgentData, sessionId: string, events: Runtime
   const entries = conversationEntries(data, events);
   const loaded = new Set(entries.map((entry) => entry.id));
   // Something can have arrived while the others were loading.
-  const later = data.events.filter((entry) => !loaded.has(entry.id));
+  const sent = new Set(events.flatMap((event) => event.type === 'message.created' && event.commandId ? [event.commandId] : []));
+  const later = data.events.filter((entry) => !loaded.has(entry.id) && !(entry.sending && sent.has(entry.sending.commandId)));
   const first = entries.find((entry) => entry.type === 'user');
   const task = first ? messageSummary(first.content, first.attachments) : data.task;
   return { ...data, task, events: [...entries, ...later], historyMissing: false };
+}
+
+/** Shows a message of the user at once, until the backend writes it. */
+export function addSendingMessage(data: AgentData, commandId: string, content: string, attachments: File[] = []): AgentData {
+  // The images are only named here: the real message brings them.
+  const names = attachments.map((file) => file.name).join(', ');
+  const text = [content, names && `Images: ${names}`].filter(Boolean).join('\n');
+  return { ...data, events: [...data.events, { id: `sending:${commandId}`, type: 'user', content: text, sending: { commandId, status: 'sending' } }] };
+}
+
+/** A message that takes long to be confirmed. It stays, because it can still arrive. */
+export function markMessageUnconfirmed(data: AgentData, commandId: string): AgentData {
+  if (!data.events.some((entry) => entry.sending?.commandId === commandId)) return data;
+  return { ...data, events: data.events.map((entry) => entry.sending?.commandId === commandId ? { ...entry, sending: { commandId, status: 'unconfirmed' } } : entry) };
+}
+
+/** Takes back a message that the backend refused. */
+export function dropSendingMessage(data: AgentData, commandId: string): AgentData {
+  if (!data.events.some((entry) => entry.sending?.commandId === commandId)) return data;
+  return { ...data, events: data.events.filter((entry) => entry.sending?.commandId !== commandId) };
+}
+
+/** Marks an approval while its answer is on its way, or clears the mark with `undefined`. */
+export function markApplying(data: AgentData, approvalId: string, resolution: AgentAction['applying']): AgentData {
+  return { ...data, actions: data.actions?.map((action) => action.id === approvalId ? { ...action, applying: resolution } : action) };
+}
+
+/** An approval or question that the backend already resolved: its event confirms it later. */
+export function removeAction(data: AgentData, actionId: string): AgentData {
+  const action = data.actions?.find((current) => current.id === actionId);
+  if (!action) return data;
+  const next = { ...data, actions: data.actions?.filter((current) => current !== action) };
+  // A question can be older than the events that were loaded, and its answer goes in its entry.
+  if (action.questions && !data.events.some((entry) => entry.id === actionId)) {
+    appendEntry(next, questionEntry(actionId, { questions: action.questions, status: 'pending' }));
+  }
+  return next;
 }
 
 export function approvalAction(approval: Pick<ApiApproval, 'id' | 'title' | 'summary'> & { tool?: ApiApproval['tool'] }): AgentAction {

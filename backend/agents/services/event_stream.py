@@ -5,6 +5,7 @@ from asgiref.sync import sync_to_async
 
 from agents.api.serializers import EventSerializer
 from agents.models import Event
+from agents.services.timing import log_streamed
 
 PROJECT_BATCH_SIZE = 100
 
@@ -40,6 +41,7 @@ async def stream_events(cursors, *, poll_interval=0.5):
             idle_ticks = 0
             for event in events:
                 cursors[event.project_id] = event.project_sequence
+                log_streamed(event)
                 yield encode_sse(event)
             continue
         idle_ticks += 1

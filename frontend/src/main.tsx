@@ -73,7 +73,7 @@ import { loadProjectOrder, saveProjectOrder, sortProjects } from './projects/ord
 import { normalizeTheme, type Theme } from './theme';
 import type { AgentEdge, AgentNode, AgentWorkspace, TimelineEntry } from './types/canvas';
 import { nodeFromApi, nodesFromBootstrap } from './runtime/bootstrap';
-import { applyReopenedSession, applyRuntimeEvent, applyStartedSession } from './runtime/projection';
+import { addSendingMessage, applyReopenedSession, applyRuntimeEvent, applyStartedSession, dropSendingMessage, markApplying, markMessageUnconfirmed, removeAction, UNCONFIRMED_AFTER_MS } from './runtime/projection';
 import { useMissingHistory } from './runtime/useMissingHistory';
 import { PreferenceChanges } from './runtime/PreferenceChanges';
 import { isReady, selectedAfterCheck } from './agents/providers';
@@ -634,6 +634,10 @@ function App() {
     }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
+  const changeAgentData = (agentId: string, change: (data: AgentNode['data']) => AgentNode['data']) => {
+    setNodes((current) => current.map((node) => node.id === agentId ? { ...node, data: change(node.data) } : node));
+  };
+
   const submitInstruction = (agentId: string, instruction: string, attachments?: File[]) => {
     const target = nodes.find((node) => node.id === agentId);
     if (!target || (!instruction && !attachments?.length)) return;
@@ -666,8 +670,16 @@ function App() {
         .finally(() => startingAgents.current.delete(agentId));
       return;
     }
-    void preferencesSaved.then(() => runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId!, commandId: crypto.randomUUID(), instruction, attachments }))
-      .catch(handleRejection);
+    // The message shows at once, and the one that the backend writes replaces it.
+    const commandId = crypto.randomUUID();
+    changeAgentData(agentId, (data) => addSendingMessage(data, commandId, instruction, attachments));
+    const unconfirmed = setTimeout(() => changeAgentData(agentId, (data) => markMessageUnconfirmed(data, commandId)), UNCONFIRMED_AFTER_MS);
+    void preferencesSaved.then(() => runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId!, commandId, instruction, attachments }))
+      .catch((error: unknown) => {
+        clearTimeout(unconfirmed);
+        changeAgentData(agentId, (data) => dropSendingMessage(data, commandId));
+        handleRejection(error);
+      });
   };
 
   const stopAgent = (agentId: string) => {
@@ -747,6 +759,8 @@ function App() {
     setRuntimeError(null);
     try {
       await runtime.respondToQuestion({ projectId: target.data.project, agentId, sessionId: target.data.sessionId, commandId: crypto.randomUUID(), questionId, ...reply });
+      // The backend wrote the answer before it replied: its event only confirms it.
+      changeAgentData(agentId, (data) => removeAction(data, questionId));
       setSelectedAction(null);
       return true;
     } catch (error: unknown) {
@@ -781,10 +795,19 @@ function App() {
   const resolveApproval = (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => {
     const target = nodes.find((node) => node.id === agentId);
     if (!target?.data.sessionId) return;
+    if (target.data.actions?.find((action) => action.id === approvalId)?.applying) return;
     setRuntimeError(null);
+    changeAgentData(agentId, (data) => markApplying(data, approvalId, resolution));
     void runtime.respondToApproval({ projectId: target.data.project, agentId, sessionId: target.data.sessionId, commandId: crypto.randomUUID(), approvalId, resolution })
-      .then(() => setSelectedAction(null))
-      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+      .then(() => {
+        // The backend wrote the answer before it replied: its event only confirms it.
+        changeAgentData(agentId, (data) => removeAction(data, approvalId));
+        setSelectedAction(null);
+      })
+      .catch((error: unknown) => {
+        changeAgentData(agentId, (data) => markApplying(data, approvalId, undefined));
+        setRuntimeError(runtimeErrorMessage(error));
+      });
   };
 
   return (

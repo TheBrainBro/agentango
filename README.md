@@ -169,6 +169,7 @@ The defaults work as they are. The backend reads these environment variables:
 | `AGENTANGO_ALLOWED_ORIGINS` | the address of `make start`, or of the frontend in `make dev` | Local origins that can use the API, separated by commas |
 | `AGENTANGO_WORKTREES_DIR` | `~/.agentango/worktrees` | Where the worktrees of new agents are created |
 | `AGENTANGO_ATTACHMENTS_DIR` | `~/.agentango/attachments` | Where the images sent with messages are kept, while their agent exists |
+| `AGENTANGO_TIMING` | off | `1` logs how long each action and event takes, without their content |
 | `DJANGO_DEBUG` | `false` | Django debug mode |
 | `DJANGO_SECRET_KEY` | the one in the data folder, or a development value in `make dev` | Django secret key |
 

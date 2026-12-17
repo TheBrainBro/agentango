@@ -34,6 +34,20 @@ export function TimelineItem({ entry, onEdit, onRemove }: { entry: TimelineEntry
       </li>
     );
   }
+  if (entry.type === 'user' && entry.sending) {
+    const unconfirmed = entry.sending.status === 'unconfirmed';
+    return (
+      <li className={`timeline-entry is-user is-sending ${unconfirmed ? 'is-unconfirmed' : ''}`}>
+        <div className="user-message">
+          <span className="sr-only">{label}: </span>
+          {entry.content && <p>{entry.content}</p>}
+          <div className="queued-note" role="status">
+            <span title={unconfirmed ? 'Agentango has not confirmed this message yet. It can still arrive.' : undefined}>{unconfirmed ? 'Not confirmed yet' : 'Sending…'}</span>
+          </div>
+        </div>
+      </li>
+    );
+  }
   if (entry.type === 'user' && entry.queue) {
     const { queue } = entry;
     return (
