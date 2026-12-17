@@ -24,22 +24,26 @@
       <button id="retry" type="button" hidden>Try again</button>
     </main>
     <script>
-      // Called by the app when the backend cannot start.
-      window.showProblem = (message, details) => {
-        document.getElementById('title').hidden = false;
-        const text = document.getElementById('message');
-        text.textContent = message;
-        text.hidden = false;
-        const pre = document.getElementById('details');
-        pre.textContent = details || '';
-        pre.hidden = !details;
-        document.getElementById('retry').hidden = false;
+      // The app opens this page with the problem in the fragment, when the backend cannot start or
+      // stops: #title=...&message=...&details=...&action=...
+      const elements = ['title', 'message', 'details', 'retry'].map((id) => document.getElementById(id));
+      const [title, message, details, retry] = elements;
+      const showProblem = () => {
+        const problem = new URLSearchParams(location.hash.slice(1));
+        if (!problem.has('message')) return;
+        title.textContent = problem.get('title') || 'Agentango could not start';
+        message.textContent = problem.get('message');
+        details.textContent = problem.get('details') || '';
+        details.hidden = !details.textContent;
+        retry.textContent = problem.get('action') || 'Try again';
+        title.hidden = message.hidden = retry.hidden = false;
       };
-      document.getElementById('retry').addEventListener('click', () => {
-        document.getElementById('title').hidden = true;
-        document.getElementById('message').hidden = true;
-        document.getElementById('details').hidden = true;
-        document.getElementById('retry').hidden = true;
+      window.addEventListener('hashchange', showProblem);
+      showProblem();
+      retry.addEventListener('click', () => {
+        elements.forEach((element) => { element.hidden = true; });
+        // Without the fragment, the same problem shows again if it happens again.
+        history.replaceState(null, '', location.pathname);
         window.__TAURI_INTERNALS__.invoke('retry');
       });
     </script>

@@ -121,6 +121,31 @@ pub fn wait_for_start(exited: impl FnMut() -> bool) -> Start {
     wait_until_ready(exited, PORT, START_TIMEOUT)
 }
 
+/// How often the app checks that the backend is still there, once the interface is open.
+pub const WATCH_INTERVAL: Duration = Duration::from_secs(2);
+/// A backend started in a terminal may miss a check, as when the Mac wakes up: only this many in a
+/// row mean that it stopped.
+const MISSED_ANSWERS: u32 = 3;
+
+/// Waits until `exited` says that the process of the backend ended.
+pub fn wait_until_exited(mut exited: impl FnMut() -> bool, interval: Duration) {
+    while !exited() {
+        sleep(interval);
+    }
+}
+
+/// Waits until `answers` says no `MISSED_ANSWERS` times in a row.
+pub fn wait_until_silent(mut answers: impl FnMut() -> bool, interval: Duration) {
+    let mut missed = 0;
+    loop {
+        missed = if answers() { 0 } else { missed + 1 };
+        if missed >= MISSED_ANSWERS {
+            return;
+        }
+        sleep(interval);
+    }
+}
+
 pub fn has_exited(child: &mut Child) -> bool {
     matches!(child.try_wait(), Ok(Some(_)))
 }
@@ -294,6 +319,46 @@ mod tests {
             !alive,
             "the process started by the backend is still running"
         );
+    }
+
+    #[test]
+    fn a_backend_that_ends_after_starting() {
+        let mut child = Command::new("sh")
+            .args(["-c", "sleep 0.2"])
+            .spawn()
+            .unwrap();
+        let started = Instant::now();
+        wait_until_exited(|| has_exited(&mut child), Duration::from_millis(20));
+        assert!(started.elapsed() >= Duration::from_millis(200));
+        assert!(has_exited(&mut child));
+    }
+
+    #[test]
+    fn a_missed_check_is_not_a_stop() {
+        let mut answers = [true, false, false, true, false, false, false, true].into_iter();
+        wait_until_silent(|| answers.next().unwrap(), Duration::ZERO);
+        assert_eq!(
+            answers.next(),
+            Some(true),
+            "it waited for three misses in a row"
+        );
+    }
+
+    #[test]
+    fn a_backend_in_a_terminal_that_stops_answering() {
+        let _ports = ports();
+        let port = serve_once(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"service\":\"agentango\",\"status\":\"ok\"}",
+        );
+        let mut checks = 0;
+        wait_until_silent(
+            || {
+                checks += 1;
+                probe(port) == Port::Agentango
+            },
+            Duration::from_millis(20),
+        );
+        assert_eq!(checks, 1 + MISSED_ANSWERS, "it answered once, then stopped");
     }
 
     #[test]
