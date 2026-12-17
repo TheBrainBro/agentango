@@ -213,6 +213,32 @@ class PortTests(SimpleTestCase):
 
         self.assertIsNone(port_problem("127.0.0.1", port))
 
+    def test_a_port_free_again_right_after_a_restart(self):
+        server = socket.socket()
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        port = server.getsockname()[1]
+        client = socket.create_connection(("127.0.0.1", port))
+        connection, _ = server.accept()
+        # The server closes first, as when Agentango stops: its side stays in TIME_WAIT.
+        connection.close()
+        client.close()
+        server.close()
+
+        self.assertIsNone(port_problem("127.0.0.1", port))
+
+    def test_a_port_where_another_server_listens_with_reuse(self):
+        with socket.socket() as other:
+            other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            other.bind(("127.0.0.1", 0))
+            other.listen()
+            port = other.getsockname()[1]
+
+            problem = port_problem("127.0.0.1", port)
+
+        self.assertIn("is in use by another program", problem)
+
     def test_a_port_used_by_another_program(self):
         with socket.socket() as other:
             other.bind(("127.0.0.1", 0))
