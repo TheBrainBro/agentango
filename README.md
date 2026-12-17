@@ -67,6 +67,7 @@ If you delete the folder of an agent by hand, the app offers to create it again 
 
 ## Requirements
 
+- macOS. Linux should work, but it is not tested yet. Windows is not supported.
 - Python 3.12 or newer
 - Node.js 20.19 or newer
 - At least one provider, installed and signed in:
@@ -83,15 +84,49 @@ credentials.
 ## Get started
 
 ```sh
-make install
-make migrate
-make dev
+make start
 ```
 
-Open http://127.0.0.1:5173. The first time, Agentango asks for a project, a codebase, an agent and
-its first task. Stop everything with `Ctrl+C`.
+The first time it installs what Agentango needs and builds the interface, which takes a few
+minutes. Then it opens http://127.0.0.1:8765 in your browser. Agentango asks for a project, a
+codebase, an agent and its first task.
 
-Run `make migrate` again after updating: `make dev` refuses to start with pending migrations.
+Agentango runs while `make start` runs. Closing the browser tab does not stop the agents. Stop it
+with `Ctrl+C` in the terminal: agents that were working stop too, and wait for you when it starts
+again.
+
+### Your data
+
+Everything is stored in `~/.agentango`, outside this folder, so updating the code never touches it:
+
+- `agentango.sqlite3`, the database.
+- `backups/`, a copy of the database from before each update that changes it. The last five stay.
+- `secret_key`, created the first time. Only your user can read it.
+- `worktrees/` and `attachments/`, the folders of the agents and the images sent to them.
+
+If you used `make dev` before, the first `make start` copies its database, `backend/db.sqlite3`,
+and leaves the original where it was. From then on, use only `make start` for your real work: both
+copies point to the same agent folders.
+
+### Update
+
+```sh
+git pull
+make start
+```
+
+`make start` installs the new dependencies, builds the interface again and updates the database
+when something changed.
+
+### When it does not start
+
+- **Port 8765 is in use**: another program uses it. Close it, or choose another port with
+  `AGENTANGO_PORT=8766 make start`.
+- **Agentango is already running**: it is open in another terminal. Use that one, or stop it first.
+- **Node.js or Python is missing or too old**: install the versions in
+  [Requirements](#requirements) and run `make start` again.
+- **The database could not be updated**: the message says where the copy from before the update
+  is. Report it in an issue, with the message.
 
 ## Configuration
 
@@ -99,18 +134,22 @@ The defaults work as they are. The backend reads these environment variables:
 
 | Variable | Default | Use |
 | --- | --- | --- |
-| `AGENTANGO_ALLOWED_ORIGINS` | `http://127.0.0.1:5173,http://localhost:5173` | Local origins that can use the API, separated by commas |
+| `AGENTANGO_PORT` | `8765` | The port of `make start` |
+| `AGENTANGO_DATA_DIR` | `~/.agentango` with `make start` | Where the database, its backups and the secret key are stored |
+| `AGENTANGO_ALLOWED_ORIGINS` | the address of `make start`, or of the frontend in `make dev` | Local origins that can use the API, separated by commas |
 | `AGENTANGO_WORKTREES_DIR` | `~/.agentango/worktrees` | Where the worktrees of new agents are created |
 | `AGENTANGO_ATTACHMENTS_DIR` | `~/.agentango/attachments` | Where the images sent with messages are kept, while their agent exists |
 | `DJANGO_DEBUG` | `false` | Django debug mode |
-| `DJANGO_SECRET_KEY` | a development value | Django secret key |
+| `DJANGO_SECRET_KEY` | the one in the data folder, or a development value in `make dev` | Django secret key |
 
-Data is stored in `backend/db.sqlite3`. The API has no login, so it must only listen on
-`127.0.0.1`.
+The API has no login, so it only listens on `127.0.0.1`.
 
 ## Development
 
 ```sh
+make install    # frontend packages and backend/.venv
+make migrate    # the development database, backend/db.sqlite3
+make dev        # API on 127.0.0.1:8000 and frontend with live reload on 127.0.0.1:5173
 make check      # lint, tests and build
 make format     # format the backend
 ```

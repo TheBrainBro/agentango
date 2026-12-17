@@ -1,6 +1,7 @@
 # Local API
 
-The API lives under `http://127.0.0.1:8000/api/v1/` and uses JSON. It is meant for the Agentango
+The API lives under `/api/v1/`, on `http://127.0.0.1:8765` with `make start` and on
+`http://127.0.0.1:8000` with `make dev`, and uses JSON. It is meant for the Agentango
 frontend and can still change. `GET /api/health/` says whether the backend is running.
 
 `/api/v1/mcp/` is not for the interface: it has the [tools of the agents](coordination.md#tools).

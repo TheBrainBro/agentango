@@ -79,3 +79,14 @@ class AgentEnvironmentTests(SimpleTestCase):
         self.assertNotIn("MAKEFLAGS", environment)
         self.assertNotIn("MAKELEVEL", environment)
         self.assertEqual(environment["API_URL"], "kept")
+
+    def test_an_agent_of_the_installed_app_does_not_receive_its_data_folder_or_port(self):
+        """Otherwise `make dev`, run by an agent in a worktree of Agentango, would use the real
+        data of the user."""
+        with TemporaryDirectory() as data:
+            environment = self.agent_environment(
+                PATH="/usr/bin", AGENTANGO_DATA_DIR=data, AGENTANGO_PORT="8765"
+            )
+
+        self.assertNotIn("AGENTANGO_DATA_DIR", environment)
+        self.assertNotIn("AGENTANGO_PORT", environment)

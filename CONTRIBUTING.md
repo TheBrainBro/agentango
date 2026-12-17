@@ -7,8 +7,20 @@ contributions, in [#29](https://github.com/TheBrainBro/agentango/issues/29).
 
 ## Setup
 
-Follow [Get started](README.md#get-started) in the README. To run each side in its own terminal,
-use `make dev-backend` and `make dev-frontend`. To check that the backend answers:
+Install the [requirements](README.md#requirements), then:
+
+```sh
+make install
+make migrate
+make dev
+```
+
+Open http://127.0.0.1:5173. `make dev` keeps its own database in `backend/db.sqlite3`, apart from
+the data of `make start` in `~/.agentango`, so each worktree of Agentango has its own. Run
+`make migrate` after pulling: `make dev` refuses to start with pending migrations.
+
+To run each side in its own terminal, use `make dev-backend` and `make dev-frontend`. To check
+that the backend answers:
 
 ```sh
 curl http://127.0.0.1:8000/api/health/
