@@ -7,13 +7,26 @@ How Agentango works today. The target and the reasons behind it are in
 Browser (React, XYFlow)
    |  REST commands                ^  Server-Sent Events
    v                               |
-Django API (ASGI, 127.0.0.1:8000) ---> SQLite (events and their projections)
+Django API (ASGI, 127.0.0.1) -------> SQLite (events and their projections)
    |
    v
 Runtime supervisor ---> at most one provider process per active session
                           Claude Code (Python Agent SDK)
                           Codex (`codex app-server --stdio`)
 ```
+
+It runs in two ways:
+
+- **`make start`**, to use it: `manage.py start` serves the API and the built interface in one
+  Uvicorn process on `127.0.0.1:8765`. `AGENTANGO_DATA_DIR`, `~/.agentango` by default, holds the
+  database and the secret key. Before it listens, the command checks the port, copies the database
+  of `make dev` the first time, backs up the database when migrations are pending and applies them.
+- **`make dev`**, to work on it: the API on `127.0.0.1:8000` and Vite on `127.0.0.1:5173`, with its
+  database in `backend/db.sqlite3`. Without `AGENTANGO_DATA_DIR` the backend does not serve the
+  interface.
+
+Agents never inherit `AGENTANGO_DATA_DIR` or `AGENTANGO_PORT`, so an agent that runs `make dev` in
+a worktree of Agentango uses its own database.
 
 ## Domain
 
