@@ -13,5 +13,5 @@ export const tourSteps: TourStep[] = [
   { target: 'focus', title: 'Focus', text: 'Focus on one agent.' },
   { target: 'usage', title: 'Usage', text: 'Tokens and real limits by provider, session and project.' },
   { target: 'new', title: 'New', text: 'Create a project or an agent.' },
-  { target: 'settings', title: 'Settings', text: 'Change your preferences here, or do this tour again.' },
+  { target: 'settings', title: 'Settings', text: 'Your preferences, this tour again, and the version of Agentango.' },
 ];

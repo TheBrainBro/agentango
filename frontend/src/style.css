@@ -2006,3 +2006,16 @@ html[data-theme='dark'] :is(.tour-count, .tour-skip) { color: #a79db5; }
 .settings-action { flex: none; border: 1px solid #e3ddea; }
 html:not([data-theme]) .settings-action,
 html[data-theme='dark'] .settings-action { border-color: #3f344e; }
+
+.about-dialog .body { align-items: center; text-align: center; }
+.about-dialog .body p { margin: 0; }
+.about-brand { display: flex; justify-content: center; padding-top: 4px; }
+.about-facts { align-self: stretch; margin: 6px 0 0; border: 1px solid #e7e3ed; border-radius: 10px; text-align: left; }
+.about-facts div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 12px; }
+.about-facts div + div { border-top: 1px solid #e7e3ed; }
+.about-facts dt { color: #7c718b; }
+.about-facts dd { margin: 0; overflow: hidden; font-weight: 600; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+html:not([data-theme]) .about-facts,
+html:not([data-theme]) .about-facts div + div,
+html[data-theme='dark'] .about-facts,
+html[data-theme='dark'] .about-facts div + div { border-color: #372d44; }
