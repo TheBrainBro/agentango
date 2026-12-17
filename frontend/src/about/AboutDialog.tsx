@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { BookOpen, Github, X } from 'lucide-react';
 
 import head from '../brand/head.webp';
 import wordmark from '../brand/wordmark.webp';
@@ -8,7 +8,10 @@ type AboutDialogProps = {
   onClose: () => void;
 };
 
-/** The brand and the version. No links yet: the repository and its docs are still private. */
+export const DOCS_URL = 'https://github.com/TheBrainBro/agentango/tree/develop/docs';
+export const SOURCE_URL = 'https://github.com/TheBrainBro/agentango';
+
+/** The brand, the version, and where its docs and code are. */
 export function AboutDialog({ onClose }: AboutDialogProps) {
   useEscape(onClose);
 
@@ -24,6 +27,10 @@ export function AboutDialog({ onClose }: AboutDialogProps) {
         <dl className="about-facts">
           <div><dt>Version</dt><dd>{__APP_VERSION__}</dd></div>
         </dl>
+        <div className="about-links">
+          <a href={DOCS_URL} target="_blank" rel="noreferrer"><BookOpen size={16} aria-hidden="true" /> Docs</a>
+          <a href={SOURCE_URL} target="_blank" rel="noreferrer"><Github size={16} aria-hidden="true" /> Source code</a>
+        </div>
       </section>
     </div>
   );

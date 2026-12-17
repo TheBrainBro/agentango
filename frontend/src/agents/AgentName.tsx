@@ -11,10 +11,14 @@ type AgentNameProps = {
   onRename: (name: string) => Promise<void>;
 };
 
-/** The name of an agent, which a double click or the Rename action turns into a field. */
+/** The name of an agent, which a click or the Rename action turns into a field. */
 export function AgentName({ name, as: Title, id, editing, onEditingChange, onRename }: AgentNameProps) {
   if (!editing) {
-    return <Title id={id} className="agent-name-title" title="Double-click to rename" onDoubleClick={() => onEditingChange(true)}>{name}</Title>;
+    return (
+      <Title id={id} className="agent-name-title">
+        <button type="button" className="agent-name-button" title="Rename" onClick={() => onEditingChange(true)}>{name}</button>
+      </Title>
+    );
   }
   return <NameField name={name} id={id} onDone={() => onEditingChange(false)} onRename={onRename} />;
 }

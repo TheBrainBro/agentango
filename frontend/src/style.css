@@ -572,7 +572,9 @@ html[data-theme='dark'] .simulation-note {
 .inspector-header .grow { min-width: 0; }
 .inspector-title { display: flex; align-items: center; gap: 8px; }
 .inspector-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-name-title { cursor: text; }
+.agent-name-title { min-width: 0; }
+.agent-name-button { display: block; max-width: 100%; overflow: hidden; padding: 0; border-radius: 4px; font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.agent-name-button:hover { background: transparent; text-decoration: underline dotted; text-underline-offset: 4px; }
 .agent-name-field { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
 .agent-name-field input:not([type=checkbox]) { padding: 3px 8px; font-weight: 650; }
 .focus-title .agent-name-field { max-width: 420px; }
@@ -2046,6 +2048,13 @@ html[data-theme='dark'] .settings-action { border-color: #3f344e; }
 .about-close { position: absolute; top: 12px; right: 12px; padding: 7px; color: #7c718b; }
 .about-brand { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .about-slogan { margin: 0; color: #7c718b; font-size: 15px; }
+.about-links { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-self: stretch; }
+.about-links a { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 12px; border: 1px solid #e3ddea; border-radius: 10px; color: inherit; font-weight: 600; text-decoration: none; }
+.about-links a:hover { background: #f0ecf6; }
+html:not([data-theme]) .about-links a,
+html[data-theme='dark'] .about-links a { border-color: #3f344e; }
+html:not([data-theme]) .about-links a:hover,
+html[data-theme='dark'] .about-links a:hover { background: #2d2440; }
 .about-facts { align-self: stretch; margin: 8px 0 0; border: 1px solid #e7e3ed; border-radius: 10px; text-align: left; }
 .about-facts div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 12px; }
 .about-facts div + div { border-top: 1px solid #e7e3ed; }
