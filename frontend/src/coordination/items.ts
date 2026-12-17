@@ -1,5 +1,5 @@
 import type { AgentEdge } from '../types/canvas';
-import type { CoordinationItem, CoordinationStatus, ItemAction, Relationship, TaskClaim } from '../types/coordination';
+import type { CoordinationItem, CoordinationKind, CoordinationStatus, ItemAction, Relationship, TaskClaim } from '../types/coordination';
 import type { StreamEvent } from '../runtime/contract';
 import { relationshipIsAnimated, relationshipLabels } from '../canvas/relationship';
 
@@ -135,4 +135,11 @@ export function itemText(content: string, requestedBy?: CoordinationItem['reques
 export function parseArtifacts(text: string): CoordinationItem['artifacts'] {
   return text.split(',').map((item) => item.trim()).filter(Boolean)
     .map((reference) => ({ kind: /^https?:\/\//.test(reference) ? 'url' : 'other', title: '', reference }));
+}
+
+/** Whether handoffs or reviews come to the agent: an arrow points to it, or one already came. */
+export function receivesTasks(agentId: string, relationships: Relationship[], items: CoordinationItem[]): boolean {
+  const isTask = (kind: CoordinationKind | Relationship['kind']) => kind === 'handoff' || kind === 'review';
+  return relationships.some((relationship) => relationship.targetId === agentId && isTask(relationship.kind))
+    || items.some((item) => item.recipientId === agentId && isTask(item.kind));
 }

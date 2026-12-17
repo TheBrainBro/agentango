@@ -3,12 +3,13 @@ import { useState, type FormEvent } from 'react';
 
 import { TaskConversationToggle } from '../agents/TaskConversationToggle';
 import { CoordinationCard, type AgentSummary } from '../coordination/CoordinationCard';
-import { itemsOf } from '../coordination/items';
-import type { CoordinationItem, ItemAction, TaskClaim } from '../types/coordination';
+import { itemsOf, receivesTasks } from '../coordination/items';
+import type { CoordinationItem, ItemAction, Relationship, TaskClaim } from '../types/coordination';
 
 export type CoordinationProps = {
   items: CoordinationItem[];
   claims: TaskClaim[];
+  relationships: Relationship[];
   agents: ReadonlyMap<string, AgentSummary>;
   onItemAction: (itemId: string, action: ItemAction) => void;
   onReleaseClaim: (claimId: string) => void;
@@ -23,15 +24,19 @@ type HandoffTabProps = CoordinationProps & {
   onTaskConversationsChange: (newConversationPerTask: boolean) => void;
 };
 
-export function HandoffTab({ agentId, newConversationPerTask, onTaskConversationsChange, items, claims, agents, onItemAction, onReleaseClaim, onClaimIssue }: HandoffTabProps) {
+export function HandoffTab({ agentId, newConversationPerTask, onTaskConversationsChange, items, claims, relationships, agents, onItemAction, onReleaseClaim, onClaimIssue }: HandoffTabProps) {
   const own = itemsOf(items, agentId);
   const issues = claims.filter((claim) => claim.agentId === agentId);
+  // Only useful to an agent that receives tasks, and still shown while it is on, to turn it off.
+  const showsTasks = newConversationPerTask || receivesTasks(agentId, relationships, items);
   return (
     <div className="inspector-tab-panel" role="tabpanel" aria-label="Handoff">
-      <section>
-        <span className="section-eyebrow">Tasks</span>
-        <TaskConversationToggle checked={newConversationPerTask} onChange={onTaskConversationsChange} />
-      </section>
+      {showsTasks && (
+        <section>
+          <span className="section-eyebrow">Tasks</span>
+          <TaskConversationToggle checked={newConversationPerTask} onChange={onTaskConversationsChange} />
+        </section>
+      )}
       <section>
         <span className="section-eyebrow">Claimed issues</span>
         {issues.length > 0 && (

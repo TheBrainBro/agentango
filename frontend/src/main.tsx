@@ -1009,7 +1009,7 @@ function App() {
         <AgentInspector
           api={api}
           agent={agent}
-          coordination={{ items, claims, agents: agentSummaries, onItemAction: changeItem, onReleaseClaim: releaseClaim, onClaimIssue: claimIssue }}
+          coordination={{ items, claims, relationships, agents: agentSummaries, onItemAction: changeItem, onReleaseClaim: releaseClaim, onClaimIssue: claimIssue }}
           promotions={promotions}
           onPromotionChange={showPromotion}
           docked={inspectorState.docked}
