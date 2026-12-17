@@ -19,7 +19,7 @@
     <main>
       <img src="icon.png" alt="" />
       <h1 id="title">Starting Agentango</h1>
-      <p id="message">The first start installs what is missing and builds the interface. It can take a few minutes.</p>
+      <p id="message" hidden></p>
       <pre id="details" hidden></pre>
       <button id="retry" type="button" hidden>Try again</button>
     </main>
@@ -27,7 +27,9 @@
       // Called by the app when the backend cannot start.
       window.showProblem = (message, details) => {
         document.getElementById('title').textContent = 'Agentango could not start';
-        document.getElementById('message').textContent = message;
+        const text = document.getElementById('message');
+        text.textContent = message;
+        text.hidden = false;
         const pre = document.getElementById('details');
         pre.textContent = details || '';
         pre.hidden = !details;
@@ -35,7 +37,7 @@
       };
       document.getElementById('retry').addEventListener('click', () => {
         document.getElementById('title').textContent = 'Starting Agentango';
-        document.getElementById('message').textContent = 'Trying again.';
+        document.getElementById('message').hidden = true;
         document.getElementById('details').hidden = true;
         document.getElementById('retry').hidden = true;
         window.__TAURI_INTERNALS__.invoke('retry');
