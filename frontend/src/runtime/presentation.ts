@@ -28,12 +28,20 @@ export function currentTask(data: AgentData): string | null {
 
 /** From here on, the provider will soon summarize the conversation by itself, or run out of room. */
 export const CONTEXT_ALMOST_FULL_PERCENTAGE = 80;
+/** From here on, the context ring turns yellow, so the user sees the limit coming. */
+export const CONTEXT_FILLING_PERCENTAGE = 50;
+
+/** How the context ring is colored: unknown, roomy, filling up or almost full. */
+export type ContextLevel = 'unknown' | 'low' | 'medium' | 'high';
 
 export type ContextPresentation = {
   label: string;
   /** The tokens, or why there is no number. */
   detail: string;
   almostFull: boolean;
+  /** How much of the ring is filled, from 0 to 1, or null when the provider did not report it. */
+  fill: number | null;
+  level: ContextLevel;
   /** What the user can do about it, when it is almost full. */
   hint?: string;
 };
@@ -45,15 +53,19 @@ export function presentContextUsage(data: Pick<AgentData, 'provider' | 'sessionI
   const usage = data.contextUsage;
   if (!usage || usage.percentage === null) {
     const detail = usage ? `${data.provider} did not say how full the context is.` : 'It is known after the first turn ends.';
-    return { label: 'Context unavailable', detail, almostFull: false };
+    return { label: 'Context unavailable', detail, almostFull: false, fill: null, level: 'unknown' };
   }
   const percentage = Math.round(usage.percentage);
   const detail = `${formatTokens(usage.usedTokens)} of ${formatTokens(usage.maxTokens)} tokens, after the last turn.`;
-  if (usage.percentage < CONTEXT_ALMOST_FULL_PERCENTAGE) return { label: `Context ${percentage}%`, detail, almostFull: false };
+  const fill = Math.min(Math.max(usage.percentage / 100, 0), 1);
+  if (usage.percentage < CONTEXT_ALMOST_FULL_PERCENTAGE) {
+    const level = usage.percentage < CONTEXT_FILLING_PERCENTAGE ? 'low' : 'medium';
+    return { label: `Context ${percentage}%`, detail, almostFull: false, fill, level };
+  }
   const hint = data.provider === 'Claude Code'
     ? 'Start a new conversation, or send /compact to summarize this one.'
     : 'Start a new conversation to keep working with room to spare.';
-  return { label: `Context ${percentage}%, almost full`, detail, almostFull: true, hint };
+  return { label: `Context ${percentage}%, almost full`, detail, almostFull: true, fill, level: 'high', hint };
 }
 
 function formatTokens(tokens: number): string {

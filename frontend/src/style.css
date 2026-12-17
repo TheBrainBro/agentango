@@ -874,6 +874,17 @@ html[data-theme='dark'] .creation-error { color: #f2868a; }
 .context-usage.almost-full { color: #93651a; }
 html[data-theme='dark'] .context-usage.almost-full { color: #e7bd70; }
 .context-usage-hint { overflow-wrap: anywhere; }
+.context-ring { flex: none; fill: none; }
+.context-ring-track { stroke: currentColor; opacity: .25; }
+.context-ring.is-unknown .context-ring-track { stroke-dasharray: 2 2; opacity: .6; }
+.context-ring-fill { stroke: currentColor; stroke-linecap: round; transition: stroke-dashoffset .4s ease, stroke .4s ease; }
+.context-ring.is-medium .context-ring-fill { stroke: #b07d12; }
+.context-ring.is-high .context-ring-fill { stroke: #c9343a; }
+html:not([data-theme]) .context-ring.is-medium .context-ring-fill,
+html[data-theme='dark'] .context-ring.is-medium .context-ring-fill { stroke: #e7bd70; }
+html:not([data-theme]) .context-ring.is-high .context-ring-fill,
+html[data-theme='dark'] .context-ring.is-high .context-ring-fill { stroke: #f2868a; }
+@media (prefers-reduced-motion: reduce) { .context-ring-fill { transition: none; } }
 .inspector-header .context-usage { margin-top: 3px; }
 
 .agent-state {
