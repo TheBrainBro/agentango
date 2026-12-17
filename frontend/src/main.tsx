@@ -89,6 +89,9 @@ import { useRepositoryWorktrees } from './workspace/useRepositoryWorktrees';
 import { keptWorktree } from './workspace/text';
 import { DeleteAgentDialog } from './agents/DeleteAgentDialog';
 import { SettingsDialog } from './settings/SettingsDialog';
+import { Tour } from './tour/Tour';
+import { tourSteps } from './tour/steps';
+import { useTour } from './tour/useTour';
 
 const views = ['Inbox', 'Canvas', 'Focus', 'Usage'] as const;
 type View = (typeof views)[number];
@@ -164,6 +167,8 @@ function App() {
   const onboarding = localLoaded && localBootstraps.length === 0;
   // The onboarding checks the providers itself, and shows its own error.
   const notice = runtimeError ?? (onboarding ? null : providersError);
+  // After the setup of new users, and on the first visit of everyone else.
+  const tour = useTour(localLoaded && !onboarding);
 
   const agentToDelete = nodes.find((node) => node.id === deletingAgent);
   const selectedAgent = nodes.find((node) => node.id === selected);
@@ -246,6 +251,15 @@ function App() {
     });
     return () => { active = false; };
   }, [loadLocalData]);
+
+  // The tour walks over the canvas, so it starts there, with nothing open on top.
+  useEffect(() => {
+    if (!tour.open) return;
+    setView('Canvas');
+    setInspectorOpen(false);
+    setSettings(false);
+    setMenu(null);
+  }, [tour.open]);
 
   const completeOnboarding = async () => {
     setRuntimeError(null);
@@ -785,6 +799,7 @@ function App() {
             <button
               className={view === nextView ? 'active' : ''}
               key={nextView}
+              data-tour={nextView.toLowerCase()}
               onClick={() => {
                 setView(nextView);
                 setInspectorOpen(false);
@@ -801,11 +816,13 @@ function App() {
         <div className="right">
           {/* The first project comes with its first agent, from the onboarding. */}
           {localBootstraps.length > 0 && (
-            <MenuButton className="primary" label="Create" items={creationItems(createAgentInView)}>
-              <Plus size={17} aria-hidden="true" /> New <ChevronDown size={15} aria-hidden="true" />
-            </MenuButton>
+            <div className="tour-target" data-tour="new">
+              <MenuButton className="primary" label="Create" items={creationItems(createAgentInView)}>
+                <Plus size={17} aria-hidden="true" /> New <ChevronDown size={15} aria-hidden="true" />
+              </MenuButton>
+            </div>
           )}
-          <button aria-label="Settings" onClick={() => setSettings(true)}>
+          <button aria-label="Settings" data-tour="settings" onClick={() => setSettings(true)}>
             <Settings size={20} />
           </button>
         </div>
@@ -1021,7 +1038,7 @@ function App() {
           />
         ) : null;
       })()}
-      {settings && <SettingsDialog api={api} theme={theme} sound={sound} onThemeChange={setTheme} onSoundChange={changeSound} onClose={() => setSettings(false)} />}
+      {settings && <SettingsDialog api={api} theme={theme} sound={sound} onThemeChange={setTheme} onSoundChange={changeSound} onStartTour={tour.start} onClose={() => setSettings(false)} />}
       {edgeInfo?.data?.itemId && <CoordinationDialog item={items.find((item) => item.id === edgeInfo.data?.itemId)} agents={agentSummaries} onAction={(itemId, action) => { closeRelationship(); changeItem(itemId, action); }} onClose={closeRelationship} />}
       {edgeInfo?.data?.relationshipId && (() => {
         const relationship = relationships.find((candidate) => candidate.id === edgeInfo.data?.relationshipId);
@@ -1039,6 +1056,8 @@ function App() {
         ) : null;
       })()}
       {edgeInfo && !edgeInfo.data?.itemId && !edgeInfo.data?.relationshipId && <RelationshipDetails edge={edgeInfo} agents={nodes} onDelete={() => deleteRelationship(edgeInfo.id)} onClose={closeRelationship} />}
+      {/* It mounts once the canvas is showing, so the steps are measured on the real view. */}
+      {tour.open && view === 'Canvas' && <Tour steps={tourSteps} onClose={tour.close} />}
     </div>
   );
 }
