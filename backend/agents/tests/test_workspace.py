@@ -493,6 +493,22 @@ class NewConversationTests(WorkspaceTestCase):
         self.assert_stays("feat/cart", tip)
         self.assertEqual(git(self.code, "rev-parse", "agentango/dev"), own)
 
+    def test_keeps_the_worktree_when_the_base_no_longer_has_its_folder(self):
+        commit(self.code, web__index="1")
+        git(self.code, "branch", "--force", "develop")
+        _, agent = self.create_agent("Web", self.code / "web", "Web", base_branch="develop")
+        path = self.open(agent)
+        head = git(path, "rev-parse", "HEAD")
+        git(self.code, "switch", "--quiet", "develop")
+        git(self.code, "rm", "--quiet", "-r", "web")
+        git(self.code, "commit", "--quiet", "--message", "Move")
+        git(self.code, "switch", "--quiet", "main")
+
+        self.assertEqual(self.open(agent, new_conversation=True), path)
+
+        self.assertEqual(git(path, "rev-parse", "HEAD"), head)
+        self.assertEqual((path / "index").read_text(), "1")
+
     def test_begins_from_the_remote_when_the_local_base_is_behind(self):
         remote = self.folder / "remote.git"
         git(self.folder, "init", "--quiet", "--bare", str(remote))
