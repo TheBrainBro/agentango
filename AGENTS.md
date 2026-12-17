@@ -70,8 +70,9 @@ docs/                       product context, architecture and API
 - Preserve unrelated changes. Use isolated work branches or worktrees where appropriate.
 - Look for an existing GitHub issue before proposing a new one, and do not duplicate the roadmap.
 - Do not modify the maintainer's earlier `ai-orchestration` repository.
-- The open source license is not decided. Do not add one, and do not copy third-party or BrainBro
-  source without verifying its license and the maintainer's intent.
+- The license is Apache-2.0. Do not copy third-party or BrainBro source (AGPL-3.0, incompatible)
+  without verifying its license and the maintainer's intent. Provider logos follow
+  [docs/branding.md](docs/branding.md), and security reports [SECURITY.md](SECURITY.md).
 - Verify lint, tests and build, and say which ones you ran. Clearly distinguish simulated behavior
   from real integrations.
 
