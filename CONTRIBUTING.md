@@ -37,7 +37,7 @@ port is taken, free it instead of changing it.
 3. Keep the change small and focused, with its tests and docs.
 4. Run `make check`.
 5. Open a pull request to `develop`. The maintainer merges it, and later promotes `develop` to
-   `main`.
+   `main` in a release ([docs/releasing.md](docs/releasing.md)).
 
 ## Commits
 
