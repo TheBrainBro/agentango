@@ -6,6 +6,7 @@ import { useEscape } from '../menu/useEscape';
 import { PreferencePicker } from '../preferences/PreferencePicker';
 import { WorkspaceField } from '../workspace/WorkspaceField';
 import { ProviderPicker } from './ProviderPicker';
+import { TaskConversationToggle } from './TaskConversationToggle';
 import { isReady } from './providers';
 
 import {
@@ -210,6 +211,7 @@ export function AgentCreationDialog({
             )}
           </div>}
           {codebases.length > 0 && <WorkspaceField ownWorktree={draft.ownWorktree} baseBranch={draft.baseBranch} worktrees={worktrees} sharedWith={sharedWith} onChange={(change) => onChange({ ...draft, ...change })} />}
+          <TaskConversationToggle checked={draft.newConversationPerTask} onChange={(newConversationPerTask) => onChange({ ...draft, newConversationPerTask })} />
           {error && <p className="creation-error" role="alert">{error}</p>}
           <div className="dialog-actions">
             <button type="button" onClick={onCancel}>Cancel</button>

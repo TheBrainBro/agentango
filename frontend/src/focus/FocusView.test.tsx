@@ -109,7 +109,12 @@ describe('Focus view', () => {
       />,
     );
 
-    expect(screen.getByText('Context 85%, almost full')).toHaveAttribute('title', '170,000 of 200,000 tokens, after the last turn.');
-    expect(screen.getByText('Start a new conversation, or send /compact to summarize this one.')).toBeInTheDocument();
+    // One line. The tokens and the advice are read with it, and show when it has the focus.
+    const label = screen.getByText('Context 85%, almost full');
+    expect(label).toHaveAccessibleDescription('170,000 of 200,000 tokens, after the last turn. Start a new conversation, or send /compact to summarize this one.');
+    expect(screen.queryByText('Start a new conversation, or send /compact to summarize this one.')).not.toBeInTheDocument();
+    label.focus();
+    expect(label).toHaveFocus();
+    expect(screen.getByRole('tooltip')).toHaveTextContent('/compact');
   });
 });

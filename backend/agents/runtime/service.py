@@ -163,6 +163,12 @@ def deliver_work(*, project_id, agent_id, by_user=False):
             "command_id": item.id,
             "item_id": item.id,
         }
+        if session is not None and _wants_new_conversation(project_id, agent_id):
+            # The work waits until the conversation is closed, and the delivery that follows the
+            # close gives it a conversation of its own.
+            if session.status not in IDLE_STATUSES or _close_for_work(session):
+                return
+            session = None
         if session is not None:
             if session.status == RuntimeStatus.WAITING_FOR_INPUT:
                 send_instruction(session_id=session.id, **command)
@@ -170,6 +176,53 @@ def deliver_work(*, project_id, agent_id, by_user=False):
         last = sessions.order_by("-ended_at", "id").first()
         if by_user or last is None or last.status != RuntimeStatus.FAILED:
             start_session(**command)
+
+
+def _wants_new_conversation(project_id, agent_id):
+    return (
+        Agent.objects.for_project(project_id)
+        .filter(id=agent_id, new_conversation_per_task=True)
+        .exists()
+    )
+
+
+def _close_for_work(session):
+    """End an idle conversation so the next task starts a new one.
+
+    Returns True while its provider is still closing: the work is delivered when it ends."""
+    future = cancel_session(
+        project_id=session.project_id,
+        agent_id=session.agent_id,
+        session_id=session.id,
+        command_id=uuid.uuid4(),
+    )
+    if future is None:
+        return False
+    future.add_done_callback(
+        lambda _done: _deliveries.submit(
+            _deliver_after_close, session.project_id, session.agent_id, session.id
+        )
+    )
+    return True
+
+
+def _deliver_after_close(project_id, agent_id, session_id):
+    """Give the agent its work once the conversation closed for it. If it did not close, the work
+    waits for the end of its next turn, instead of trying to close it for ever."""
+    try:
+        closed = Session.objects.filter(
+            id=session_id, project_id=project_id, status__in=TERMINAL_RUNTIME_STATUSES
+        ).exists()
+        if closed:
+            deliver_work(project_id=project_id, agent_id=agent_id)
+        else:
+            logger.warning("Work waits for agent %s: its conversation did not close", agent_id)
+    except ValidationError as error:
+        logger.warning("Work still waits for agent %s: %s", agent_id, " ".join(error.messages))
+    except Exception:
+        logger.exception("Could not give its work to agent %s", agent_id)
+    finally:
+        connection.close()
 
 
 def deliver_work_soon(project_id, agent_id):

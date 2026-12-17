@@ -36,6 +36,8 @@ class Agent(models.Model):
     reasoning_effort = models.CharField(max_length=32, blank=True)
     approval_mode = models.CharField(max_length=16, choices=ApprovalMode, default=ApprovalMode.ASK)
     definition = models.TextField(blank=True)
+    # Each handoff or review that it receives starts in a conversation of its own, never messages.
+    new_conversation_per_task = models.BooleanField(default=False)
     workspace_mode = models.CharField(
         max_length=16, choices=WorkspaceMode, default=WorkspaceMode.FOLDER
     )

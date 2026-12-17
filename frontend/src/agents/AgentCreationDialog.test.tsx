@@ -110,6 +110,15 @@ describe('agent creation', () => {
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ ownWorktree: true, baseBranch: 'org/main' }));
   });
 
+  it('creates an agent that starts a new conversation for each task', () => {
+    const { onCreate } = renderDialog({ name: 'Reviewer', instruction: 'Review' });
+    const toggle = screen.getByRole('checkbox', { name: /start a new conversation for each task/i });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: 'Create agent' }));
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ newConversationPerTask: true }));
+  });
+
   it('warns about the agents that already work in the project folder', () => {
     renderDialog({}, undefined, undefined, { sharedWith: ['Ana', 'Leo'] });
     expect(screen.queryByText(/can overwrite each other/)).not.toBeInTheDocument();

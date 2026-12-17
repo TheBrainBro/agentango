@@ -34,6 +34,7 @@ type AgentInspectorProps = {
   onClose: () => void;
   onInstruction: (agentId: string, instruction: string, attachments?: File[]) => void;
   onPreferencesChange: (agentId: string, preferences: AgentPreferences) => void;
+  onTaskConversationsChange: (agentId: string, newConversationPerTask: boolean) => void;
   onStop: (agentId: string) => void;
   onNewConversation: (agentId: string) => void;
   onContinueConversation: (agentId: string, sessionId: string) => Promise<void>;
@@ -65,6 +66,7 @@ export function AgentInspector({
   onClose,
   onInstruction,
   onPreferencesChange,
+  onTaskConversationsChange,
   onStop,
   onNewConversation,
   onContinueConversation,
@@ -189,7 +191,7 @@ onQueuedMessage={(entry, action) => onQueuedMessage(agent.id, entry, action)}
           />
         )}
         {session.activeTab === 'Environments' && <EnvironmentsTab key={agent.id} api={api} projectId={agent.data.project} agentId={agent.id} promotions={promotions} onPromotionChange={onPromotionChange} />}
-        {session.activeTab === 'Handoff' && <HandoffTab agentId={agent.id} {...coordination} />}
+        {session.activeTab === 'Handoff' && <HandoffTab agentId={agent.id} newConversationPerTask={agent.data.newConversationPerTask ?? false} onTaskConversationsChange={(value) => onTaskConversationsChange(agent.id, value)} {...coordination} />}
       </div>
     </section>
   );

@@ -343,7 +343,7 @@ function App() {
     // Without an answer yet, the backend says if there cannot be a worktree.
     const ownWorktree = draft.ownWorktree && worktrees?.available !== false;
     const position = creationPosition ?? flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
-    void api.createAgent(bootstrap.project.id, { repositoryId: repository.id, name: draft.name.trim(), provider: draft.provider, model: draft.model, reasoningEffort: draft.reasoningEffort, approvalMode: draft.approvalMode, workspaceMode: ownWorktree ? 'worktree' : 'folder', baseBranch: ownWorktree ? draft.baseBranch || (worktrees?.currentBranch ?? '') : '', definition: draft.instruction.trim() })
+    void api.createAgent(bootstrap.project.id, { repositoryId: repository.id, name: draft.name.trim(), provider: draft.provider, model: draft.model, reasoningEffort: draft.reasoningEffort, approvalMode: draft.approvalMode, workspaceMode: ownWorktree ? 'worktree' : 'folder', baseBranch: ownWorktree ? draft.baseBranch || (worktrees?.currentBranch ?? '') : '', definition: draft.instruction.trim(), newConversationPerTask: draft.newConversationPerTask })
       .finally(() => {
         creatingAgent.current = false;
         setSubmittingAgent(false);
@@ -636,6 +636,18 @@ function App() {
       request: () => api.changeAgentPreferences(target.data.project, agentId, preferences),
       onRevert: show,
     }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+  };
+
+  const changeTaskConversations = (agentId: string, newConversationPerTask: boolean) => {
+    const target = nodes.find((node) => node.id === agentId);
+    if (!target) return;
+    const show = (value: boolean) => changeAgentData(agentId, (data) => ({ ...data, newConversationPerTask: value }));
+    setRuntimeError(null);
+    show(newConversationPerTask);
+    api.changeTaskConversations(target.data.project, agentId, newConversationPerTask).catch((error: unknown) => {
+      show(!newConversationPerTask);
+      setRuntimeError(runtimeErrorMessage(error));
+    });
   };
 
   const changeAgentData = (agentId: string, change: (data: AgentNode['data']) => AgentNode['data']) => {
@@ -999,6 +1011,7 @@ function App() {
           onClose={closeInspector}
           onInstruction={submitInstruction}
           onPreferencesChange={changePreferences}
+          onTaskConversationsChange={changeTaskConversations}
           onStop={stopAgent}
           onNewConversation={closeConversation}
           onContinueConversation={continueConversation}

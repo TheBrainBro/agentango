@@ -1,6 +1,7 @@
 import { ExternalLink, PackageOpen } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
+import { TaskConversationToggle } from '../agents/TaskConversationToggle';
 import { CoordinationCard, type AgentSummary } from '../coordination/CoordinationCard';
 import { itemsOf } from '../coordination/items';
 import type { CoordinationItem, ItemAction, TaskClaim } from '../types/coordination';
@@ -16,11 +17,21 @@ export type CoordinationProps = {
 };
 
 /** What an agent sent and received, and the issues that only it works on. */
-export function HandoffTab({ agentId, items, claims, agents, onItemAction, onReleaseClaim, onClaimIssue }: CoordinationProps & { agentId: string }) {
+type HandoffTabProps = CoordinationProps & {
+  agentId: string;
+  newConversationPerTask: boolean;
+  onTaskConversationsChange: (newConversationPerTask: boolean) => void;
+};
+
+export function HandoffTab({ agentId, newConversationPerTask, onTaskConversationsChange, items, claims, agents, onItemAction, onReleaseClaim, onClaimIssue }: HandoffTabProps) {
   const own = itemsOf(items, agentId);
   const issues = claims.filter((claim) => claim.agentId === agentId);
   return (
     <div className="inspector-tab-panel" role="tabpanel" aria-label="Handoff">
+      <section>
+        <span className="section-eyebrow">Tasks</span>
+        <TaskConversationToggle checked={newConversationPerTask} onChange={onTaskConversationsChange} />
+      </section>
       <section>
         <span className="section-eyebrow">Claimed issues</span>
         {issues.length > 0 && (

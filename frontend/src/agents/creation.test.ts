@@ -17,6 +17,7 @@ describe('agent creation', () => {
         approvalMode: 'ask',
         ownWorktree: true,
         baseBranch: '',
+        newConversationPerTask: false,
         project: '',
         repository: '',
         instruction: '\n',
