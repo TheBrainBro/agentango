@@ -61,6 +61,9 @@ DATABASES = {
         # IMMEDIATE takes the write lock when a transaction starts, so concurrent agents wait for
         # each other. A deferred one that reads before writing fails with "database is locked".
         "OPTIONS": {"timeout": 20, "transaction_mode": "IMMEDIATE"},
+        # A file, like the real database: an in-memory one shares its cache between threads and
+        # fails at once with "database table is locked" instead of waiting for the timeout.
+        "TEST": {"NAME": BASE_DIR / "test.sqlite3"},
     }
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
