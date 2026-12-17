@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inDesktopApp } from '../notifications/desktop';
 import { defaultPreferences, type NotificationPreferences } from '../notifications/preferences';
 import { playAttentionSound } from '../notifications/sound';
-import { NotificationsSection } from './NotificationsSection';
+import { NotificationsPage } from './NotificationsPage';
 
 vi.mock('../notifications/sound', () => ({ playAttentionSound: vi.fn(), unlockSound: vi.fn() }));
 vi.mock('../notifications/desktop', () => ({ inDesktopApp: vi.fn(() => false) }));
@@ -13,7 +13,7 @@ const NOW = Date.parse('2026-12-17T10:00:00Z');
 
 function setup(preferences: NotificationPreferences = defaultPreferences) {
   const onChange = vi.fn();
-  render(<NotificationsSection preferences={preferences} onChange={onChange} />);
+  render(<NotificationsPage preferences={preferences} onChange={onChange} />);
   return onChange;
 }
 
@@ -34,7 +34,7 @@ describe('Notification settings', () => {
 
   it('plays a sound when it is chosen and when asked, even with sounds off', () => {
     const onChange = setup();
-    fireEvent.change(screen.getByLabelText('Sound'), { target: { value: 'bell' } });
+    fireEvent.change(screen.getByLabelText('Tone'), { target: { value: 'bell' } });
     expect(onChange).toHaveBeenCalledWith({ ...defaultPreferences, tone: 'bell' });
     expect(playAttentionSound).toHaveBeenLastCalledWith('bell');
 
@@ -61,7 +61,7 @@ describe('Notification settings', () => {
 
   it('shows do not disturb while it is on, and turns it off', () => {
     const onChange = setup({ ...defaultPreferences, quiet: { until: null } });
-    expect(screen.getByText('On until you turn it off.')).toBeTruthy();
+    expect(screen.getByText('On until you turn it off')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
     expect(onChange).toHaveBeenCalledWith(defaultPreferences);

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/client';
 import type { BrainBroConnection } from '../api/contracts';
-import { BrainBroSection } from './BrainBroSection';
+import { BrainBroPage } from './BrainBroPage';
 import type { BrainBroApi } from './useBrainBroSettings';
 
 const disconnected: BrainBroConnection = { connected: false, url: '', auth: null, hasToken: false, signedOut: false, updatedAt: null };
@@ -36,7 +36,7 @@ describe('BrainBro in Settings', () => {
   it('connects by signing in with BrainBro, without a token', async () => {
     const api = makeApi(disconnected);
     const { tab, open } = fakeTab();
-    render(<BrainBroSection api={api} />);
+    render(<BrainBroPage api={api} />);
 
     fireEvent.change(await screen.findByLabelText('MCP address'), { target: { value: ' https://brain.example/api/mcp ' } });
     expect(screen.queryByLabelText('Personal token')).not.toBeInTheDocument();
@@ -61,7 +61,7 @@ describe('BrainBro in Settings', () => {
   it('offers both ways side by side, also when a personal token is saved', async () => {
     const api = makeApi(connected);
     fakeTab();
-    render(<BrainBroSection api={api} />);
+    render(<BrainBroPage api={api} />);
 
     const token = await screen.findByRole('button', { name: 'Personal token' });
     const signIn = screen.getByRole('button', { name: 'Sign in' });
@@ -78,7 +78,7 @@ describe('BrainBro in Settings', () => {
     const api = makeApi(disconnected);
     api.signInBrainbro.mockRejectedValue(new ApiError('brainbro_unavailable', 'This BrainBro does not offer sign-in for apps. Use a personal token.', 502));
     const { tab } = fakeTab();
-    render(<BrainBroSection api={api} />);
+    render(<BrainBroPage api={api} />);
 
     fireEvent.change(await screen.findByLabelText('MCP address'), { target: { value: 'https://brain.example/api/mcp' } });
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
@@ -88,7 +88,7 @@ describe('BrainBro in Settings', () => {
   });
 
   it('says when the sign-in expired or was disconnected in BrainBro', async () => {
-    render(<BrainBroSection api={makeApi({ ...signedIn, signedOut: true })} />);
+    render(<BrainBroPage api={makeApi({ ...signedIn, signedOut: true })} />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The BrainBro sign-in expired or was disconnected in BrainBro.');
     expect(screen.getByRole('button', { name: 'Connect again' })).toBeEnabled();
@@ -97,7 +97,7 @@ describe('BrainBro in Settings', () => {
 
   it('tests a signed-in connection with what is saved', async () => {
     const api = makeApi(signedIn);
-    render(<BrainBroSection api={api} />);
+    render(<BrainBroPage api={api} />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Test connection' }));
 
@@ -107,7 +107,7 @@ describe('BrainBro in Settings', () => {
 
   it('reminds that BrainBro still lists Agentango after disconnecting', async () => {
     const api = makeApi(signedIn);
-    render(<BrainBroSection api={api} />);
+    render(<BrainBroPage api={api} />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
 
@@ -117,7 +117,7 @@ describe('BrainBro in Settings', () => {
 
   it('connects with a personal token instead', async () => {
     const api = makeApi(disconnected);
-    render(<BrainBroSection api={api} />);
+    render(<BrainBroPage api={api} />);
 
     fireEvent.change(await screen.findByLabelText('MCP address'), { target: { value: ' https://brain.example/api/mcp ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Personal token' }));
@@ -131,7 +131,7 @@ describe('BrainBro in Settings', () => {
 
   it('keeps the saved token when only the address changes', async () => {
     const api = makeApi(connected);
-    render(<BrainBroSection api={api} />);
+    render(<BrainBroPage api={api} />);
 
     const url = await screen.findByLabelText('MCP address');
     expect(screen.getByLabelText('Personal token')).toHaveAttribute('placeholder', 'Saved. Enter a new one to replace it.');
@@ -145,7 +145,7 @@ describe('BrainBro in Settings', () => {
   it('says why the token could not be saved', async () => {
     const api = makeApi(disconnected);
     api.saveBrainbro.mockRejectedValue(new ApiError('validation_error', 'Use https, because the token travels with every request.', 422));
-    render(<BrainBroSection api={api} />);
+    render(<BrainBroPage api={api} />);
 
     fireEvent.change(await screen.findByLabelText('MCP address'), { target: { value: 'http://brain.example/api/mcp' } });
     fireEvent.click(screen.getByRole('button', { name: 'Personal token' }));
@@ -157,7 +157,7 @@ describe('BrainBro in Settings', () => {
 
   it('tests the token and says what BrainBro offers', async () => {
     const api = makeApi(connected);
-    render(<BrainBroSection api={api} />);
+    render(<BrainBroPage api={api} />);
 
     await screen.findByLabelText('MCP address');
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
@@ -169,7 +169,7 @@ describe('BrainBro in Settings', () => {
   it('says why the connection failed', async () => {
     const api = makeApi(connected);
     api.checkBrainbro.mockRejectedValue(new ApiError('brainbro_unavailable', 'BrainBro did not accept the token.', 502));
-    render(<BrainBroSection api={api} />);
+    render(<BrainBroPage api={api} />);
 
     await screen.findByLabelText('MCP address');
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
@@ -178,7 +178,7 @@ describe('BrainBro in Settings', () => {
   });
 
   it('cannot test a personal token without one', async () => {
-    render(<BrainBroSection api={makeApi(disconnected)} />);
+    render(<BrainBroPage api={makeApi(disconnected)} />);
 
     fireEvent.change(await screen.findByLabelText('MCP address'), { target: { value: 'https://brain.example/api/mcp' } });
     fireEvent.click(screen.getByRole('button', { name: 'Personal token' }));
@@ -188,7 +188,7 @@ describe('BrainBro in Settings', () => {
 
   it('disconnects BrainBro', async () => {
     const api = makeApi(connected);
-    render(<BrainBroSection api={api} />);
+    render(<BrainBroPage api={api} />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
 
