@@ -6,7 +6,7 @@ export const PREFERENCES_KEY = 'agentango.notifications';
 const LEGACY_SOUND_KEY = 'agentango.sound';
 
 export type AlertGroup = 'decisions' | 'blockers' | 'handoffs' | 'errors';
-export type Tone = 'chime' | 'bell' | 'pop' | 'pulse';
+export type Tone = 'chime' | 'bell' | 'pop' | 'pulse' | 'tango';
 
 export type NotificationPreferences = {
   sound: boolean;
@@ -29,6 +29,7 @@ export const tones: { id: Tone; label: string }[] = [
   { id: 'bell', label: 'Bell' },
   { id: 'pop', label: 'Pop' },
   { id: 'pulse', label: 'Pulse' },
+  { id: 'tango', label: 'Tango' },
 ];
 
 /** Work ready for review is not here: it never alerts. */
