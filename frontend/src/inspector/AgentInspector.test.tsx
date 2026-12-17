@@ -1,12 +1,12 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { fixtureAgents, fixtureAgentApi as agentApi } from '../test/fixtures';
 import type { AgentData } from '../types/canvas';
 import { AgentInspector } from './AgentInspector';
 
-function renderInspector(data: Partial<AgentData>) {
-  const handlers = { onClose: vi.fn(), onStop: vi.fn(), onNewConversation: vi.fn(), api: agentApi, onContinueConversation: vi.fn(), onArchive: vi.fn(), onDelete: vi.fn() };
+function renderInspector(data: Partial<AgentData>, overrides: { onRename?: (agentId: string, name: string) => Promise<void> } = {}) {
+  const handlers = { onClose: vi.fn(), onStop: vi.fn(), onNewConversation: vi.fn(), api: agentApi, onContinueConversation: vi.fn(), onArchive: vi.fn(), onDelete: vi.fn(), onRename: vi.fn<(agentId: string, name: string) => Promise<void>>().mockResolvedValue(undefined) };
   render(
     <AgentInspector
       agent={{ ...fixtureAgents[1], data: { ...fixtureAgents[1].data, sessionId: 'session-1', ...data } }}
@@ -23,6 +23,7 @@ function renderInspector(data: Partial<AgentData>) {
       onResolveApproval={vi.fn()}
       onResolveQuestion={vi.fn()} onQueuedMessage={vi.fn()}
       {...handlers}
+      {...overrides}
     />,
   );
   return handlers;
@@ -80,5 +81,42 @@ describe('agent inspector actions', () => {
     expect(screen.getByText('Context unavailable')).toHaveAccessibleDescription('Codex did not say how full the context is.');
     expect(screen.getByTestId('context-ring')).toHaveClass('is-unknown');
     expect(screen.getByTestId('context-ring').querySelector('.context-ring-fill')).toBeNull();
+  });
+
+  it('renames the agent from its menu, while it works too', async () => {
+    const handlers = renderInspector({ status: 'Working', sessionStatus: 'running' });
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+    const field = screen.getByRole('textbox', { name: 'Agent name' });
+    expect(field).toHaveFocus();
+    fireEvent.change(field, { target: { value: '  Dev 2  ' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+
+    expect(handlers.onRename).toHaveBeenCalledWith('agent-review', 'Dev 2');
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Agent name' })).not.toBeInTheDocument());
+  });
+
+  it('cancels a rename with Escape, and keeps the inspector open', () => {
+    const handlers = renderInspector({ status: 'Idle', sessionStatus: 'completed' });
+    fireEvent.doubleClick(screen.getByText(fixtureAgents[1].data.name));
+    const field = screen.getByRole('textbox', { name: 'Agent name' });
+    fireEvent.change(field, { target: { value: 'Something else' } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+
+    expect(screen.queryByRole('textbox', { name: 'Agent name' })).not.toBeInTheDocument();
+    expect(handlers.onRename).not.toHaveBeenCalled();
+    expect(handlers.onClose).not.toHaveBeenCalled();
+  });
+
+  it('keeps the field open with the reason when the name is taken', async () => {
+    const onRename = vi.fn().mockRejectedValue(new Error('Another agent in this project is called Reviewer.'));
+    renderInspector({ status: 'Idle', sessionStatus: 'completed' }, { onRename });
+    fireEvent.doubleClick(screen.getByText(fixtureAgents[1].data.name));
+    const field = screen.getByRole('textbox', { name: 'Agent name' });
+    fireEvent.change(field, { target: { value: 'Reviewer' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Another agent in this project is called Reviewer.');
+    expect(screen.getByRole('textbox', { name: 'Agent name' })).toHaveValue('Reviewer');
   });
 });
