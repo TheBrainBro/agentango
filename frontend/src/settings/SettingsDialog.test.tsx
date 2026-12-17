@@ -17,7 +17,7 @@ describe('settings', () => {
     const onStartTour = vi.fn();
     render(<SettingsDialog api={api} theme="dark" sound={false} onThemeChange={vi.fn()} onSoundChange={vi.fn()} onStartTour={onStartTour} onClose={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show the tour' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start tour' }));
     expect(onStartTour).toHaveBeenCalledOnce();
     await screen.findByLabelText('Appearance');
   });

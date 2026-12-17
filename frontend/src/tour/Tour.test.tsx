@@ -2,7 +2,7 @@ import { act, fireEvent, render, renderHook, screen } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { placeCard, visiblePart } from './placement';
-import type { TourStep } from './steps';
+import { tourSteps, type TourStep } from './steps';
 import { Tour } from './Tour';
 import { TOUR_SEEN_KEY, useTour } from './useTour';
 
@@ -103,6 +103,12 @@ describe('interface tour', () => {
     expect(screen.queryByTestId('tour-spotlight')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(screen.getByRole('dialog', { name: 'Agents' })).toBeInTheDocument();
+  });
+});
+
+describe('tour steps', () => {
+  it('go through the interface from left to right', () => {
+    expect(tourSteps.map((step) => step.target)).toEqual(['projects', 'inbox', 'canvas', 'focus', 'usage', 'new', 'settings']);
   });
 });
 
