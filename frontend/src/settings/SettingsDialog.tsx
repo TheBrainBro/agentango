@@ -1,20 +1,22 @@
-import { Bell, Compass, Moon, Sun, X } from 'lucide-react';
+import { Compass, Moon, Sun, X } from 'lucide-react';
 
+import type { NotificationPreferences } from '../notifications/preferences';
 import type { Theme } from '../theme';
 import { BrainBroSection } from './BrainBroSection';
+import { NotificationsSection } from './NotificationsSection';
 import type { BrainBroApi } from './useBrainBroSettings';
 
 type SettingsDialogProps = {
   api: BrainBroApi;
   theme: Theme;
-  sound: boolean;
+  notifications: NotificationPreferences;
   onThemeChange: (theme: Theme) => void;
-  onSoundChange: (enabled: boolean) => void;
+  onNotificationsChange: (preferences: NotificationPreferences) => void;
   onStartTour: () => void;
   onClose: () => void;
 };
 
-export function SettingsDialog({ api, theme, sound, onThemeChange, onSoundChange, onStartTour, onClose }: SettingsDialogProps) {
+export function SettingsDialog({ api, theme, notifications, onThemeChange, onNotificationsChange, onStartTour, onClose }: SettingsDialogProps) {
   return (
     <div className="overlay" onMouseDown={onClose}>
       <section className="dialog settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" onMouseDown={(event) => event.stopPropagation()}>
@@ -34,14 +36,7 @@ export function SettingsDialog({ api, theme, sound, onThemeChange, onSoundChange
               <button type="button" className={theme === 'light' ? 'active' : ''} aria-pressed={theme === 'light'} onClick={() => onThemeChange('light')}><Sun size={16} /> Light</button>
             </div>
           </section>
-          <section className="settings-section settings-row">
-            <span className="settings-icon"><Bell size={17} /></span>
-            <label htmlFor="notification-sounds">
-              <strong>Notification sounds</strong>
-              <small>Play a sound when an agent needs your approval, is blocked or stops with an error. Agentango must be open.</small>
-            </label>
-            <button id="notification-sounds" type="button" role="switch" aria-checked={sound} className={`switch ${sound ? 'on' : ''}`} onClick={() => onSoundChange(!sound)}><span /></button>
-          </section>
+          <NotificationsSection preferences={notifications} onChange={onNotificationsChange} />
           <BrainBroSection api={api} />
           <section className="settings-section settings-row">
             <span className="settings-icon"><Compass size={17} /></span>

@@ -318,6 +318,14 @@ html[data-theme='dark'] :is(.environments-hint, .environments-empty, .promotion-
 .settings-section > div:first-child, .settings-row label { display: flex; flex: 1; flex-direction: column; gap: 4px; }
 .settings-row { flex-direction: row; align-items: center; }
 .settings-icon { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--violet-soft); color: var(--violet); }
+.notification-settings > .settings-row, .notification-events .settings-row { display: flex; gap: 14px; }
+.notification-tone { display: flex; align-items: center; gap: 10px; }
+.notification-tone select { flex: 1; width: auto; padding: 7px 10px; }
+.notification-events { display: flex; flex-direction: column; gap: 12px; margin: 0; border: 0; padding: 0; }
+.notification-events legend { margin-bottom: 10px; padding: 0; font-size: 12px; font-weight: 650; }
+.notification-quiet { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.quiet-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.quiet-options button { padding: 6px 10px; font-size: 12px; }
 .switch { position: relative; flex: 0 0 42px; justify-content: flex-start; width: 42px; min-width: 42px; height: 24px; border-radius: 999px; background: #ddd7e5; padding: 3px; }
 .switch span { display: block; width: 18px; height: 18px; border-radius: 50%; background: white; box-shadow: 0 1px 4px #0003; transition: transform .18s ease; }
 .switch.on { background: var(--accent); }
