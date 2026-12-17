@@ -33,8 +33,8 @@ import {
   type RelationshipDraft,
 } from './canvas/relationship';
 import { CoordinationDialog } from './coordination/CoordinationDialog';
-import { applyClaimEvent, applyItemEvent, involves, itemEdges, itemsOfRelationship, mergeItem, parseArtifacts, relationshipEdges } from './coordination/items';
-import type { CoordinationItem, ItemAction, Relationship, TaskClaim } from './types/coordination';
+import { applyItemEvent, involves, itemEdges, itemsOfRelationship, mergeItem, parseArtifacts, relationshipEdges } from './coordination/items';
+import type { CoordinationItem, ItemAction, Relationship } from './types/coordination';
 import { Dancer } from './brand/Dancer';
 import { Logo } from './brand/Logo';
 import { AgentCreationDialog } from './agents/AgentCreationDialog';
@@ -103,7 +103,6 @@ function App() {
   const [nodes, setNodes] = useState<AgentNode[]>([]);
   const [edges, setEdges] = useState<AgentEdge[]>([]);
   const [items, setItems] = useState<CoordinationItem[]>([]);
-  const [claims, setClaims] = useState<TaskClaim[]>([]);
   const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [relationships, setRelationships] = useState<Relationship[]>([]);
   const [changingRelationship, setChangingRelationship] = useState(false);
@@ -238,7 +237,6 @@ function App() {
       setNodes(localCanvas.nodes);
       setEdges(localCanvas.edges);
       setItems(bootstraps.flatMap((bootstrap) => bootstrap.coordination));
-      setClaims(bootstraps.flatMap((bootstrap) => bootstrap.claims));
       setPromotions(bootstraps.flatMap((bootstrap) => bootstrap.promotions ?? []));
       setRelationships(bootstraps.flatMap((bootstrap) => bootstrap.relationships ?? []));
       setViewport(localCanvas.viewport);
@@ -280,7 +278,6 @@ function App() {
       measure(event);
       setNodes((current) => applyRuntimeEvent(current, event));
       setItems((current) => applyItemEvent(current, event));
-      setClaims((current) => applyClaimEvent(current, event));
       setPromotions((current) => applyPromotionEvent(current, event));
       if (event.type === 'usage.reported' || event.type === 'rate_limit.reported') setUsageRevision((value) => value + 1);
     });
@@ -405,7 +402,6 @@ function App() {
     runtime.setCursor(created.id, bootstrap.cursor);
     setLocalBootstraps((current) => [...current, bootstrap]);
     setItems((current) => [...current, ...bootstrap.coordination]);
-    setClaims((current) => [...current, ...bootstrap.claims]);
     setPromotions((current) => [...current, ...(bootstrap.promotions ?? [])]);
     setProject(created.id);
     setSelectedAction(null);
@@ -466,7 +462,6 @@ function App() {
       setNodes((current) => current.filter((node) => node.data.project !== projectId));
       setEdges((current) => current.filter((edge) => !removed.has(edge.source) && !removed.has(edge.target)));
       setItems((current) => current.filter((item) => item.projectId !== projectId));
-      setClaims((current) => current.filter((claim) => claim.projectId !== projectId));
       setRelationships((current) => current.filter((relationship) => relationship.projectId !== projectId));
       setProject((current) => current === projectId ? ALL_PROJECTS : current);
       setSelected((current) => current && removed.has(current) ? null : current);
@@ -577,23 +572,6 @@ function App() {
       .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
-  const releaseClaim = (claimId: string) => {
-    const target = claims.find((claim) => claim.id === claimId);
-    if (!target) return;
-    setRuntimeError(null);
-    void api.releaseClaim(target.projectId, claimId)
-      .then(() => setClaims((current) => current.filter((claim) => claim.id !== claimId)))
-      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
-  };
-
-  const claimIssue = async (agentId: string, issue: number): Promise<string | null> => {
-    const projectId = nodes.find((node) => node.id === agentId)?.data.project;
-    if (!projectId) throw new Error('This agent is not loaded.');
-    const { claim, warning } = await api.claimIssue(projectId, agentId, issue);
-    setClaims((current) => current.some((known) => known.id === claim.id) ? current : [...current, claim]);
-    return warning;
-  };
-
   const createPendingRelationship = () => {
     if (!pendingConnection) return;
     if (canRepeat(relationshipDraft.kind)) {
@@ -648,6 +626,13 @@ function App() {
       show(!newConversationPerTask);
       setRuntimeError(runtimeErrorMessage(error));
     });
+  };
+
+  const renameAgent = async (agentId: string, name: string) => {
+    const target = nodes.find((node) => node.id === agentId);
+    if (!target) return;
+    const renamed = await api.renameAgent(target.data.project, agentId, name);
+    changeAgentData(agentId, (data) => ({ ...data, name: renamed.name }));
   };
 
   const changeAgentData = (agentId: string, change: (data: AgentNode['data']) => AgentNode['data']) => {
@@ -735,7 +720,6 @@ function App() {
     setNodes((current) => current.filter((node) => node.id !== agentId));
     setEdges((current) => current.filter((edge) => edge.source !== agentId && edge.target !== agentId));
     setItems((current) => current.filter((item) => !involves(item, agentId)));
-    setClaims((current) => current.filter((claim) => claim.agentId !== agentId));
     setRelationships((current) => current.filter((relationship) => relationship.sourceId !== agentId && relationship.targetId !== agentId));
     setSelected((current) => current === agentId ? null : current);
     setSelectedAction(null);
@@ -937,6 +921,7 @@ function App() {
             onAction={dispatchInspector}
             onInstruction={submitInstruction}
             onPreferencesChange={changePreferences}
+            onRename={renameAgent}
             onStop={stopAgent}
             onNewConversation={closeConversation}
             onContinueConversation={continueConversation}
@@ -971,7 +956,7 @@ function App() {
               }
               if (promotions.some((promotion) => promotionActionId(promotion) === actionId)) {
                 setSelectedAction(null);
-                dispatchInspector({ type: 'set-tab', agentId, tab: 'Environments' });
+                dispatchInspector({ type: 'set-tab', agentId, tab: 'Promotions' });
                 setInspectorOpen(true);
                 return;
               }
@@ -1001,7 +986,7 @@ function App() {
         <AgentInspector
           api={api}
           agent={agent}
-          coordination={{ items, claims, agents: agentSummaries, onItemAction: changeItem, onReleaseClaim: releaseClaim, onClaimIssue: claimIssue }}
+          coordination={{ items, relationships, agents: agentSummaries, onItemAction: changeItem }}
           promotions={promotions}
           onPromotionChange={showPromotion}
           docked={inspectorState.docked}
@@ -1012,6 +997,7 @@ function App() {
           onInstruction={submitInstruction}
           onPreferencesChange={changePreferences}
           onTaskConversationsChange={changeTaskConversations}
+          onRename={renameAgent}
           onStop={stopAgent}
           onNewConversation={closeConversation}
           onContinueConversation={continueConversation}
@@ -1089,7 +1075,7 @@ function App() {
         ) : null;
       })()}
       {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
-      {settings && <SettingsDialog api={api} page={settings} theme={theme} notifications={notifications} onThemeChange={setTheme} onNotificationsChange={setNotifications} onStartTour={tour.start} onClose={() => setSettings(null)} />}
+      {settings && <SettingsDialog api={api} page={settings} theme={theme} notifications={notifications} onThemeChange={setTheme} onNotificationsChange={setNotifications} onClose={() => setSettings(null)} />}
       {edgeInfo?.data?.itemId && <CoordinationDialog item={items.find((item) => item.id === edgeInfo.data?.itemId)} agents={agentSummaries} onAction={(itemId, action) => { closeRelationship(); changeItem(itemId, action); }} onClose={closeRelationship} />}
       {edgeInfo?.data?.relationshipId && (() => {
         const relationship = relationships.find((candidate) => candidate.id === edgeInfo.data?.relationshipId);

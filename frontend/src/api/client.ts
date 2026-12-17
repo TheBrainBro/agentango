@@ -2,7 +2,7 @@ import type { ActiveEnvironmentGraph, AgentChanges, BrainBroCheck, BrainBroColle
 import type { AgentPreferences } from '../preferences/preferences';
 import type { RuntimeEvent } from '../runtime/contract';
 import type { AgentWorkspace, WorkspaceMode } from '../types/canvas';
-import type { ItemAction, Relationship, TaskClaim } from '../types/coordination';
+import type { ItemAction, Relationship } from '../types/coordination';
 
 const API_BASE = '/api/v1';
 
@@ -54,6 +54,7 @@ export class AgentangoApi {
   createAgent(projectId: string, input: { repositoryId: string | null; name: string; provider: string; model: string; reasoningEffort: string; approvalMode: string; workspaceMode: WorkspaceMode; baseBranch?: string; definition: string; newConversationPerTask?: boolean }): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/`, input); }
   changeAgentPreferences(projectId: string, agentId: string, preferences: AgentPreferences): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/${agentId}/`, preferences, 'PATCH'); }
   changeTaskConversations(projectId: string, agentId: string, newConversationPerTask: boolean): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/${agentId}/`, { newConversationPerTask }, 'PATCH'); }
+  renameAgent(projectId: string, agentId: string, name: string): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/${agentId}/`, { name }, 'PATCH'); }
   archiveAgent(projectId: string, agentId: string): Promise<ApiAgent> { return this.mutate(`/projects/${projectId}/agents/${agentId}/`, { status: 'archived' }, 'PATCH'); }
   deleteAgent(projectId: string, agentId: string, deleteWorktree = false): Promise<void> { return this.mutate(`/projects/${projectId}/agents/${agentId}/${deleteWorktree ? '?deleteWorktree=true' : ''}`, undefined, 'DELETE'); }
   startSession(projectId: string, agentId: string, instruction: string, commandId: string, attachments?: File[]): Promise<ApiSession> { return this.mutate(`/projects/${projectId}/sessions/`, withAttachments({ agentId, instruction, commandId }, attachments)); }
@@ -86,7 +87,6 @@ export class AgentangoApi {
   changeRelationship(projectId: string, relationshipId: string, change: { paused?: boolean; instructions?: string }): Promise<Relationship> { return this.mutate(`/projects/${projectId}/relationships/${relationshipId}/`, change, 'PATCH'); }
   deleteRelationship(projectId: string, relationshipId: string): Promise<void> { return this.mutate(`/projects/${projectId}/relationships/${relationshipId}/`, undefined, 'DELETE'); }
   /** The user gives an issue to an agent. `warning` says what GitHub could not confirm. */
-  claimIssue(projectId: string, agentId: string, issue: number): Promise<{ claim: TaskClaim; warning: string | null }> { return this.mutate(`/projects/${projectId}/agents/${agentId}/claims/`, { issue }); }
   /** Asks GitHub again. A change of the pull request or its checks stays in the history. */
   agentGitHub(projectId: string, agentId: string): Promise<AgentGitHub> { return this.mutate(`/projects/${projectId}/agents/${agentId}/github/refresh/`, {}); }
   /** Asks GitHub what each promotion would move. A merged or closed pull request of a promotion stays in the history. */
@@ -113,7 +113,6 @@ export class AgentangoApi {
   async brainbroCollections(): Promise<BrainBroCollection[]> { return (await this.request<{ results: BrainBroCollection[] }>('/settings/brainbro/collections/')).results; }
   projectMemory(projectId: string): Promise<ProjectMemory> { return this.request(`/projects/${projectId}/memory/`); }
   saveProjectMemory(projectId: string, input: { enabled: boolean; collectionId?: string; collectionName?: string }): Promise<ProjectMemory> { return this.mutate(`/projects/${projectId}/memory/`, input, 'PUT'); }
-  releaseClaim(projectId: string, claimId: string): Promise<void> { return this.mutate(`/projects/${projectId}/claims/${claimId}/release/`, {}); }
   reportTiming(samples: TimingSample[]): Promise<void> { return this.mutate('/timing/', { samples }); }
   streamUrl(cursors: { projectId: string; after: number }[]): string { return `${API_BASE}/events/stream/?${cursors.map(({ projectId, after }) => `after=${projectId}:${after}`).join('&')}`; }
   private async mutate<T>(path: string, body: unknown, method = 'POST'): Promise<T> {

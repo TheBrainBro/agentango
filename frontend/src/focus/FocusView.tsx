@@ -1,6 +1,7 @@
 import { Archive, Bot, FolderGit2, History, MessageSquare, Plus, Square, SquarePen, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
+import { AgentName } from '../agents/AgentName';
 import { AgentConversation, type CommandsApi, type QueuedMessageAction } from '../conversation/AgentConversation';
 import { AgentState } from '../conversation/AgentState';
 import { ContextUsage } from '../conversation/ContextUsage';
@@ -24,6 +25,7 @@ type FocusViewProps = {
   onAction: (action: InspectorAction) => void;
   onInstruction: (agentId: string, instruction: string, attachments?: File[]) => void;
   onPreferencesChange: (agentId: string, preferences: AgentPreferences) => void;
+  onRename: (agentId: string, name: string) => Promise<void>;
   onStop: (agentId: string) => void;
   onNewConversation: (agentId: string) => void;
   onContinueConversation: (agentId: string, sessionId: string) => Promise<void>;
@@ -45,6 +47,7 @@ export function FocusView({
   onAction,
   onInstruction,
   onPreferencesChange,
+  onRename,
   onStop,
   onNewConversation,
   onContinueConversation,
@@ -57,6 +60,7 @@ export function FocusView({
 }: FocusViewProps) {
   // Of one agent, so another one opens with its conversation.
   const [historyOf, setHistoryOf] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
   if (!agent || !session) {
     return (
       <div className="mode-empty">
@@ -77,7 +81,7 @@ export function FocusView({
       <header className="focus-header">
         <div className="conversation-column">
           <div className="focus-identity">
-            <div className="focus-title"><h1>{agent.data.name}</h1><AgentState data={agent.data} /></div>
+            <div className="focus-title"><AgentName as="h1" id="focus-agent-name" name={agent.data.name} editing={renaming === agent.id} onEditingChange={(editing) => setRenaming(editing ? agent.id : null)} onRename={(name) => onRename(agent.id, name)} /><AgentState data={agent.data} /></div>
             <p className="focus-task" title={task}>{task}</p>
             <div className="focus-meta">
               <span><Bot size={14} /> {agent.data.provider}</span>

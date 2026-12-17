@@ -112,7 +112,7 @@ describe('agent creation', () => {
 
   it('creates an agent that starts a new conversation for each task', () => {
     const { onCreate } = renderDialog({ name: 'Reviewer', instruction: 'Review' });
-    const toggle = screen.getByRole('checkbox', { name: /start a new conversation for each task/i });
+    const toggle = screen.getByRole('checkbox', { name: /new conversation for each task/i });
     expect(toggle).not.toBeChecked();
     fireEvent.click(toggle);
     fireEvent.click(screen.getByRole('button', { name: 'Create agent' }));

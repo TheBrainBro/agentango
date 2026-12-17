@@ -35,7 +35,7 @@ describe('Inbox actions', () => {
       id: 'promotion-promotion-1',
       kind: 'approval',
       title: `${agent.data.name} wants to promote staging to main`,
-      summary: 'Review what it moves in the Environments tab, and approve it to open its pull request.',
+      summary: 'Review what it moves in the Promotions tab, and approve it to open its pull request.',
     })]);
     expect(getInboxItems([agent], [], [{ ...promotion, requestedBy: 'user', summary: 'Ready.' }])[0]).toMatchObject({ title: 'Promote staging to main', summary: 'Ready.' });
     expect(getInboxItems([agent], [], [{ ...promotion, status: 'opened' }])).toEqual([]);

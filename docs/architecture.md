@@ -79,7 +79,7 @@ command fails with the reason. It never falls back to the folder of the project,
 change the files of others. Changing to another branch inside the worktree is fine: the database keeps
 the first one, and the interface asks Git for the current one.
 
-A new conversation begins from the base again, so its Environments tab does not show the pull request
+A new conversation begins from the base again, so its Changes tab does not show the pull request
 and the changes of the last one. Before it starts, Agentango fetches the remote of the base: the one
 its local branch follows, or the only remote with a branch of the same name. It takes that remote
 branch when the local one is behind it, and what Git already has when there is no connection. Then it
@@ -141,8 +141,8 @@ its remotes, `origin` first, and only accepts `github.com` with a plain owner an
 inside a transaction, and stops waiting after 20 seconds.
 
 - **Issues**: `reserve_issue` (`services/github_sync.py`) asks GitHub before a
-  [claim](coordination.md#claims). The agents do it with `claim_issue`, the user from the Handoff tab.
-- **Pull request and checks**: the Environments tab asks for them when it opens and every minute while
+  [claim](coordination.md#claims). The agents do it with `claim_issue`. The interface does not show claims.
+- **Pull request and checks**: the Changes tab asks for them when it opens and every minute while
   it is open, through `github/refresh/`. The pull request of a branch is the open one, or else the last
   one. Its checks are the check runs and the commit statuses of its last commit.
 - **Promotions**: see [Promotions](#promotions). Opening the pull request of a promotion is the
@@ -194,7 +194,7 @@ one codebase, through a pull request from the branch of the source into the bran
 `services/promotions.py` does it, and Agentango never merges, pushes or deploys: someone merges the
 pull request on GitHub.
 
-- **Review**: the Environments tab of an agent asks GitHub, for each transition, what the source has
+- **Review**: the Promotions tab of an agent asks GitHub, for each transition, what the source has
   that the target does not (`compare`), the checks of the last commit of the source and the open pull
   request between them. It does so when the tab opens, every minute while it is open and on Refresh.
 - **Request**: the user, from that tab, or the agent, with the `request_promotion` tool. It belongs to
@@ -507,7 +507,7 @@ Settings (`settings/SettingsDialog.tsx`) lists its pages on the side, in groups:
 *Notifications* under App, *BrainBro* under Integrations. Other parts of the interface can open it on
 a given page, as Edit project does with BrainBro.
 
-`coordination/items.ts` keeps what the agents send and the issues that they claim, from the bootstrap and
+`coordination/items.ts` keeps what the agents send, from the bootstrap and
 the stream. It is shown in the Handoff tab, in Inbox while it waits for the user, and as arrows on the
 canvas while it is open. A dependency is only a drawing, and so are the arrows that older versions stored.
 
@@ -557,8 +557,8 @@ The security policy, and how to report a vulnerability, are in [SECURITY.md](../
 - Worktrees separate the files, not what runs: agents with the same `.env` use the same ports and the
   same databases. Submodules are not downloaded.
 - GitHub means `github.com`. GitHub Enterprise, other hosts and pull requests from forks are not shown.
-- A change of a pull request or its checks, and the merge of a promotion, are recorded only while an
-  Environments tab is open.
+- A change of a pull request or its checks, and the merge of a promotion, are recorded only while the
+  Changes or Promotions tab of an agent is open.
 - The review of a promotion does not show migrations, breaking changes or the handoffs it includes.
 - Provider processes end with the backend. A turn that was interrupted does not continue on its own:
   it waits for a message.
