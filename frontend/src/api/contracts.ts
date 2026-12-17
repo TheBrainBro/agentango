@@ -136,6 +136,8 @@ export type EnvironmentGraphSuggestion = {
  * with a personal token or by signing in with BrainBro (OAuth); `signedOut`, that the sign-in expired or was
  * disconnected in BrainBro.
  */
+/** The account of the GitHub CLI on this computer, or why it cannot be used. */
+export type GitHubAccount = { login: string | null; url: string | null; problem: { code: string; message: string } | null };
 export type BrainBroConnection = { connected: boolean; url: string; auth: 'token' | 'oauth' | null; hasToken: boolean; signedOut: boolean; updatedAt: string | null };
 /** What disconnecting BrainBro did: `revoked`, that BrainBro ended the sign-in, so it no longer lists Agentango. */
 export type BrainBroDisconnection = { revoked: boolean };
