@@ -3,11 +3,15 @@
 //! Closing the window hides it and the agents keep working. Quit stops the backend that the app
 //! started, as Ctrl+C does with `make start`. A backend that was already running, started in a
 //! terminal, keeps running.
+//!
+//! While the interface is open, the app watches the backend. If it stops, the window goes back to
+//! its own page, which says what happened and offers to start it again.
 
 mod backend;
 
 use std::path::PathBuf;
 use std::process::Child;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::thread;
 
@@ -15,13 +19,38 @@ use backend::{Port, Start};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Manager, RunEvent, WebviewWindow, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, Url, WebviewWindow, WindowEvent};
+use tauri_plugin_notification::NotificationExt;
 
 /// The backend this app started, if it started one.
 #[derive(Default)]
 struct Backend {
     child: Mutex<Option<Child>>,
     starting: Mutex<bool>,
+    /// Set when the app quits, so stopping the backend is not reported as a problem.
+    quitting: AtomicBool,
+    /// The page of the app, shown while the backend starts and when it has a problem.
+    home: Mutex<Option<Url>>,
+}
+
+/// What the page of the app shows when the backend cannot start or stops.
+struct Problem<'a> {
+    title: &'a str,
+    message: &'a str,
+    details: &'a str,
+    /// The button that starts the backend again.
+    action: &'a str,
+}
+
+impl<'a> Problem<'a> {
+    fn new(message: &'a str, details: &'a str) -> Self {
+        Problem {
+            title: "Agentango could not start",
+            message,
+            details,
+            action: "Try again",
+        }
+    }
 }
 
 pub fn run() {
@@ -31,6 +60,9 @@ pub fn run() {
         .manage(Backend::default())
         .invoke_handler(tauri::generate_handler![retry])
         .setup(|app| {
+            if let Some(window) = main_window(app.handle()) {
+                *app.state::<Backend>().home.lock().unwrap() = window.url().ok();
+            }
             menu_bar_icon(app.handle())?;
             start_in_background(app.handle().clone());
             Ok(())
@@ -104,15 +136,20 @@ fn start_in_background(app: AppHandle) {
 
 fn start(app: &AppHandle) {
     match backend::probe(backend::PORT) {
-        Port::Agentango => return open_interface(app),
+        Port::Agentango => {
+            open_interface(app);
+            return watch_in_background(app.clone(), false);
+        }
         Port::Other => {
             return problem(
                 app,
-                &format!(
-                    "Port {} is in use by another program. Close it and try again.",
-                    backend::PORT
+                &Problem::new(
+                    &format!(
+                        "Port {} is in use by another program. Close it and try again.",
+                        backend::PORT
+                    ),
+                    "",
                 ),
-                "",
             )
         }
         Port::Free => {}
@@ -120,7 +157,7 @@ fn start(app: &AppHandle) {
     let log = log_path();
     let child = match backend::spawn(&backend::checkout(), &log) {
         Ok(child) => child,
-        Err(error) => return problem(app, &error.to_string(), ""),
+        Err(error) => return problem(app, &Problem::new(&error.to_string(), "")),
     };
     let state = app.state::<Backend>();
     *state.child.lock().unwrap() = Some(child);
@@ -133,16 +170,21 @@ fn start(app: &AppHandle) {
             .is_none_or(backend::has_exited)
     };
     match backend::wait_for_start(exited) {
-        Start::Ready => open_interface(app),
+        Start::Ready => {
+            open_interface(app);
+            watch_in_background(app.clone(), true);
+        }
         Start::Exited => {
             state.child.lock().unwrap().take();
             problem(
                 app,
-                &format!(
-                    "The backend stopped while starting. The end of {}:",
-                    log.display()
+                &Problem::new(
+                    &format!(
+                        "The backend stopped while starting. The end of {}:",
+                        log.display()
+                    ),
+                    &backend::tail(&log, 30),
                 ),
-                &backend::tail(&log, 30),
             )
         }
         Start::TimedOut => {
@@ -151,11 +193,13 @@ fn start(app: &AppHandle) {
             }
             problem(
                 app,
-                &format!(
-                    "The backend did not answer in time. The end of {}:",
-                    log.display()
+                &Problem::new(
+                    &format!(
+                        "The backend did not answer in time. The end of {}:",
+                        log.display()
+                    ),
+                    &backend::tail(&log, 30),
                 ),
-                &backend::tail(&log, 30),
             )
         }
     }
@@ -167,20 +211,115 @@ fn open_interface(app: &AppHandle) {
     }
 }
 
-fn problem(app: &AppHandle, message: &str, details: &str) {
+/// Watches the backend while the interface is open: the process of the one the app started, or the
+/// answers of one started in a terminal. When it stops, the window says so.
+fn watch_in_background(app: AppHandle, started_by_app: bool) {
+    thread::spawn(move || {
+        let state = app.state::<Backend>();
+        let quitting = || state.quitting.load(Ordering::SeqCst);
+        if started_by_app {
+            backend::wait_until_exited(
+                || {
+                    quitting()
+                        || state
+                            .child
+                            .lock()
+                            .unwrap()
+                            .as_mut()
+                            .is_none_or(backend::has_exited)
+                },
+                backend::WATCH_INTERVAL,
+            );
+        } else {
+            backend::wait_until_silent(
+                || !quitting() && backend::probe(backend::PORT) == Port::Agentango,
+                backend::WATCH_INTERVAL,
+            );
+        }
+        if quitting() {
+            return;
+        }
+        if started_by_app {
+            state.child.lock().unwrap().take();
+            let log = log_path();
+            stopped(
+                &app,
+                &Problem {
+                    title: "Agentango stopped",
+                    ..Problem::new(
+                        &format!("The backend stopped. The end of {}:", log.display()),
+                        &backend::tail(&log, 30),
+                    )
+                },
+                "The backend stopped, and the agents with it.",
+            );
+        } else {
+            stopped(
+                &app,
+                &Problem {
+                    title: "Agentango stopped",
+                    message: "Agentango, started in a terminal, stopped answering. Start it again \
+                        in the terminal, or start it here.",
+                    details: "",
+                    action: "Start Agentango",
+                },
+                "Agentango, started in a terminal, stopped answering.",
+            );
+        }
+    });
+}
+
+/// Shows the problem without bringing the window to the front: if it is not in front, a
+/// notification says what happened.
+fn stopped(app: &AppHandle, problem: &Problem, notification: &str) {
+    let Some(window) = main_window(app) else {
+        return;
+    };
+    show_problem(app, &window, problem);
+    if !window.is_focused().unwrap_or(false) {
+        let _ = app
+            .notification()
+            .builder()
+            .title("Agentango stopped")
+            .body(notification)
+            .show();
+    }
+}
+
+fn problem(app: &AppHandle, problem: &Problem) {
     if let Some(window) = main_window(app) {
-        let call = format!(
-            "window.showProblem({}, {})",
-            serde_json::Value::from(message),
-            serde_json::Value::from(details)
-        );
-        let _ = window.eval(call);
+        show_problem(app, &window, problem);
         show(app);
     }
 }
 
+/// Opens the page of the app with the problem in its fragment, which the page reads when it loads.
+fn show_problem(app: &AppHandle, window: &WebviewWindow, problem: &Problem) {
+    let Some(home) = app.state::<Backend>().home.lock().unwrap().clone() else {
+        return;
+    };
+    let _ = window.navigate(problem_url(&home, problem));
+}
+
+fn problem_url(home: &Url, problem: &Problem) -> Url {
+    let mut url = home.clone();
+    url.query_pairs_mut()
+        .clear()
+        .append_pair("title", problem.title)
+        .append_pair("message", problem.message)
+        .append_pair("details", problem.details)
+        .append_pair("action", problem.action);
+    let fragment = url.query().unwrap_or_default().to_owned();
+    url.set_query(None);
+    url.set_fragment(Some(&fragment));
+    url
+}
+
 fn stop_backend(app: &AppHandle) {
-    if let Some(mut child) = app.state::<Backend>().child.lock().unwrap().take() {
+    let state = app.state::<Backend>();
+    state.quitting.store(true, Ordering::SeqCst);
+    let child = state.child.lock().unwrap().take();
+    if let Some(mut child) = child {
         backend::stop(&mut child);
     }
 }

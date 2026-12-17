@@ -121,6 +121,31 @@ pub fn wait_for_start(exited: impl FnMut() -> bool) -> Start {
     wait_until_ready(exited, PORT, START_TIMEOUT)
 }
 
+/// How often the app checks that the backend is still there, once the interface is open.
+pub const WATCH_INTERVAL: Duration = Duration::from_secs(2);
+/// A backend started in a terminal may miss a check, as when the Mac wakes up: only this many in a
+/// row mean that it stopped.
+const MISSED_ANSWERS: u32 = 3;
+
+/// Waits until `exited` says that the process of the backend ended.
+pub fn wait_until_exited(mut exited: impl FnMut() -> bool, interval: Duration) {
+    while !exited() {
+        sleep(interval);
+    }
+}
+
+/// Waits until `answers` says no `MISSED_ANSWERS` times in a row.
+pub fn wait_until_silent(mut answers: impl FnMut() -> bool, interval: Duration) {
+    let mut missed = 0;
+    loop {
+        missed = if answers() { 0 } else { missed + 1 };
+        if missed >= MISSED_ANSWERS {
+            return;
+        }
+        sleep(interval);
+    }
+}
+
 pub fn has_exited(child: &mut Child) -> bool {
     matches!(child.try_wait(), Ok(Some(_)))
 }

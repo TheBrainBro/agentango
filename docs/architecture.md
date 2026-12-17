@@ -29,7 +29,11 @@ The desktop app in `desktop/` is a Tauri 2 shell around `make start`. It runs `m
 the checkout it was built from, through the login shell of the user, in its own process group, and
 loads the interface from `http://127.0.0.1:8765` once `/api/health/` answers. If Agentango already
 answers there, it only opens the window. Closing the window hides it; quitting sends `SIGINT` to the
-group of the backend it started, as `Ctrl+C` does. Only the interface at that address may call the
+group of the backend it started, as `Ctrl+C` does. While the interface is open, the app watches the
+backend every 2 seconds: the process of the one it started, or `/api/health/` of one started in a
+terminal, which must miss 3 checks in a row. When it stops, the window goes back to the page of
+the app (`desktop/loading/`), with the problem in the URL fragment and a button that starts the
+backend again; if the window is not in front, a native notification says so. Only the interface at that address may call the
 app, and only to send notifications (`desktop/src-tauri/capabilities/`).
 
 Agents never inherit `AGENTANGO_DATA_DIR` or `AGENTANGO_PORT`, so an agent that runs `make dev` in
