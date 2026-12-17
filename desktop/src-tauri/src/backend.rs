@@ -160,7 +160,17 @@ pub fn tail(log: &Path, lines: usize) -> String {
 mod tests {
     use super::*;
     use std::net::TcpListener;
+    use std::sync::{Mutex, MutexGuard};
     use std::thread;
+
+    /// Tests run in parallel: one could take the port another one just found free.
+    static PORTS: Mutex<()> = Mutex::new(());
+
+    fn ports() -> MutexGuard<'static, ()> {
+        PORTS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
 
     fn serve_once(response: &'static str) -> u16 {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -185,11 +195,13 @@ mod tests {
 
     #[test]
     fn a_free_port() {
+        let _ports = ports();
         assert_eq!(probe(free_port()), Port::Free);
     }
 
     #[test]
     fn agentango_running() {
+        let _ports = ports();
         let port = serve_once(
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"service\":\"agentango\",\"status\":\"ok\"}",
         );
@@ -198,12 +210,14 @@ mod tests {
 
     #[test]
     fn another_program() {
+        let _ports = ports();
         let port = serve_once("HTTP/1.1 200 OK\r\n\r\n<html>something else</html>");
         assert_eq!(probe(port), Port::Other);
     }
 
     #[test]
     fn an_error_of_agentango_is_not_ready() {
+        let _ports = ports();
         let port =
             serve_once("HTTP/1.1 503 Service Unavailable\r\n\r\n{\"service\":\"agentango\"}");
         assert_eq!(probe(port), Port::Other);
@@ -226,6 +240,7 @@ mod tests {
 
     #[test]
     fn a_process_that_ends_before_answering() {
+        let _ports = ports();
         let mut child = Command::new("sh").args(["-c", "exit 2"]).spawn().unwrap();
         let exited = || has_exited(&mut child);
         assert_eq!(
@@ -236,6 +251,7 @@ mod tests {
 
     #[test]
     fn a_process_that_never_answers() {
+        let _ports = ports();
         let mut child = Command::new("sleep")
             .arg("5")
             .process_group(0)
