@@ -184,8 +184,11 @@ make format     # format the backend
 - [docs/environments.md](docs/environments.md): the environments file of a project
 - [docs/memory.md](docs/memory.md): optional memory with BrainBro
 - [docs/adapters.md](docs/adapters.md): add a provider adapter
+- [docs/branding.md](docs/branding.md): the Agentango brand and provider logos
+- [SECURITY.md](SECURITY.md): what Agentango protects and how to report a vulnerability
 - [docs/PRODUCT_CONTEXT.md](docs/PRODUCT_CONTEXT.md): product vision and decisions
 
 ## License
 
-Not decided yet. See [#29](https://github.com/TheBrainBro/agentango/issues/29).
+[Apache-2.0](LICENSE). The Agentango name and logo are not covered by it: see
+[docs/branding.md](docs/branding.md). Report vulnerabilities as [SECURITY.md](SECURITY.md) explains.

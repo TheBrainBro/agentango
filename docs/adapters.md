@@ -79,7 +79,8 @@ register_provider(ProviderAdapter("Echo", EchoProvider, echo_availability, echo_
 itself. From then on the provider is in `GET providers/`, the user can choose it for a new agent, and
 its sessions start, receive messages, stop and fail like the others.
 
-The interface shows a generic icon for a provider it does not know.
+The interface shows a generic icon for a provider it does not know. To show its logo, follow
+[branding.md](branding.md#adding-a-provider).
 
 ## Ship it as a package
 

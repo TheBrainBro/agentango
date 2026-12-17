@@ -480,6 +480,8 @@ process inside one.
 
 ## Security
 
+The security policy, and how to report a vulnerability, are in [SECURITY.md](../SECURITY.md).
+
 - The API has no login, so it listens only on loopback.
 - Requests with an `Origin` header must come from an allowed local origin, and every change needs
   a CSRF token. Other websites open in the same browser cannot use it.
