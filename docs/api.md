@@ -33,6 +33,8 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET settings/brainbro/collections/` | The collections of the saved BrainBro: `id`, `name`, `kind` and `parent`. 422 when it is not connected, 502 when it cannot be used or its sign-in ended |
 | `GET, POST projects/` | List or create projects. With `localPath`, the folder of its code, it also adds the codebase, or creates nothing if the folder does not exist |
 | `GET, PATCH, DELETE projects/{id}/` | Read, change or delete a project. `PATCH` with `localPath` changes its folder, or adds the first one, and fails while one of its conversations is open or an agent that is not archived has a worktree of the current folder. `DELETE` also removes its agents and their history, fails while one of them works, and never touches the folder or the worktrees |
+| `GET, PUT, DELETE projects/{id}/icon/` | The [icon](#project-icons) of the project. `PUT` uploads one as `multipart/form-data` with an `icon` part, `DELETE` goes back to the initials. Both return the project |
+| `POST projects/{id}/icon/detect/` | Look for the icon in the folder of the project again, replacing the current one, also an uploaded one. Returns the project, or 404 `icon_not_found` and keeps the current icon |
 | `GET projects/{id}/bootstrap/` | Everything needed to draw the project, the current session of each agent, which is the open one or the last that ended, the last 500 events of each of those sessions with the results of their tools, the `coordination` items that are open and the last 100 that ended, the `claims`, the `relationships`, the `promotions` that are not over (`awaiting_approval`, `approved` or `opened`), and the `cursor` |
 | `GET, PUT projects/{id}/memory/` | Whether the agents of the project use [BrainBro](memory.md): `enabled`, `collectionId`, `collectionName` and `connected`, whether BrainBro is connected and its sign-in has not ended. `PUT` with `enabled` and, for a collection, `collectionId` and `collectionName`. Without a choice, a project uses all of BrainBro |
 | `GET, POST projects/{id}/repositories/` | List or add codebases. Filter: `status` |
@@ -124,6 +126,21 @@ text nor images is rejected with `400`.
 
 The files are kept in `AGENTANGO_ATTACHMENTS_DIR`, one folder per project, and are deleted with their
 agent or their project.
+
+### Project icons
+
+A project has `iconUpdatedAt`, when its icon last changed, or `null` while it shows its initials. The
+interface adds it to the address of the icon, which is cached for good.
+
+The first time a project is listed, created or gets another folder, the backend looks for its icon in
+that folder, without asking the network. It goes up to 6 folders deep, skips dependencies, builds,
+`media`, tests and hidden folders except `.github`, and takes the best name: `apple-touch-icon`, then
+`icon`, a logo mark, `favicon` as SVG or PNG, another logo and `favicon.ico`. Variants such as
+`-white` or `-email` come last. An uploaded icon is never replaced by that search, only by `detect/`.
+
+Icons are PNG, JPEG, GIF, WebP, ICO or SVG files of up to 1 MB. The type comes from the content. A
+copy is kept in `AGENTANGO_PROJECT_ICONS_DIR`, so it stays when the branch changes, and is deleted
+with the project. An SVG is served with a sandbox policy, so its scripts never run.
 
 ## Event stream
 

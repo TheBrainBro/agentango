@@ -123,6 +123,7 @@ aside { overflow-y: auto; }
 .project-item.drops-after::after { bottom: -3px; }
 .project-item .project-link { min-width: 0; margin: 0; }
 .project-item .project-link svg { flex: none; }
+.project-avatar { flex: none; width: 16px; height: 16px; border-radius: 4px; object-fit: contain; }
 .project-item .project-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-item > .menu-button { position: static; }
 .project-item > .menu-button > button { width: auto; margin: 0 4px 0 0; padding: 6px; opacity: 0; }
@@ -278,11 +279,15 @@ html[data-theme='dark'] .field-notice { border-color: #5a3238; color: #f2868a; }
 .environments-format ul { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; padding-left: 18px; list-style: disc; color: #70677d; line-height: 1.5; }
 .environments-format a { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 10px; color: var(--violet); }
 .environments-yaml-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.project-icon-field { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.project-icon-field button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #e3ddea; padding: 6px 10px; font-size: 13px; }
 .environments-yaml-actions button { border: 1px solid #e3ddea; padding: 6px 10px; font-size: 13px; }
 @media (max-width: 620px) { .environment-suggestions { grid-template-columns: 1fr; } }
 html:not([data-theme]) .environment-suggestion,
 html[data-theme='dark'] .environment-suggestion,
 html:not([data-theme]) .environments-yaml-actions button,
+html:not([data-theme]) .project-icon-field button,
+html[data-theme='dark'] .project-icon-field button,
 html[data-theme='dark'] .environments-yaml-actions button,
 html:not([data-theme]) .environments-empty button,
 html[data-theme='dark'] .environments-empty button,

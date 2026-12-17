@@ -48,6 +48,7 @@ from agents.models import (
     Message,
     Project,
     ProjectEventCursor,
+    ProjectIconSource,
     Promotion,
     Question,
     Relationship,
@@ -112,6 +113,14 @@ from agents.services.environment_graphs import (
 )
 from agents.services.event_stream import stream_events
 from agents.services.github_sync import agent_github, reserve_issue
+from agents.services.project_icons import (
+    detect_icon,
+    detect_missing_icons,
+    forget_detected_icon,
+    icon_path,
+    remove_icon,
+    upload_icon,
+)
 from agents.services.project_lifecycle import (
     create_project_with_codebase,
     delete_project,
@@ -241,8 +250,10 @@ class ProjectFolderSerializer(serializers.Serializer):
 
 class ProjectListView(APIView):
     def get(self, request):
-        queryset = Project.objects.all().order_by("name", "id")[: page_limit(request)]
-        return Response({"results": ProjectSerializer(queryset, many=True).data})
+        projects = list(Project.objects.all().order_by("name", "id")[: page_limit(request)])
+        if detect_missing_icons(projects):
+            projects = list(Project.objects.all().order_by("name", "id")[: page_limit(request)])
+        return Response({"results": ProjectSerializer(projects, many=True).data})
 
     def post(self, request):
         serializer = ProjectSerializer(data=request.data)
@@ -255,6 +266,8 @@ class ProjectListView(APIView):
             )
         else:
             project = serializer.save()
+        if detect_missing_icons([project]):
+            project.refresh_from_db()
         return Response(ProjectSerializer(project).data, status=status.HTTP_201_CREATED)
 
 
@@ -271,6 +284,8 @@ class ProjectDetailView(APIView):
         project = update_project(
             project_id=project_id, **serializer.validated_data, **folder.validated_data
         )
+        if detect_missing_icons([project]):
+            project.refresh_from_db()
         return Response(ProjectSerializer(project).data)
 
     def delete(self, request, project_id):
@@ -278,6 +293,55 @@ class ProjectDetailView(APIView):
         close_idle_sessions(project_id=project_id)
         delete_project(project_id=project_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ProjectIconView(APIView):
+    """The icon of a project: read it, upload one or go back to the initials."""
+
+    def get(self, request, project_id):
+        project = project_or_404(project_id)
+        if not project.icon_media_type:
+            raise Http404("This project has no icon.")
+        try:
+            file = icon_path(project.id).open("rb")
+        except FileNotFoundError:
+            raise Http404("The file of this icon is gone.") from None
+        response = FileResponse(file, content_type=project.icon_media_type)
+        response["X-Content-Type-Options"] = "nosniff"
+        # An SVG can carry scripts: they never run, even when the file is opened on its own.
+        response["Content-Security-Policy"] = (
+            "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+        )
+        # Its address changes with the icon.
+        response["Cache-Control"] = "private, max-age=31536000, immutable"
+        return response
+
+    def put(self, request, project_id):
+        project_or_404(project_id)
+        file = request.FILES.get("icon")
+        if file is None:
+            raise ValidationError({"icon": "Choose an image."})
+        upload_icon(project_id, file)
+        return Response(ProjectSerializer(project_or_404(project_id)).data)
+
+    def delete(self, request, project_id):
+        project_or_404(project_id)
+        remove_icon(project_id)
+        return Response(ProjectSerializer(project_or_404(project_id)).data)
+
+
+class ProjectIconDetectionView(APIView):
+    """Look for the icon in the folder of the project again, replacing the current one."""
+
+    def post(self, request, project_id):
+        project_or_404(project_id)
+        if not detect_icon(project_id, replace_upload=True):
+            return error_response(
+                "icon_not_found",
+                "No icon was found in the folder of this project.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(ProjectSerializer(project_or_404(project_id)).data)
 
 
 class BrainBroInputSerializer(serializers.Serializer):
@@ -489,6 +553,10 @@ class RepositoryListView(APIView):
         serializer = RepositorySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         repository = serializer.save(project=project)
+        # A project without a folder had nowhere to find its icon.
+        if project.icon_source == ProjectIconSource.NONE:
+            forget_detected_icon(project)
+            detect_missing_icons([project])
         return Response(RepositorySerializer(repository).data, status=status.HTTP_201_CREATED)
 
 

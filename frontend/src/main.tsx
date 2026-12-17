@@ -180,6 +180,7 @@ function App() {
   const busyProjects = new Set(nodes.filter((node) => isBusy(node.data)).map((node) => node.data.project));
   const editedProject = localBootstraps.find((item) => item.project.id === editingProject);
   const projectLabels = new Map(projects.map((item) => [item.id, item.name]));
+  const projectIcons = useMemo(() => new Map(projects.map((item) => [item.id, item.iconUpdatedAt])), [projects]);
   // One stream for all of them, opened again when a project is created or deleted.
   const streamedProjects = localBootstraps.map((item) => item.project.id).sort();
   const projectSubscriptionKey = streamedProjects.join('\u0000');
@@ -845,6 +846,7 @@ function App() {
             // XYFlow reads defaultViewport only when it mounts, and the stored one arrives later.
             key={localLoaded ? 'loaded' : 'loading'}
             agents={canvasNodes}
+            projectIcons={projectIcons}
             edges={filteredEdges}
             theme={theme}
             defaultViewport={viewport ?? defaultViewport}
@@ -1004,6 +1006,8 @@ function App() {
           api={api}
           projectId={editedProject.project.id}
           project={{ ...editedProject.project, localPath: editedProject.repositories[0]?.localPath ?? '' }}
+          iconUpdatedAt={editedProject.project.iconUpdatedAt}
+          onIconChange={(changed) => setLocalBootstraps((current) => current.map((item) => item.project.id === changed.id ? { ...item, project: changed } : item))}
           folderLockedReason={folderLockedReason(editedProject.project.id)}
           existingProjects={projects.filter((item) => item.id !== editedProject.project.id)}
           onSave={(draft) => saveProject(editedProject.project.id, draft)}

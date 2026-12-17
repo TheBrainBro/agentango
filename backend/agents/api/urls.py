@@ -36,6 +36,8 @@ from .views import (
     MessageListView,
     ProjectBootstrapView,
     ProjectDetailView,
+    ProjectIconDetectionView,
+    ProjectIconView,
     ProjectListView,
     ProjectMemoryView,
     PromotionDecisionView,
@@ -75,6 +77,8 @@ urlpatterns = [
     path("projects/<uuid:project_id>/", ProjectDetailView.as_view()),
     path("projects/<uuid:project_id>/bootstrap/", ProjectBootstrapView.as_view()),
     path("projects/<uuid:project_id>/memory/", ProjectMemoryView.as_view()),
+    path("projects/<uuid:project_id>/icon/", ProjectIconView.as_view()),
+    path("projects/<uuid:project_id>/icon/detect/", ProjectIconDetectionView.as_view()),
     path("projects/<uuid:project_id>/repositories/", RepositoryListView.as_view()),
     path(
         "projects/<uuid:project_id>/repositories/<uuid:repository_id>/",

@@ -9,6 +9,11 @@ const API_BASE = '/api/v1';
 /** Where the browser finds an image that the user sent. */
 export function attachmentUrl(projectId: string, attachmentId: string): string { return `${API_BASE}/projects/${projectId}/attachments/${attachmentId}/`; }
 
+/** Where the browser finds the icon of a project. Its address changes with the icon, so it can be cached. */
+export function projectIconUrl(projectId: string, iconUpdatedAt: string | null | undefined): string | null {
+  return iconUpdatedAt ? `${API_BASE}/projects/${projectId}/icon/?v=${encodeURIComponent(iconUpdatedAt)}` : null;
+}
+
 /** JSON, or a form with the files when there are any. */
 function withAttachments(fields: Record<string, string>, attachments: File[] = []): Record<string, string> | FormData {
   if (attachments.length === 0) return fields;
@@ -29,6 +34,13 @@ export class AgentangoApi {
   async providers(): Promise<ApiProvider[]> { return (await this.request<{ results: ApiProvider[] }>('/providers/')).results; }
   createProject(input: { name: string; slug: string; localPath?: string }): Promise<ApiProject> { return this.mutate('/projects/', input); }
   updateProject(projectId: string, input: { name?: string; slug?: string; localPath?: string }): Promise<ApiProject> { return this.mutate(`/projects/${projectId}/`, input, 'PATCH'); }
+  uploadProjectIcon(projectId: string, file: File): Promise<ApiProject> {
+    const form = new FormData();
+    form.append('icon', file);
+    return this.mutate(`/projects/${projectId}/icon/`, form, 'PUT');
+  }
+  detectProjectIcon(projectId: string): Promise<ApiProject> { return this.mutate(`/projects/${projectId}/icon/detect/`, {}); }
+  removeProjectIcon(projectId: string): Promise<ApiProject> { return this.mutate(`/projects/${projectId}/icon/`, undefined, 'DELETE'); }
   deleteProject(projectId: string): Promise<void> { return this.mutate(`/projects/${projectId}/`, undefined, 'DELETE'); }
   createRepository(projectId: string, input: { name: string; localPath: string }): Promise<ApiRepository> { return this.mutate(`/projects/${projectId}/repositories/`, input); }
   repositoryWorktrees(projectId: string, repositoryId: string): Promise<RepositoryWorktrees> { return this.request(`/projects/${projectId}/repositories/${repositoryId}/worktrees/`); }

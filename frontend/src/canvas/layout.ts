@@ -13,6 +13,7 @@ const GROUP_MIN_HEIGHT = 330;
 export type ProjectGroupData = {
   projectId: string;
   project: string;
+  iconUpdatedAt?: string | null;
   repositories: string[];
   agentCount: number;
 };
@@ -59,7 +60,8 @@ export function projectAt(groups: ProjectGroupNode[], point: XYPosition): string
   ).at(-1)?.data.projectId;
 }
 
-export function buildProjectGroups(agents: AgentNode[]): ProjectGroupNode[] {
+/** `icons` says when the icon of each project changed, by project id. */
+export function buildProjectGroups(agents: AgentNode[], icons: ReadonlyMap<string, string | null | undefined> = new Map()): ProjectGroupNode[] {
   const projects = new Map<string, AgentNode[]>();
 
   for (const agent of agents) {
@@ -92,6 +94,7 @@ export function buildProjectGroups(agents: AgentNode[]): ProjectGroupNode[] {
       data: {
         projectId: project,
         project: projectAgents[0].data.projectName ?? project,
+        iconUpdatedAt: icons.get(project) ?? null,
         repositories,
         agentCount: projectAgents.length,
       },

@@ -2,7 +2,8 @@ import type { ContextUsage, DataOrigin, RuntimeEvent, RuntimeStatus } from '../r
 import type { AgentQuestion, ToolCall, WorkspaceMode } from '../types/canvas';
 import type { ArtifactReference, CoordinationItem, CoordinationKind, Relationship, TaskClaim } from '../types/coordination';
 
-export type ApiProject = { id: string; name: string; slug: string; status: 'active' | 'archived' };
+/** `iconUpdatedAt` is null while the project has no icon. */
+export type ApiProject = { id: string; name: string; slug: string; status: 'active' | 'archived'; iconUpdatedAt?: string | null };
 export type ApiRepository = { id: string; projectId: string; name: string; localPath: string; status: string };
 /** `reason` says why the agents of the codebase cannot have a worktree. */
 export type RepositoryWorktrees = { available: boolean; reason: string | null; currentBranch: string | null; branches: string[]; uncommittedChanges: number | null };
