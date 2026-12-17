@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InboxItem } from '../inbox/actions';
 import { fixtureAgents } from '../test/fixtures';
 import { askForNotifications, inDesktopApp, notifyDesktop } from './desktop';
+import { defaultPreferences, type NotificationPreferences } from './preferences';
 import { useDesktopNotifications } from './useDesktopNotifications';
 
 vi.mock('./desktop', () => ({
@@ -16,8 +17,11 @@ const item = (id: string, kind: InboxItem['kind'] = 'approval', summary = 'Run n
   id, kind, title: `Dev wants ${id}`, summary, age: '', agent: fixtureAgents[0],
 });
 
-function setup(initial: { items: InboxItem[]; loaded?: boolean }) {
-  return renderHook(({ items, loaded = true }: typeof initial) => useDesktopNotifications(items, { loaded }), { initialProps: initial });
+function setup(initial: { items: InboxItem[]; loaded?: boolean; preferences?: NotificationPreferences }) {
+  return renderHook(
+    ({ items, loaded = true, preferences = defaultPreferences }: typeof initial) => useDesktopNotifications(items, { preferences, loaded }),
+    { initialProps: initial },
+  );
 }
 
 describe('Desktop notifications', () => {
@@ -87,5 +91,32 @@ describe('Desktop notifications', () => {
 
     expect(notifyDesktop).not.toHaveBeenCalled();
     expect(askForNotifications).not.toHaveBeenCalled();
+  });
+
+  it('shows nothing when desktop notifications are off, and does not ask macOS', () => {
+    const preferences = { ...defaultPreferences, desktop: false };
+    const { rerender } = setup({ items: [], preferences });
+    rerender({ items: [item('new')], preferences });
+
+    expect(notifyDesktop).not.toHaveBeenCalled();
+    expect(askForNotifications).not.toHaveBeenCalled();
+  });
+
+  it('shows only the kinds turned on', () => {
+    const preferences = { ...defaultPreferences, events: { ...defaultPreferences.events, handoffs: false } };
+    const { rerender } = setup({ items: [], preferences });
+    rerender({ items: [item('handoff', 'handoff'), item('stuck', 'blocker')], preferences });
+
+    expect(notifyDesktop).toHaveBeenCalledTimes(1);
+    expect(notifyDesktop).toHaveBeenCalledWith('Dev wants stuck', 'Run npm test');
+  });
+
+  it('shows nothing during do not disturb, also once it ends', () => {
+    const quiet = { ...defaultPreferences, quiet: { until: Date.now() + 60_000 } };
+    const { rerender } = setup({ items: [], preferences: quiet });
+    rerender({ items: [item('new')], preferences: quiet });
+    rerender({ items: [item('new')], preferences: defaultPreferences });
+
+    expect(notifyDesktop).not.toHaveBeenCalled();
   });
 });

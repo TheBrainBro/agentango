@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { defaultPreferences } from '../notifications/preferences';
 import { SettingsDialog } from './SettingsDialog';
 import type { BrainBroApi } from './useBrainBroSettings';
 
@@ -15,7 +16,7 @@ const api = {
 describe('settings', () => {
   it('starts the interface tour again', async () => {
     const onStartTour = vi.fn();
-    render(<SettingsDialog api={api} theme="dark" sound={false} onThemeChange={vi.fn()} onSoundChange={vi.fn()} onStartTour={onStartTour} onClose={vi.fn()} />);
+    render(<SettingsDialog api={api} theme="dark" notifications={defaultPreferences} onThemeChange={vi.fn()} onNotificationsChange={vi.fn()} onStartTour={onStartTour} onClose={vi.fn()} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Start tour' }));
     expect(onStartTour).toHaveBeenCalledOnce();

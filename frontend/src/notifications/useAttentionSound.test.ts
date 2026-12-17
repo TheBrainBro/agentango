@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { InboxItem } from '../inbox/actions';
 import { fixtureAgents } from '../test/fixtures';
+import { defaultPreferences, type NotificationPreferences } from './preferences';
 import { playAttentionSound } from './sound';
 import { useAttentionSound } from './useAttentionSound';
 
@@ -10,8 +11,13 @@ vi.mock('./sound', () => ({ playAttentionSound: vi.fn(), unlockSound: vi.fn() })
 
 const item = (id: string, kind: InboxItem['kind'] = 'approval'): InboxItem => ({ id, kind, title: '', summary: '', age: '', agent: fixtureAgents[0] });
 
-function setup(initial: { items: InboxItem[]; enabled?: boolean; loaded?: boolean }) {
-  return renderHook(({ items, enabled = true, loaded = true }: typeof initial) => useAttentionSound(items, { enabled, loaded }), { initialProps: initial });
+const on: NotificationPreferences = { ...defaultPreferences, sound: true };
+
+function setup(initial: { items: InboxItem[]; enabled?: boolean; loaded?: boolean; preferences?: NotificationPreferences }) {
+  return renderHook(
+    ({ items, enabled = true, loaded = true, preferences = on }: typeof initial) => useAttentionSound(items, { preferences: { ...preferences, sound: enabled }, loaded }),
+    { initialProps: initial },
+  );
 }
 
 describe('Attention sound', () => {
@@ -53,5 +59,40 @@ describe('Attention sound', () => {
     const { rerender } = setup({ items: [] });
     rerender({ items: [item('review', 'review')] });
     expect(playAttentionSound).not.toHaveBeenCalled();
+  });
+
+  it('plays the chosen sound', () => {
+    const preferences = { ...on, tone: 'bell' as const };
+    const { rerender } = setup({ items: [], preferences });
+    rerender({ items: [item('new')], preferences });
+    expect(playAttentionSound).toHaveBeenCalledWith('bell');
+  });
+
+  it('stays silent for the kinds turned off, and sounds for the others', () => {
+    const preferences = { ...on, events: { ...on.events, decisions: false } };
+    const { rerender } = setup({ items: [], preferences });
+    rerender({ items: [item('approval'), item('asked', 'question')], preferences });
+    expect(playAttentionSound).not.toHaveBeenCalled();
+
+    rerender({ items: [item('approval'), item('asked', 'question'), item('failed', 'error')], preferences });
+    expect(playAttentionSound).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays silent during do not disturb, also for those items once it ends', () => {
+    const quiet = { ...on, quiet: { until: null } };
+    const { rerender } = setup({ items: [], preferences: quiet });
+    rerender({ items: [item('new')], preferences: quiet });
+    rerender({ items: [item('new')], preferences: on });
+    expect(playAttentionSound).not.toHaveBeenCalled();
+
+    rerender({ items: [item('new'), item('later')], preferences: on });
+    expect(playAttentionSound).toHaveBeenCalledTimes(1);
+  });
+
+  it('sounds again once do not disturb is over', () => {
+    const expired = { ...on, quiet: { until: Date.now() - 1000 } };
+    const { rerender } = setup({ items: [], preferences: expired });
+    rerender({ items: [item('new')], preferences: expired });
+    expect(playAttentionSound).toHaveBeenCalledTimes(1);
   });
 });
