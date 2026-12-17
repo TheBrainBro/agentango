@@ -64,6 +64,8 @@ mock.
   `mock_codex_app_server.py`, and the Claude Code tests replace the SDK client. No test calls a
   real provider.
 - **Frontend:** Vitest and Testing Library, next to the file they test.
+- **Desktop app:** `cd desktop/src-tauri && cargo test`. It needs [Rust](https://rustup.rs), so
+  `make check` does not run it. Run it, and `make desktop`, when you change `desktop/`.
 - CI runs the same checks on every pull request.
 
 ## Database changes

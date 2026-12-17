@@ -1,4 +1,4 @@
-.PHONY: install start migrate dev dev-frontend dev-backend lint format test tests build check
+.PHONY: install start desktop migrate dev dev-frontend dev-backend lint format test tests build check
 
 # Where `make start` keeps the data of the installed app.
 AGENTANGO_DATA_DIR ?= $(HOME)/.agentango
@@ -16,7 +16,7 @@ install:
 # Installs what is missing, builds the interface when it changed, updates the database and runs
 # Agentango until Ctrl+C. Run it again after updating the code.
 start: frontend/dist/index.html backend/.venv/.installed
-	AGENTANGO_DATA_DIR="$(AGENTANGO_DATA_DIR)" backend/.venv/bin/python backend/manage.py start
+	AGENTANGO_DATA_DIR="$(AGENTANGO_DATA_DIR)" backend/.venv/bin/python backend/manage.py start $(START_ARGS)
 
 frontend/node_modules/.package-lock.json: frontend/package-lock.json
 	@$(CHECK_NODE)
@@ -32,6 +32,24 @@ backend/.venv/.installed: backend/requirements.lock
 	test -x backend/.venv/bin/python || python3 -m venv backend/.venv
 	backend/.venv/bin/python -m pip install -q -r backend/requirements.lock
 	touch $@
+
+# The desktop app, built from this checkout and installed in ~/Applications. It runs `make start`
+# from here, so update the code as before: the app picks up the changes when it starts.
+DESKTOP_APP := desktop/src-tauri/target/release/bundle/macos/Agentango.app
+CARGO_PATH := $(HOME)/.cargo/bin
+
+desktop: desktop/node_modules/.package-lock.json
+	@[ "$$(uname)" = Darwin ] || { echo "The desktop app is only built for macOS for now." >&2; exit 1; }
+	@PATH="$(CARGO_PATH):$$PATH" command -v cargo >/dev/null \
+		|| { echo "The desktop app needs Rust: https://rustup.rs" >&2; exit 1; }
+	cd desktop && PATH="$(CARGO_PATH):$$PATH" npm run build
+	mkdir -p "$(HOME)/Applications"
+	ditto "$(DESKTOP_APP)" "$(HOME)/Applications/Agentango.app"
+	@echo "Agentango.app is in $(HOME)/Applications."
+
+desktop/node_modules/.package-lock.json: desktop/package-lock.json
+	@$(CHECK_NODE)
+	cd desktop && npm ci
 
 migrate:
 	backend/.venv/bin/python backend/manage.py migrate

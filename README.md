@@ -35,11 +35,11 @@ development.
 - **GitHub.** The Environments tab of an agent shows the pull request of its branch, its checks and
   every file it changed, committed or not, with the diff. In the Handoff tab you give it an issue,
   and GitHub confirms that it exists. It uses your `gh` login and only reads.
-- **Sounds.** Optional, when an agent needs your approval, is blocked or stops with an error, while Agentango
-  is open in the browser.
+- **Sounds and notifications.** Optional sounds when an agent needs your approval, is blocked or
+  stops with an error, while Agentango is open. The [desktop app](#the-desktop-app) also shows a
+  notification of macOS.
 
-Not available yet: environments, promotions and native notifications. Dependencies drawn on the canvas are
-visual only. The [issues](https://github.com/TheBrainBro/agentango/issues) are the roadmap.
+Dependencies drawn on the canvas are visual only. The [issues](https://github.com/TheBrainBro/agentango/issues) are the roadmap.
 
 > Agents that work directly in the project folder share it: the ones created before worktrees, the
 > ones you create without their own branch, and all of them when the folder is not a Git repository.
@@ -95,6 +95,28 @@ Agentango runs while `make start` runs. Closing the browser tab does not stop th
 with `Ctrl+C` in the terminal: agents that were working stop too, and wait for you when it starts
 again.
 
+### The desktop app
+
+On macOS, Agentango can also run as an app, with its own window and an icon in the menu bar:
+
+```sh
+make desktop
+```
+
+It needs [Rust](https://rustup.rs) to build, and installs `Agentango.app` in `~/Applications`. The
+app is built on your Mac and is not signed, which macOS allows for apps that were not downloaded.
+
+- Opening it runs `make start` from this folder, through your shell, so it uses the same Node.js and
+  Python as the terminal. If `make start` is already running in a terminal, the app uses it.
+- Closing the window keeps Agentango and the agents working. Open it again from the menu bar icon
+  or the Dock. **Quit Agentango** in the menu bar icon stops the agents, as `Ctrl+C` does, unless
+  the backend was started in a terminal.
+- macOS shows a notification when an agent needs your approval, is blocked or stops with an
+  error, and the window is not in front. Settings has a button to send a test.
+- To update, `git pull` and open the app again: it builds what changed when it starts. Run
+  `make desktop` again only when the app itself changes.
+- What the backend prints goes to `~/.agentango/desktop.log`.
+
 ### Your data
 
 Everything is stored in `~/.agentango`, outside this folder, so updating the code never touches it:
@@ -122,7 +144,8 @@ when something changed.
 
 - **Port 8765 is in use**: another program uses it. Close it, or choose another port with
   `AGENTANGO_PORT=8766 make start`.
-- **Agentango is already running**: it is open in another terminal. Use that one, or stop it first.
+- **Agentango is already running**: it is open in another terminal or in the desktop app. Use
+  that one, or stop it first.
 - **Node.js or Python is missing or too old**: install the versions in
   [Requirements](#requirements) and run `make start` again.
 - **The database could not be updated**: the message says where the copy from before the update

@@ -63,6 +63,7 @@ import {
 } from './inspector/state';
 import { playAttentionSound, unlockSound } from './notifications/sound';
 import { useAttentionSound } from './notifications/useAttentionSound';
+import { useDesktopNotifications } from './notifications/useDesktopNotifications';
 import { loadStoredValue } from './storage';
 import { loadNavigationState, saveNavigationState } from './navigation/storage';
 import { MenuButton, type MenuItem } from './menu/Menu';
@@ -208,6 +209,7 @@ function App() {
   // From every project, so nothing is missed while another project is selected.
   const inboxItems = useMemo(() => getInboxItems(nodes, items, promotions), [items, nodes, promotions]);
   useAttentionSound(inboxItems, { enabled: sound, loaded: localLoaded });
+  useDesktopNotifications(inboxItems, { loaded: localLoaded });
   const focusAgent = selectFocusAgent(filteredNodes, selected);
 
   const showWorkspace = useCallback((agentId: string, workspace: AgentWorkspace) => {

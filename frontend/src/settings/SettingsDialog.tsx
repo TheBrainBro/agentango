@@ -2,6 +2,7 @@ import { Bell, Moon, Sun, X } from 'lucide-react';
 
 import type { Theme } from '../theme';
 import { BrainBroSection } from './BrainBroSection';
+import { DesktopNotificationsSection } from './DesktopNotificationsSection';
 import type { BrainBroApi } from './useBrainBroSettings';
 
 type SettingsDialogProps = {
@@ -37,10 +38,11 @@ export function SettingsDialog({ api, theme, sound, onThemeChange, onSoundChange
             <span className="settings-icon"><Bell size={17} /></span>
             <label htmlFor="notification-sounds">
               <strong>Notification sounds</strong>
-              <small>Play a sound when an agent needs your approval, is blocked or stops with an error. Agentango must be open in the browser.</small>
+              <small>Play a sound when an agent needs your approval, is blocked or stops with an error. Agentango must be open.</small>
             </label>
             <button id="notification-sounds" type="button" role="switch" aria-checked={sound} className={`switch ${sound ? 'on' : ''}`} onClick={() => onSoundChange(!sound)}><span /></button>
           </section>
+          <DesktopNotificationsSection />
           <BrainBroSection api={api} />
         </div>
       </section>
