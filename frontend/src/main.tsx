@@ -10,7 +10,6 @@ import {
   ChevronDown,
   FolderPlus,
   Plus,
-  Settings,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -20,6 +19,7 @@ import '@fontsource-variable/inter';
 import '@xyflow/react/dist/style.css';
 import './style.css';
 
+import { AboutDialog } from './about/AboutDialog';
 import { AgentCanvas, type CanvasContextMenu as ContextMenu } from './canvas/AgentCanvas';
 import { LastingRelationshipDetails } from './canvas/LastingRelationshipDetails';
 import { RelationshipDetails } from './canvas/RelationshipDetails';
@@ -88,6 +88,7 @@ import { useAgentWorkspace } from './workspace/useAgentWorkspace';
 import { useRepositoryWorktrees } from './workspace/useRepositoryWorktrees';
 import { keptWorktree } from './workspace/text';
 import { DeleteAgentDialog } from './agents/DeleteAgentDialog';
+import { AppMenu } from './settings/AppMenu';
 import { SettingsDialog, type SettingsPage } from './settings/SettingsDialog';
 import { Tour } from './tour/Tour';
 import { tourSteps } from './tour/steps';
@@ -125,6 +126,7 @@ function App() {
   const [creationPosition, setCreationPosition] = useState<XYPosition | null>(null);
   const [creationMode, setCreationMode] = useState<'toolbar' | 'canvas'>('toolbar');
   const [settings, setSettings] = useState<SettingsPage | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [notifications, setNotifications] = useState(() => loadPreferences());
   const [theme, setTheme] = useState<Theme>(() =>
     normalizeTheme(loadStoredValue<unknown>('agentango.theme', 'dark')),
@@ -259,6 +261,7 @@ function App() {
     setView('Canvas');
     setInspectorOpen(false);
     setSettings(null);
+    setAboutOpen(false);
     setMenu(null);
   }, [tour.open]);
 
@@ -816,9 +819,9 @@ function App() {
               </MenuButton>
             </div>
           )}
-          <button aria-label="Settings" data-tour="settings" onClick={() => setSettings('general')}>
-            <Settings size={20} />
-          </button>
+          <div className="tour-target" data-tour="settings">
+            <AppMenu onSettings={() => setSettings('general')} onTour={tour.start} onAbout={() => setAboutOpen(true)} />
+          </div>
         </div>
       </header>
       <ProjectList
@@ -1035,6 +1038,7 @@ function App() {
           />
         ) : null;
       })()}
+      {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
       {settings && <SettingsDialog api={api} page={settings} theme={theme} notifications={notifications} onThemeChange={setTheme} onNotificationsChange={setNotifications} onStartTour={tour.start} onClose={() => setSettings(null)} />}
       {edgeInfo?.data?.itemId && <CoordinationDialog item={items.find((item) => item.id === edgeInfo.data?.itemId)} agents={agentSummaries} onAction={(itemId, action) => { closeRelationship(); changeItem(itemId, action); }} onClose={closeRelationship} />}
       {edgeInfo?.data?.relationshipId && (() => {

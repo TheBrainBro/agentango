@@ -478,8 +478,10 @@ view, the theme, the notification preferences and whether the tour was seen. Not
 
 `tour/Tour.tsx` is a short tour of the interface: it lights up one element at a time, marked with a
 `data-tour` attribute, from left to right, with a sentence on what it is for (`tour/steps.ts`). It
-opens on the canvas the first time the interface loads, after the setup for new users, and Settings
-starts it again. Finishing or skipping it stores `agentango.tour.seen`. A step whose element is not on
+opens on the canvas the first time the interface loads, after the setup for new users, and Getting
+started starts it again. That item lives in the menu of the button at the top right
+(`settings/AppMenu.tsx`), with Settings and About (`about/AboutDialog.tsx`, the version from
+`package.json` and the address the app runs at). Finishing or skipping it stores `agentango.tour.seen`. A step whose element is not on
 screen, like New before the first project, is skipped.
 
 `projects/ProjectDialog.tsx` creates and edits projects. The folder of a project only changes when
