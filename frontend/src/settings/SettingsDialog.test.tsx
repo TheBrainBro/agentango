@@ -29,8 +29,8 @@ describe('settings', () => {
     expect(screen.getByRole('button', { name: 'Notifications' }).getAttribute('aria-current')).toBe('page');
     expect(screen.queryByRole('button', { name: 'Start tour' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'BrainBro memory' }));
-    expect(screen.getByRole('heading', { name: 'BrainBro memory' })).toBeTruthy();
-    expect(screen.queryByRole('switch', { name: 'Notification sounds' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'BrainBro' }));
+    expect(screen.getByRole('heading', { name: 'BrainBro' })).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: 'Sounds' })).toBeNull();
   });
 });

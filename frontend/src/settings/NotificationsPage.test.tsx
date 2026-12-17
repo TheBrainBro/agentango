@@ -26,7 +26,7 @@ describe('Notification settings', () => {
 
   it('turns sounds on and plays the chosen one', () => {
     const onChange = setup({ ...defaultPreferences, tone: 'pop' });
-    fireEvent.click(screen.getByRole('switch', { name: /Notification sounds/ }));
+    fireEvent.click(screen.getByRole('switch', { name: /Sounds/ }));
 
     expect(onChange).toHaveBeenCalledWith({ ...defaultPreferences, tone: 'pop', sound: true });
     expect(playAttentionSound).toHaveBeenCalledWith('pop');
