@@ -33,9 +33,15 @@ some permissions and collections, and you can disconnect it in BrainBro at any t
 ### Disconnect
 
 *Disconnect* in Agentango forgets the tokens, and the agents stop using BrainBro at once, also in
-the conversations that are open. BrainBro does not let an app remove itself, so Agentango stays
-under *Connected apps* in BrainBro until you disconnect it there too. What each project chose stays,
-for when you connect it again.
+the conversations that are open. With a sign-in, Agentango also asks BrainBro to end it, so it
+leaves *Connected apps* in BrainBro. Signing in again, or switching to a personal token, ends the
+old sign-in the same way, so no connection is left behind. What each project chose stays, for when
+you connect it again.
+
+When BrainBro cannot end it (it cannot be reached, it answers with an error, or it is a version
+without a revocation endpoint), Agentango still disconnects, and Settings asks you to disconnect it
+in BrainBro under *Connected apps* too. A sign-in made before Agentango supported this is not ended
+either: connect again once to fix it.
 
 Disconnecting Agentango in BrainBro also stops it. Settings then says that the sign-in expired or
 was disconnected in BrainBro, and the agents stop using it until you connect again.

@@ -83,14 +83,14 @@ from agents.services.brainbro import (
     account,
     check_connection,
     clean_url,
-    delete_account,
     list_collections,
     project_memory,
-    save_account,
     save_project_memory,
 )
 from agents.services.brainbro_auth import (
     call_with_credentials,
+    connect_with_token,
+    disconnect,
     start_sign_in,
 )
 from agents.services.changes import agent_changes, agent_file_diff
@@ -324,12 +324,14 @@ class BrainBroView(APIView):
     def put(self, request):
         data = BrainBroInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)
-        save_account(url=data.validated_data.get("url", ""), token=data.validated_data.get("token"))
+        connect_with_token(
+            url=data.validated_data.get("url", ""), token=data.validated_data.get("token")
+        )
         return Response(brainbro_state())
 
     def delete(self, request):
-        delete_account()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        # `revoked`: BrainBro ended the sign-in, so it no longer lists Agentango.
+        return Response({"revoked": disconnect()})
 
 
 class BrainBroSignInView(APIView):

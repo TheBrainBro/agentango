@@ -1,4 +1,4 @@
-import type { ActiveEnvironmentGraph, AgentChanges, BrainBroCheck, BrainBroCollection, BrainBroConnection, ProjectMemory, AgentGitHub, EnvironmentGraphDraft, EnvironmentGraphSuggestion, ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, ProjectBootstrap, FileDiff, PromotionResult, PromotionReview, ProjectUsage, RepositoryWorktrees, WorktreeRemoval } from './contracts';
+import type { ActiveEnvironmentGraph, AgentChanges, BrainBroCheck, BrainBroCollection, BrainBroConnection, BrainBroDisconnection, ProjectMemory, AgentGitHub, EnvironmentGraphDraft, EnvironmentGraphSuggestion, ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, ProjectBootstrap, FileDiff, PromotionResult, PromotionReview, ProjectUsage, RepositoryWorktrees, WorktreeRemoval } from './contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { RuntimeEvent } from '../runtime/contract';
 import type { AgentWorkspace, WorkspaceMode } from '../types/canvas';
@@ -89,7 +89,7 @@ export class AgentangoApi {
   brainbro(): Promise<BrainBroConnection> { return this.request('/settings/brainbro/'); }
   /** Without a token, the saved one stays. */
   saveBrainbro(input: { url: string; token?: string }): Promise<BrainBroConnection> { return this.mutate('/settings/brainbro/', input, 'PUT'); }
-  deleteBrainbro(): Promise<void> { return this.mutate('/settings/brainbro/', undefined, 'DELETE'); }
+  deleteBrainbro(): Promise<BrainBroDisconnection> { return this.mutate('/settings/brainbro/', undefined, 'DELETE'); }
   /** The page of BrainBro where the user allows Agentango. BrainBro sends the browser back to the backend. */
   async signInBrainbro(url: string): Promise<string> { return (await this.mutate<{ authorizationUrl: string }>('/settings/brainbro/sign-in/', { url })).authorizationUrl; }
   /** With what is given, or with what is saved. */
