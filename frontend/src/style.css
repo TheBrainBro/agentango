@@ -900,11 +900,36 @@ html[data-theme='dark'] .creation-error { color: #f2868a; }
 .danger-ghost { color: #d75962; }
 
 /* The orange of the brand is for the selection, so "almost full" uses the warning yellow. */
-.context-usage { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; color: #7c718b; font-size: 12px; }
-.context-usage-label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.context-usage { position: relative; display: flex; align-items: center; min-width: 0; color: #7c718b; font-size: 12px; }
+.context-usage-label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; border-radius: 4px; cursor: default; }
 .context-usage.almost-full { color: #93651a; }
 html[data-theme='dark'] .context-usage.almost-full { color: #e7bd70; }
-.context-usage-hint { overflow-wrap: anywhere; }
+/* The tokens and the advice, on hover and on keyboard focus, so the header keeps one line. */
+.context-usage-tip {
+  position: absolute;
+  z-index: 25;
+  top: calc(100% + 6px);
+  left: 0;
+  width: max-content;
+  max-width: 280px;
+  border: 1px solid #e4dfea;
+  border-radius: 9px;
+  background: white;
+  padding: 8px 10px;
+  box-shadow: 0 10px 32px rgba(27, 20, 36, 0.16);
+  color: #4b4257;
+  line-height: 1.45;
+  white-space: normal;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .12s ease, visibility .12s;
+}
+html:not([data-theme]) .context-usage-tip,
+html[data-theme='dark'] .context-usage-tip { border-color: #372d44; background: #1e1728; color: #cfc6dc; box-shadow: 0 18px 64px rgba(0, 0, 0, 0.42); }
+.context-usage-label:hover + .context-usage-tip,
+.context-usage-label:focus-visible + .context-usage-tip { opacity: 1; visibility: visible; }
+@media (prefers-reduced-motion: reduce) { .context-usage-tip { transition: none; } }
 .context-ring { flex: none; fill: none; }
 .context-ring-track { stroke: currentColor; opacity: .25; }
 .context-ring.is-unknown .context-ring-track { stroke-dasharray: 2 2; opacity: .6; }
