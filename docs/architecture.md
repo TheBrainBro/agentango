@@ -82,6 +82,7 @@ moves the worktree to the first branch of the agent, created again on that commi
 It does nothing when something would be lost: changes that are not committed, commits of the current
 branch that are not in the base yet, or commits that are only in the first branch of the agent. So a
 conversation that is new only to have room in its context keeps working on its unmerged branch.
+It does nothing either when the codebase is a folder that the base no longer has.
 Reopening an earlier conversation never moves the worktree. The branch where the last conversation
 ended stays.
 

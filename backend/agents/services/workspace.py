@@ -158,6 +158,8 @@ def _begin_from_base(agent, checkout, own):
             return
         if current != agent.branch and _own_commits(agent, checkout, commit):
             return
+        # The folder of the agent would not exist in a base that moved or deleted it.
+        _require_subfolder(checkout, commit, "the base")
         if current != agent.branch or _commit_of(own, "HEAD") != commit:
             run_git(
                 own.root,
