@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { CoordinationEvent } from '../runtime/contract';
 import { fixtureItem } from '../test/fixtures';
-import { applyClaimEvent, applyItemEvent, isOpen, itemActions, itemEdges, itemsOf, itemsOfRelationship, itemText, mergeItem, parseArtifacts, relationshipEdges } from './items';
+import { applyItemEvent, isOpen, itemActions, itemEdges, itemsOf, itemsOfRelationship, itemText, mergeItem, parseArtifacts, relationshipEdges } from './items';
 
 const base = { schemaVersion: 1 as const, eventId: 'event-1', projectId: 'Project Alpha', projectSequence: 1, sessionId: null, sequence: null, agentId: 'agent-campaign', origin: 'live' as const };
 const changed = (status: 'pending' | 'delivered', occurredAt: string): CoordinationEvent => (
@@ -50,14 +50,6 @@ describe('Coordination items', () => {
     expect(itemText(notice.content, 'system')).toBe('It is right.');
     expect(itemText('The user did not allow your review item-1.', 'system')).toBe('The user did not allow your review item-1.');
     expect(itemText('Line\n\nLine', 'user')).toBe('Line\n\nLine');
-  });
-
-  it('follows the claims', () => {
-    const claims = applyClaimEvent([], { ...base, type: 'task.claimed', claimId: 'claim-1', repositoryId: 'repository-1', issue: 23, occurredAt: fixtureItem.createdAt });
-    expect(claims).toEqual([expect.objectContaining({ id: 'claim-1', agentId: 'agent-campaign', issue: 23, title: '', url: '' })]);
-    const titled = applyClaimEvent([], { ...base, type: 'task.claimed', claimId: 'claim-2', repositoryId: 'repository-1', issue: 24, title: 'Checkout fails', url: 'https://github.com/acme/shop/issues/24', occurredAt: fixtureItem.createdAt });
-    expect(titled).toEqual([expect.objectContaining({ issue: 24, title: 'Checkout fails', url: 'https://github.com/acme/shop/issues/24' })]);
-    expect(applyClaimEvent(claims, { ...base, type: 'task.released', claimId: 'claim-1', issue: 23, occurredAt: fixtureItem.createdAt })).toEqual([]);
   });
 
   it('draws only what is open between two agents, with the latest of each type', () => {
