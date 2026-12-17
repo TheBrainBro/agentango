@@ -237,7 +237,7 @@ Agentango never estimates it. A failed reading never makes the turn fail.
   the last request to the model, and `maxTokens` is `tokenUsage.modelContextWindow`. `tokenUsage.total`
   adds up the whole thread, so it is not used. Without `modelContextWindow` the reading is `null`.
 
-The interface warns from 80%.
+The interface shows it as a ring that turns yellow from 50%, and red with a warning from 80%.
 
 ### Usage
 

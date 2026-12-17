@@ -62,10 +62,23 @@ describe('agent inspector actions', () => {
   it('shows how full the context is', () => {
     renderInspector({ provider: 'Codex', status: 'Idle', sessionStatus: 'waiting_for_input', contextUsage: { usedTokens: 15_594, maxTokens: 258_400, percentage: 6 } });
     expect(screen.getByText('Context 6%')).toHaveAttribute('title', '15,594 of 258,400 tokens, after the last turn.');
+    expect(screen.getByTestId('context-ring')).toHaveClass('is-low');
+  });
+
+  it('fills the context ring and turns it red when the context is almost full', () => {
+    renderInspector({ provider: 'Codex', status: 'Idle', sessionStatus: 'waiting_for_input', contextUsage: { usedTokens: 180_000, maxTokens: 200_000, percentage: 90 } });
+    const ring = screen.getByTestId('context-ring');
+    const fill = ring.querySelector('.context-ring-fill');
+    const length = Number(fill?.getAttribute('stroke-dasharray'));
+
+    expect(ring).toHaveClass('is-high');
+    expect(Number(fill?.getAttribute('stroke-dashoffset'))).toBeCloseTo(length * 0.1);
   });
 
   it('shows a context that the provider did not report as unavailable', () => {
     renderInspector({ provider: 'Codex', status: 'Idle', sessionStatus: 'waiting_for_input', contextUsage: { usedTokens: null, maxTokens: null, percentage: null } });
     expect(screen.getByText('Context unavailable')).toHaveAttribute('title', 'Codex did not say how full the context is.');
+    expect(screen.getByTestId('context-ring')).toHaveClass('is-unknown');
+    expect(screen.getByTestId('context-ring').querySelector('.context-ring-fill')).toBeNull();
   });
 });
