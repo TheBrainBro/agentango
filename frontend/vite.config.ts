@@ -22,6 +22,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
+    // Tests that read the style sheet as text need it whole: other CSS still loads empty.
+    css: { include: [/style\.css\?raw$/] },
   },
 });
 
