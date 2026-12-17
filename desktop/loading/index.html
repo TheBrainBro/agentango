@@ -18,7 +18,7 @@
   <body>
     <main>
       <img src="icon.png" alt="" />
-      <h1 id="title">Starting Agentango</h1>
+      <h1 id="title" hidden>Agentango could not start</h1>
       <p id="message" hidden></p>
       <pre id="details" hidden></pre>
       <button id="retry" type="button" hidden>Try again</button>
@@ -26,7 +26,7 @@
     <script>
       // Called by the app when the backend cannot start.
       window.showProblem = (message, details) => {
-        document.getElementById('title').textContent = 'Agentango could not start';
+        document.getElementById('title').hidden = false;
         const text = document.getElementById('message');
         text.textContent = message;
         text.hidden = false;
@@ -36,7 +36,7 @@
         document.getElementById('retry').hidden = false;
       };
       document.getElementById('retry').addEventListener('click', () => {
-        document.getElementById('title').textContent = 'Starting Agentango';
+        document.getElementById('title').hidden = true;
         document.getElementById('message').hidden = true;
         document.getElementById('details').hidden = true;
         document.getElementById('retry').hidden = true;
