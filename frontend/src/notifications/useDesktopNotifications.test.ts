@@ -3,10 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { InboxItem } from '../inbox/actions';
 import { fixtureAgents } from '../test/fixtures';
-import { inDesktopApp, notifyDesktop } from './desktop';
+import { askForNotifications, inDesktopApp, notifyDesktop } from './desktop';
 import { useDesktopNotifications } from './useDesktopNotifications';
 
-vi.mock('./desktop', () => ({ inDesktopApp: vi.fn(() => true), notifyDesktop: vi.fn(() => Promise.resolve(true)) }));
+vi.mock('./desktop', () => ({
+  askForNotifications: vi.fn(() => Promise.resolve(true)),
+  inDesktopApp: vi.fn(() => true),
+  notifyDesktop: vi.fn(() => Promise.resolve()),
+}));
 
 const item = (id: string, kind: InboxItem['kind'] = 'approval', summary = 'Run npm test'): InboxItem => ({
   id, kind, title: `Dev wants ${id}`, summary, age: '', agent: fixtureAgents[0],
@@ -20,6 +24,7 @@ describe('Desktop notifications', () => {
   let focused: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
     vi.mocked(notifyDesktop).mockClear();
+    vi.mocked(askForNotifications).mockClear();
     vi.mocked(inDesktopApp).mockReturnValue(true);
     focused = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
   });
@@ -69,11 +74,18 @@ describe('Desktop notifications', () => {
     expect(body.endsWith('…')).toBe(true);
   });
 
+  it('asks macOS for permission when the app opens', () => {
+    setup({ items: [], loaded: false });
+
+    expect(askForNotifications).toHaveBeenCalledTimes(1);
+  });
+
   it('does nothing in the browser', () => {
     vi.mocked(inDesktopApp).mockReturnValue(false);
     const { rerender } = setup({ items: [] });
     rerender({ items: [item('new')] });
 
     expect(notifyDesktop).not.toHaveBeenCalled();
+    expect(askForNotifications).not.toHaveBeenCalled();
   });
 });
