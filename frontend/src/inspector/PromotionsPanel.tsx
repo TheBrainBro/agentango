@@ -141,15 +141,15 @@ function PromotionCard({ item, promotion, busy, problem, onRequest, onDecide, on
       <div className="promotion-actions">
         {promotion?.status === 'awaiting_approval' && (
           <>
-            <button type="button" className="primary" disabled={busy} onClick={() => onDecide(item, promotion, 'approve')}>Approve and open pull request</button>
             <button type="button" disabled={busy} onClick={() => onDecide(item, promotion, 'reject')}>Reject</button>
+            <button type="button" className="primary" disabled={busy} onClick={() => onDecide(item, promotion, 'approve')}>Approve and open pull request</button>
           </>
         )}
         {promotion?.status === 'approved' && (
           <button type="button" className="primary" disabled={busy} onClick={() => onOpen(item, promotion)}>Open pull request</button>
         )}
         {canRequest && (
-          <button type="button" disabled={busy} onClick={() => onRequest(item)}>
+          <button type="button" className="primary" disabled={busy} onClick={() => onRequest(item)}>
             {item.requiresApproval ? 'Request promotion' : 'Promote: open pull request'}
           </button>
         )}
