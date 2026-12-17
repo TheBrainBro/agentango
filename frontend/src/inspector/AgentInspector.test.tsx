@@ -98,7 +98,8 @@ describe('agent inspector actions', () => {
 
   it('cancels a rename with Escape, and keeps the inspector open', () => {
     const handlers = renderInspector({ status: 'Idle', sessionStatus: 'completed' });
-    fireEvent.doubleClick(screen.getByText(fixtureAgents[1].data.name));
+    expect(screen.getByRole('dialog')).toHaveAccessibleName(fixtureAgents[1].data.name);
+    fireEvent.click(screen.getByRole('button', { name: fixtureAgents[1].data.name }));
     const field = screen.getByRole('textbox', { name: 'Agent name' });
     fireEvent.change(field, { target: { value: 'Something else' } });
     fireEvent.keyDown(field, { key: 'Escape' });
@@ -111,7 +112,7 @@ describe('agent inspector actions', () => {
   it('keeps the field open with the reason when the name is taken', async () => {
     const onRename = vi.fn().mockRejectedValue(new Error('Another agent in this project is called Reviewer.'));
     renderInspector({ status: 'Idle', sessionStatus: 'completed' }, { onRename });
-    fireEvent.doubleClick(screen.getByText(fixtureAgents[1].data.name));
+    fireEvent.click(screen.getByRole('button', { name: fixtureAgents[1].data.name }));
     const field = screen.getByRole('textbox', { name: 'Agent name' });
     fireEvent.change(field, { target: { value: 'Reviewer' } });
     fireEvent.keyDown(field, { key: 'Enter' });
