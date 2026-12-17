@@ -74,6 +74,17 @@ command fails with the reason. It never falls back to the folder of the project,
 change the files of others. Changing to another branch inside the worktree is fine: the database keeps
 the first one, and the interface asks Git for the current one.
 
+A new conversation begins from the base again, so its Environments tab does not show the pull request
+and the changes of the last one. Before it starts, Agentango fetches the remote of the base: the one
+its local branch follows, or the only remote with a branch of the same name. It takes that remote
+branch when the local one is behind it, and what Git already has when there is no connection. Then it
+moves the worktree to the first branch of the agent, created again on that commit, with the hooks off.
+It does nothing when something would be lost: changes that are not committed, commits of the current
+branch that are not in the base yet, or commits that are only in the first branch of the agent. So a
+conversation that is new only to have room in its context keeps working on its unmerged branch.
+Reopening an earlier conversation never moves the worktree. The branch where the last conversation
+ended stays.
+
 Git only brings what is committed. Agentango copies the ignored files listed in `.worktreeinclude`, the
 same file that Claude Code uses, or `.env` and `.env.*` without it. It only copies files that the
 branch of the agent ignores too, or the agent could commit a secret.

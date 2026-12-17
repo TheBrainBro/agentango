@@ -76,7 +76,7 @@ def start_session(*, project_id, agent_id, instruction, command_id, item_id=None
     # These run provider CLIs and Git, and can take seconds: never inside a transaction, which
     # would hold the database write lock and stop every other agent.
     _require_available_provider(agent)
-    open_workspace(agent)
+    open_workspace(agent, new_conversation=True)
     with transaction.atomic():
         require_no_other_active_session(agent.id)
         session = Session.objects.create(

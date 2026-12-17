@@ -92,9 +92,10 @@ class WorkspaceTestCase(TransactionTestCase):
         )
         return project, agent
 
-    def open(self, agent=None):
+    def open(self, agent=None, new_conversation=False):
         """As a new request does, without what another one already loaded."""
-        return open_workspace(Agent.objects.get(id=(agent or self.agent).id))
+        agent = Agent.objects.get(id=(agent or self.agent).id)
+        return open_workspace(agent, new_conversation=new_conversation)
 
     def assert_rejected(self, text, agent=None):
         with self.assertRaises(ValidationError) as caught:
@@ -435,6 +436,92 @@ class ExistingWorktreeTests(WorkspaceTestCase):
         self.assertIn("does not exist", workspace_status(self.agent)["problem"])
 
 
+class NewConversationTests(WorkspaceTestCase):
+    def setUp(self):
+        super().setUp()
+        git(self.code, "branch", "develop")
+        Agent.objects.filter(id=self.agent.id).update(base_branch="develop")
+        self.path = self.open()
+
+    def merge(self, branch):
+        """Merge a branch of the agent into develop, as a pull request does."""
+        git(self.code, "switch", "--quiet", "develop")
+        git(self.code, "merge", "--quiet", "--no-ff", "--message", "Merge", branch)
+        tip = git(self.code, "rev-parse", "HEAD")
+        git(self.code, "switch", "--quiet", "main")
+        return tip
+
+    def assert_stays(self, branch, head):
+        self.open(new_conversation=True)
+        self.assertEqual(git(self.path, "branch", "--show-current"), branch)
+        self.assertEqual(git(self.path, "rev-parse", "HEAD"), head)
+
+    def test_begins_from_the_base_when_the_last_work_was_merged(self):
+        git(self.path, "switch", "--quiet", "--create", "feat/cart")
+        commit(self.path, cart="1")
+        tip = self.merge("feat/cart")
+        # Reopening a conversation keeps it where it was.
+        self.open()
+        self.assertEqual(git(self.path, "branch", "--show-current"), "feat/cart")
+
+        self.assertEqual(self.open(new_conversation=True), self.path)
+
+        self.assertEqual(git(self.path, "branch", "--show-current"), "agentango/dev")
+        self.assertEqual(git(self.path, "rev-parse", "HEAD"), tip)
+        self.assertEqual((self.path / "cart").read_text(), "1")
+        self.agent.refresh_from_db()
+        self.assertEqual(self.agent.base_commit, tip)
+        # The branch of the work stays, for whoever deletes it.
+        self.assertIn("feat/cart", git(self.code, "branch", "--list", "feat/cart"))
+
+    def test_keeps_the_work_that_is_not_merged_or_not_committed(self):
+        git(self.path, "switch", "--quiet", "--create", "feat/cart")
+        tip = commit(self.path, cart="1")
+        self.assert_stays("feat/cart", tip)
+
+        self.merge("feat/cart")
+        write(self.path, {"draft": "1"})
+        self.assert_stays("feat/cart", tip)
+        self.assertEqual((self.path / "draft").read_text(), "1")
+
+    def test_keeps_the_commits_that_are_only_in_the_branch_of_the_agent(self):
+        own = commit(self.path, own="1")
+        git(self.path, "switch", "--quiet", "--create", "feat/cart", "develop")
+        tip = commit(self.path, cart="1")
+        self.merge("feat/cart")
+
+        self.assert_stays("feat/cart", tip)
+        self.assertEqual(git(self.code, "rev-parse", "agentango/dev"), own)
+
+    def test_begins_from_the_remote_when_the_local_base_is_behind(self):
+        remote = self.folder / "remote.git"
+        git(self.folder, "init", "--quiet", "--bare", str(remote))
+        git(self.code, "remote", "add", "org", str(remote))
+        git(self.code, "push", "--quiet", "org", "develop")
+        other = self.folder / "other"
+        git(self.folder, "clone", "--quiet", "--branch", "develop", str(remote), str(other))
+        tip = commit(other, merged="1")
+        git(other, "push", "--quiet", "origin", "develop")
+        # The local develop does not follow the remote, and it is behind.
+
+        self.open(new_conversation=True)
+
+        self.assertEqual(git(self.path, "rev-parse", "HEAD"), tip)
+        self.assertEqual(git(self.code, "rev-parse", "org/develop"), tip)
+
+    def test_without_a_connection_begins_from_what_git_has(self):
+        git(self.code, "remote", "add", "org", str(self.folder / "gone.git"))
+        git(self.code, "update-ref", "refs/remotes/org/develop", "develop")
+        tip = commit(self.path, merged="1")
+        git(self.code, "update-ref", "refs/heads/develop", tip)
+        git(self.path, "switch", "--quiet", "--detach", "HEAD~1")
+
+        self.open(new_conversation=True)
+
+        self.assertEqual(git(self.path, "branch", "--show-current"), "agentango/dev")
+        self.assertEqual(git(self.path, "rev-parse", "HEAD"), tip)
+
+
 class RemoveWorktreeTests(WorkspaceTestCase):
     def setUp(self):
         super().setUp()
@@ -655,6 +742,17 @@ class WorkspaceSessionTests(WorkspaceTestCase):
 
         self.assertEqual(len(set(folders)), 3)
         self.assertEqual(folders[2], self.code)
+
+    def test_a_new_conversation_begins_from_the_base(self):
+        path = self.open()
+        git(path, "switch", "--quiet", "--create", "feat/cart")
+        commit(path, cart="1")
+        git(self.code, "merge", "--quiet", "--no-ff", "--message", "Merge", "feat/cart")
+
+        self.start(self.agent)
+
+        self.assertEqual(git(path, "branch", "--show-current"), "agentango/dev")
+        self.assertEqual(git(path, "rev-parse", "HEAD"), git(self.code, "rev-parse", "main"))
 
     def test_a_worktree_that_fails_does_not_start_a_session(self):
         Agent.objects.update(base_branch="gone")

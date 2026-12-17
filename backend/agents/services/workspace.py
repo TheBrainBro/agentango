@@ -23,6 +23,8 @@ logger = logging.getLogger(__name__)
 
 # A large repository takes a while to check out.
 CHECKOUT_TIMEOUT_SECONDS = 300
+# A new conversation waits for it, so a slow remote only costs it a fresher base.
+FETCH_TIMEOUT_SECONDS = 20
 
 BRANCH_PREFIX = "agentango"
 # The same file that Claude Code reads: the ignored files that a new worktree needs.
@@ -111,10 +113,11 @@ def require_worktree_support(repository, base_branch):
         raise _creation_error(error) from error
 
 
-def open_workspace(agent):
+def open_workspace(agent, new_conversation=False):
     """Return the folder where the agent works. The first time, create its worktree.
 
-    It never falls back to the folder of the project: the agent would change the files of others."""
+    A new conversation begins from the base again, when nothing would be lost. It never falls back
+    to the folder of the project: the agent would change the files of others."""
     if not agent.repository or not agent.repository.local_path:
         reason = f"{agent.provider} requires a local codebase location."
         raise ValidationError({"repository": reason})
@@ -134,8 +137,120 @@ def open_workspace(agent):
         if not agent.workspace_path:
             _create_worktree(agent, checkout)
         else:
-            _require_own_worktree(agent, checkout)
+            own = _require_own_worktree(agent, checkout)
+            if new_conversation:
+                _begin_from_base(agent, checkout, own)
     return Path(agent.workspace_path)
+
+
+def _begin_from_base(agent, checkout, own):
+    """Move the worktree to the own branch of the agent, on its base as it is now.
+
+    Only when nothing would be lost: a conversation can also be new to keep working on a branch
+    that is not merged yet, with room in its context."""
+    try:
+        current, changes = _status(own.root)
+        if changes or not agent.branch:
+            return
+        commit = _fresh_base(checkout, agent.base_branch)
+        # Commits that are not in the base yet, in the branch where the last conversation ended.
+        if _count_commits(own.root, "HEAD", commit):
+            return
+        if current != agent.branch and _own_commits(agent, checkout, commit):
+            return
+        if current != agent.branch or _commit_of(own, "HEAD") != commit:
+            run_git(
+                own.root,
+                *("-c", "core.hooksPath=/dev/null", "switch", "--quiet", "--no-track"),
+                *("--force-create", agent.branch, commit),
+                timeout=CHECKOUT_TIMEOUT_SECONDS,
+            )
+    except GitError:
+        # The conversation can still begin where the last one ended.
+        logger.warning("Could not move agent %s to its base", agent.id, exc_info=True)
+        return
+    Agent.objects.filter(id=agent.id, project_id=agent.project_id).update(base_commit=commit)
+    agent.base_commit = commit
+
+
+def _own_commits(agent, checkout, commit):
+    """Whether the first branch of the agent has commits that are only there."""
+    if agent.branch not in _local_branches(checkout):
+        return False
+    # Like in `_kept_branches`, its copy in a remote does not count.
+    others = (
+        f"--exclude={agent.branch}",
+        "--branches",
+        f"--exclude=*/{agent.branch}",
+        "--remotes",
+        "--tags",
+    )
+    return bool(_count_commits(checkout.root, f"refs/heads/{agent.branch}", commit, *others))
+
+
+def _fresh_base(checkout, base_branch):
+    """The commit of the base, after asking its remote. Without a connection, the one Git has."""
+    commit = _base(checkout, base_branch)[0]
+    if not base_branch:
+        return commit
+    upstream = _upstream_of(checkout, base_branch)
+    remote = _remote_of(checkout, base_branch, upstream)
+    if remote:
+        try:
+            run_git(
+                checkout.root,
+                *("-c", "core.hooksPath=/dev/null", "fetch", "--quiet", "--no-tags", remote),
+                timeout=FETCH_TIMEOUT_SECONDS,
+            )
+        except GitError:
+            logger.info("Could not fetch %s, so the base is the one Git has", remote, exc_info=True)
+        commit = _base(checkout, base_branch)[0]
+    if upstream:
+        try:
+            newer = _commit_of(checkout, upstream)
+        except GitError:
+            return commit
+        # A local base that is behind its remote, as when it is not the branch of the user.
+        if not _count_commits(checkout.root, commit, newer):
+            return newer
+    return commit
+
+
+def _upstream_of(checkout, branch):
+    """The remote branch that a local branch follows, or an empty string.
+
+    Without one, the branch with the same name in the only remote that has it."""
+    upstream = run_git(
+        checkout.root, "for-each-ref", "--format=%(upstream)", f"refs/heads/{branch}"
+    ).strip()
+    if upstream or branch not in _local_branches(checkout):
+        return upstream
+    same = [
+        f"refs/remotes/{remote}/{branch}"
+        for remote in run_git(checkout.root, "remote").split()
+        if _has_reference(checkout, f"refs/remotes/{remote}/{branch}")
+    ]
+    return same[0] if len(same) == 1 else ""
+
+
+def _has_reference(checkout, reference):
+    try:
+        _commit_of(checkout, reference)
+    except GitError:
+        return False
+    return True
+
+
+def _remote_of(checkout, branch, upstream):
+    """The remote to ask for the base: the one its local branch follows, or the one in its name."""
+    remotes = run_git(checkout.root, "remote").split()
+    if upstream.startswith("refs/remotes/"):
+        name = upstream.removeprefix("refs/remotes/")
+    elif branch in _local_branches(checkout):
+        return None
+    else:
+        name = branch
+    return next((remote for remote in remotes if name.startswith(f"{remote}/")), None)
 
 
 def workspace_status(agent):
