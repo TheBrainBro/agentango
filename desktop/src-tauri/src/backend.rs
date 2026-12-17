@@ -322,6 +322,46 @@ mod tests {
     }
 
     #[test]
+    fn a_backend_that_ends_after_starting() {
+        let mut child = Command::new("sh")
+            .args(["-c", "sleep 0.2"])
+            .spawn()
+            .unwrap();
+        let started = Instant::now();
+        wait_until_exited(|| has_exited(&mut child), Duration::from_millis(20));
+        assert!(started.elapsed() >= Duration::from_millis(200));
+        assert!(has_exited(&mut child));
+    }
+
+    #[test]
+    fn a_missed_check_is_not_a_stop() {
+        let mut answers = [true, false, false, true, false, false, false, true].into_iter();
+        wait_until_silent(|| answers.next().unwrap(), Duration::ZERO);
+        assert_eq!(
+            answers.next(),
+            Some(true),
+            "it waited for three misses in a row"
+        );
+    }
+
+    #[test]
+    fn a_backend_in_a_terminal_that_stops_answering() {
+        let _ports = ports();
+        let port = serve_once(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"service\":\"agentango\",\"status\":\"ok\"}",
+        );
+        let mut checks = 0;
+        wait_until_silent(
+            || {
+                checks += 1;
+                probe(port) == Port::Agentango
+            },
+            Duration::from_millis(20),
+        );
+        assert_eq!(checks, 1 + MISSED_ANSWERS, "it answered once, then stopped");
+    }
+
+    #[test]
     fn the_tail_of_the_log() {
         let log = std::env::temp_dir().join(format!("agentango-log-{}", std::process::id()));
         std::fs::write(&log, "one\ntwo\nthree\n").unwrap();

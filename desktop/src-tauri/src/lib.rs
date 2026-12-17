@@ -328,3 +328,38 @@ fn log_path() -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
     PathBuf::from(home).join(".agentango").join("desktop.log")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_problem_goes_in_the_fragment() {
+        let home: Url = "tauri://localhost/index.html".parse().unwrap();
+        let url = problem_url(
+            &home,
+            &Problem {
+                title: "Agentango stopped",
+                message: "It stopped & more",
+                details: "line one\nline #2",
+                action: "Start Agentango",
+            },
+        );
+        assert_eq!(url.query(), None);
+        assert_eq!(url.path(), "/index.html");
+        let read: Vec<(String, String)> = Url::parse(&format!("x:?{}", url.fragment().unwrap()))
+            .unwrap()
+            .query_pairs()
+            .into_owned()
+            .collect();
+        assert_eq!(
+            read,
+            [
+                ("title".into(), "Agentango stopped".into()),
+                ("message".into(), "It stopped & more".into()),
+                ("details".into(), "line one\nline #2".into()),
+                ("action".into(), "Start Agentango".into()),
+            ]
+        );
+    }
+}
