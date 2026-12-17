@@ -25,7 +25,8 @@ export function AgentNode({ id, data, selected }: NodeProps<AgentNodeType>) {
   const StatusIcon = statusIcons[data.status];
   const state = presentAgentState(data).label;
   const model = data.modelName ?? data.model;
-  const task = currentTask(data) ?? 'Ready for a new task';
+  const current = currentTask(data);
+  const task = current ?? 'Ready for a new task';
 
   // The small card takes the same place as the whole one, so XYFlow does not notice on its own that
   // the connection points moved, and the edges would end where they were before.
@@ -54,7 +55,8 @@ export function AgentNode({ id, data, selected }: NodeProps<AgentNodeType>) {
           </span>
         </header>
         <p className="agent-task" title={task}>{task}</p>
-        <p className="agent-activity">{presentActivity(data)}</p>
+        {/* Without a task, the activity would only say again that the agent is ready. */}
+        {current !== null && <p className="agent-activity">{presentActivity(data)}</p>}
         <footer>
           <span className="agent-provider" title={[data.provider, model].filter(Boolean).join(' · ')}>
             <span className="sr-only">{data.provider}</span>
