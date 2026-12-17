@@ -1089,7 +1089,7 @@ function App() {
         ) : null;
       })()}
       {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
-      {settings && <SettingsDialog api={api} page={settings} theme={theme} notifications={notifications} onThemeChange={setTheme} onNotificationsChange={setNotifications} onStartTour={tour.start} onClose={() => setSettings(null)} />}
+      {settings && <SettingsDialog api={api} page={settings} theme={theme} notifications={notifications} onThemeChange={setTheme} onNotificationsChange={setNotifications} onClose={() => setSettings(null)} />}
       {edgeInfo?.data?.itemId && <CoordinationDialog item={items.find((item) => item.id === edgeInfo.data?.itemId)} agents={agentSummaries} onAction={(itemId, action) => { closeRelationship(); changeItem(itemId, action); }} onClose={closeRelationship} />}
       {edgeInfo?.data?.relationshipId && (() => {
         const relationship = relationships.find((candidate) => candidate.id === edgeInfo.data?.relationshipId);

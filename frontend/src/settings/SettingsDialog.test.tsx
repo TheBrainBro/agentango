@@ -14,17 +14,15 @@ const api = {
 } satisfies BrainBroApi;
 
 describe('settings', () => {
-  it('starts the interface tour again', () => {
-    const onStartTour = vi.fn();
-    render(<SettingsDialog api={api} theme="dark" notifications={defaultPreferences} onThemeChange={vi.fn()} onNotificationsChange={vi.fn()} onStartTour={onStartTour} onClose={vi.fn()} />);
+  it('opens on the appearance, without the tour, which lives in the app menu', () => {
+    render(<SettingsDialog api={api} theme="dark" notifications={defaultPreferences} onThemeChange={vi.fn()} onNotificationsChange={vi.fn()} onClose={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start tour' }));
-    expect(onStartTour).toHaveBeenCalledOnce();
     expect(screen.getByRole('group', { name: 'Appearance' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Start tour' })).toBeNull();
   });
 
   it('groups the settings in pages, and opens the one asked for', () => {
-    render(<SettingsDialog api={api} page="notifications" theme="dark" notifications={defaultPreferences} onThemeChange={vi.fn()} onNotificationsChange={vi.fn()} onStartTour={vi.fn()} onClose={vi.fn()} />);
+    render(<SettingsDialog api={api} page="notifications" theme="dark" notifications={defaultPreferences} onThemeChange={vi.fn()} onNotificationsChange={vi.fn()} onClose={vi.fn()} />);
     expect(screen.getByRole('heading', { name: 'Notifications' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Notifications' }).getAttribute('aria-current')).toBe('page');
     expect(screen.queryByRole('button', { name: 'Start tour' })).toBeNull();
