@@ -12,6 +12,7 @@ use std::sync::Mutex;
 use std::thread;
 
 use backend::{Port, Start};
+use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, RunEvent, WebviewWindow, WindowEvent};
@@ -55,18 +56,17 @@ fn menu_bar_icon(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Agentango", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Agentango", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &quit])?;
-    let mut icon = TrayIconBuilder::with_id("agentango")
+    TrayIconBuilder::with_id("agentango")
+        // The monochrome head of the brand kit: macOS tints it for light and dark menu bars.
+        .icon_templated(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
         .tooltip("Agentango")
         .menu(&menu)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => show(app),
             "quit" => app.exit(0),
             _ => {}
-        });
-    if let Some(image) = app.default_window_icon() {
-        icon = icon.icon(image.clone());
-    }
-    icon.build(app)?;
+        })
+        .build(app)?;
     Ok(())
 }
 
