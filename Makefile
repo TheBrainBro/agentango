@@ -37,6 +37,7 @@ backend/.venv/.installed: backend/requirements.lock
 # from here, so update the code as before: the app picks up the changes when it starts.
 DESKTOP_APP := desktop/src-tauri/target/release/bundle/macos/Agentango.app
 CARGO_PATH := $(HOME)/.cargo/bin
+LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
 desktop: desktop/node_modules/.package-lock.json
 	@[ "$$(uname)" = Darwin ] || { echo "The desktop app is only built for macOS for now." >&2; exit 1; }
@@ -45,6 +46,9 @@ desktop: desktop/node_modules/.package-lock.json
 	cd desktop && PATH="$(CARGO_PATH):$$PATH" npm run build
 	@[ -w /Applications ] || { echo "Your user cannot write to /Applications. Ask an administrator, or copy $(DESKTOP_APP) yourself." >&2; exit 1; }
 	ditto "$(DESKTOP_APP)" /Applications/Agentango.app
+	@# The version does not change between builds, so macOS would keep showing the old icon.
+	@touch /Applications/Agentango.app
+	@$(LSREGISTER) -f /Applications/Agentango.app
 	@echo "Agentango.app is in /Applications."
 
 desktop/node_modules/.package-lock.json: desktop/package-lock.json
