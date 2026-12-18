@@ -73,7 +73,7 @@ Paths after `projects/{id}/` only return data of that project.
 | `POST projects/{id}/claims/{id}/release/` | Release an issue that an agent claimed |
 | `POST projects/{id}/promotions/{id}/approve/`, `reject/` | Approve or reject a promotion that waits, with an optional `note`. Approving opens its pull request. Returns the `promotion` and a `problem` or `null`. 422 when it does not wait |
 | `POST projects/{id}/promotions/{id}/open/` | Try again to open the pull request of an approved promotion. Returns the `promotion` and a `problem` or `null` |
-| `POST projects/{id}/relationships/` | Create a [relationship that lasts](coordination.md#relationships): `kind` (`message`, `handoff` or `review`), `sourceId`, `targetId` and `instructions` |
+| `POST projects/{id}/relationships/` | Create a [relationship that lasts](coordination.md#relationships): `kind` (`message`, `handoff` or `review`), `sourceId`, `targetId` and `instructions`. A `review` turns on `newConversationPerTask` for its target |
 | `PATCH projects/{id}/relationships/{id}/` | Change its `instructions`, or pause it and resume it with `paused` |
 | `DELETE projects/{id}/relationships/{id}/` | Delete it. What it already sent goes on |
 | `GET projects/{id}/usage/` | What the agents of the project used and the last reading of each quota limit. Optional `since`: an ISO 8601 time with its time zone. See [usage](#usage) |
@@ -97,7 +97,8 @@ provider.
 
 `newConversationPerTask` (default `false`) gives each handoff or review that the agent receives a new
 conversation: its idle conversation closes first. It can change at any time, and messages are not
-affected. See [coordination.md](coordination.md).
+affected. Creating a `review` relationship turns it on for its target. See
+[coordination.md](coordination.md).
 
 An agent works in the folder of its codebase (`workspaceMode` `folder`, the default) or in its own
 branch and worktree (`worktree`). Both `workspaceMode` and `baseBranch`, the local or remote branch

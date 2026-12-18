@@ -26,6 +26,7 @@ import { RelationshipDetails } from './canvas/RelationshipDetails';
 import { defaultViewport, loadLocalCanvas, saveLocalCanvas } from './canvas/localStorage';
 import { RelationshipDialog } from './canvas/RelationshipDialog';
 import {
+  afterRelationshipCreated,
   canRepeat,
   createRelationshipEdge,
   emptyRelationshipDraft,
@@ -602,6 +603,7 @@ function App() {
     const relationship = { kind, sourceId: sender.id, targetId: target, instructions: relationshipDraft.summary.trim() };
     sendFromDialog(connection, sender.data.project, () => api.createRelationship(sender.data.project, relationship), (created) => {
       setRelationships((current) => putBack(current, [created]));
+      setNodes((current) => afterRelationshipCreated(current, created));
     });
   };
 
