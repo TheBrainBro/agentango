@@ -5,7 +5,7 @@ import type { AgentData } from '../types/canvas';
 import { fixtureAgents } from '../test/fixtures';
 import type { RuntimeEvent } from './contract';
 import { currentEntries, isVisibleEntry } from './presentation';
-import { addSendingMessage, applyHistory, applyReopenedSession, applyRuntimeEvent, applyStartedSession, approvalAction, dropSendingMessage, markApplying, markMessageUnconfirmed, pendingActions, questionAction, removeAction } from './projection';
+import { addSendingMessage, applyHistory, applyReopenedSession, applyRuntimeEvent, applyStartedSession, approvalAction, dropSendingMessage, markApplying, markMessageUnconfirmed, pendingActions, questionAction, removeAction, settleAction, showSessionStatus } from './projection';
 
 const base = {
   schemaVersion: 1 as const,
@@ -354,6 +354,28 @@ describe('actions shown before the backend confirms them', () => {
     const later = markApplying(resolved, 'approval-1', undefined);
     expect(later).toBe(resolved);
     expect(pendingActions(later).map((action) => action.id)).toEqual(['approval-2']);
+  });
+
+  it('settles a lost answer with what the backend has, not with a guess', () => {
+    const waiting = { ...data, actions: [approvalAction({ id: 'approval-1', title: 'Allow Bash?', summary: 'ls' })] };
+    const applying = markApplying(waiting, 'approval-1', 'approved');
+    // The backend resolved it, and the stream is down: it stays gone.
+    expect(pendingActions(settleAction(applying, 'approval-1', false))).toEqual([]);
+    // The backend never got it: it shows again.
+    expect(pendingActions(settleAction(applying, 'approval-1', true)).map((action) => action.id)).toEqual(['approval-1']);
+  });
+
+  it('shows a stopped or closed session at once, and takes it back only while nothing changed it', () => {
+    const working: AgentData = { ...data, sessionStatus: 'running', status: 'Working' };
+    const stopping = showSessionStatus(working, base.sessionId, 'cancelling');
+    expect(stopping).toMatchObject({ sessionStatus: 'cancelling', status: 'Working' });
+    expect(showSessionStatus(working, base.sessionId, 'cancelled')).toMatchObject({ sessionStatus: 'cancelled', status: 'Idle' });
+
+    expect(showSessionStatus(stopping, base.sessionId, 'running', 'cancelling').sessionStatus).toBe('running');
+    // Its event came first, or another session began: nothing is undone.
+    const stopped = { ...stopping, sessionStatus: 'waiting_for_input' as const };
+    expect(showSessionStatus(stopped, base.sessionId, 'running', 'cancelling')).toBe(stopped);
+    expect(showSessionStatus(stopping, 'session-2', 'running', 'cancelling')).toBe(stopping);
   });
 
   it('keeps an answered question that was not loaded, so its answer has an entry', () => {

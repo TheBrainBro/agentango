@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { CoordinationEvent } from '../runtime/contract';
 import { fixtureItem } from '../test/fixtures';
-import { applyItemEvent, isOpen, itemActions, itemEdges, itemsOf, itemsOfRelationship, itemText, mergeItem, parseArtifacts, relationshipEdges } from './items';
+import { applyItemEvent, isOpen, itemActions, itemEdges, itemsOf, itemsOfRelationship, itemText, mergeItem, parseArtifacts, relationshipEdges, showItemAction, takeBackItemAction } from './items';
 
 const base = { schemaVersion: 1 as const, eventId: 'event-1', projectId: 'Project Alpha', projectSequence: 1, sessionId: null, sequence: null, agentId: 'agent-campaign', origin: 'live' as const };
 const changed = (status: 'pending' | 'delivered', occurredAt: string): CoordinationEvent => (
@@ -86,5 +86,23 @@ describe('Coordination items', () => {
       { kind: 'other', title: '', reference: 'docs/api.md' },
       { kind: 'url', title: '', reference: 'https://example.com/1' },
     ]);
+  });
+});
+
+describe('an action on an item before the backend confirms it', () => {
+  const requested = { ...fixtureItem, status: 'requested' as const };
+
+  it('shows where the action takes it at once', () => {
+    expect(showItemAction([requested], requested.id, 'approve')[0].status).toBe('pending');
+    expect(showItemAction([requested], requested.id, 'decline')[0].status).toBe('declined');
+    const items = [requested];
+    expect(showItemAction(items, requested.id, 'deliver')).toBe(items);
+  });
+
+  it('takes it back only while nothing else changed it', () => {
+    const declined = showItemAction([requested], requested.id, 'decline');
+    expect(takeBackItemAction(declined, requested, 'decline')[0].status).toBe('requested');
+    const delivered = [{ ...requested, status: 'delivered' as const }];
+    expect(takeBackItemAction(delivered, requested, 'decline')[0].status).toBe('delivered');
   });
 });

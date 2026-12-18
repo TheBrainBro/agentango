@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/client';
-import { sendWasRefused, settle } from './sending';
+import { askAgain, sendWasRefused, settle } from './sending';
 
 describe('a message that could not be sent', () => {
   it('goes back to the composer when the backend refused it, or it was never requested', () => {
@@ -11,6 +11,11 @@ describe('a message that could not be sent', () => {
 
   it('stays when the connection failed, because the backend can have it', () => {
     expect(sendWasRefused(new TypeError('Load failed'), true)).toBe(false);
+  });
+
+  it('stays when the backend failed itself, because it can have saved it before', () => {
+    expect(sendWasRefused(new ApiError('request_failed', 'Request failed with status 500.', 500), true)).toBe(false);
+    expect(sendWasRefused(new ApiError('request_failed', 'Request failed with status 502.', 502), true)).toBe(false);
   });
 });
 
@@ -44,5 +49,21 @@ describe('a change that the interface already shows', () => {
     const outcome = { ...handlers(), done: vi.fn(() => { throw new Error('render'); }) };
     await expect(settle(async () => 'saved', outcome)).rejects.toThrow('render');
     expect(outcome.refused).not.toHaveBeenCalled();
+  });
+});
+
+describe('asking the backend again after a lost answer', () => {
+  const wait = vi.fn(async () => undefined);
+
+  it('tries until the backend answers', async () => {
+    const read = vi.fn().mockRejectedValueOnce(new TypeError('Load failed')).mockResolvedValueOnce('state');
+    await expect(askAgain(read, { attempts: 3, wait })).resolves.toBe('state');
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up without a guess when the backend never answers', async () => {
+    const read = vi.fn().mockRejectedValue(new TypeError('Load failed'));
+    await expect(askAgain(read, { attempts: 3, wait })).resolves.toBeNull();
+    expect(read).toHaveBeenCalledTimes(3);
   });
 });
