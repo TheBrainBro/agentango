@@ -33,7 +33,7 @@ import {
   type RelationshipDraft,
 } from './canvas/relationship';
 import { CoordinationDialog } from './coordination/CoordinationDialog';
-import { applyItemEvent, involves, itemEdges, itemsOfRelationship, mergeItem, parseArtifacts, relationshipEdges } from './coordination/items';
+import { applyItemEvent, involves, itemEdges, itemsOfRelationship, mergeItem, parseArtifacts, relationshipEdges, showItemAction, takeBackItemAction } from './coordination/items';
 import type { CoordinationItem, ItemAction, Relationship } from './types/coordination';
 import { Dancer } from './brand/Dancer';
 import { Logo } from './brand/Logo';
@@ -73,14 +73,15 @@ import { loadProjectOrder, saveProjectOrder, sortProjects } from './projects/ord
 import { normalizeTheme, type Theme } from './theme';
 import type { AgentAction, AgentEdge, AgentNode, AgentWorkspace, TimelineEntry } from './types/canvas';
 import { nodeFromApi, nodesFromBootstrap } from './runtime/bootstrap';
-import { addSendingMessage, applyReopenedSession, applyRuntimeEvent, applyStartedSession, dropSendingMessage, markApplying, markMessageUnconfirmed, removeAction, UNCONFIRMED_AFTER_MS } from './runtime/projection';
-import { sendWasRefused, settle, UNCERTAIN_ANSWER_MESSAGE, UNCERTAIN_CHANGE_MESSAGE, UNCERTAIN_SEND_MESSAGE } from './runtime/sending';
+import { addSendingMessage, applyReopenedSession, applyRuntimeEvent, applyStartedSession, dropSendingMessage, markApplying, markMessageUnconfirmed, removeAction, settleAction, showSessionStatus, UNCONFIRMED_AFTER_MS } from './runtime/projection';
+import { askAgain, isRefusal, sendWasRefused, settle, UNCERTAIN_ANSWER_MESSAGE, UNCERTAIN_CHANGE_MESSAGE, UNCERTAIN_SEND_MESSAGE } from './runtime/sending';
 import { agentRemains, putBack, removedAgent, type RemovedAgent } from './agents/removal';
 import { useMissingHistory } from './runtime/useMissingHistory';
 import { PreferenceChanges } from './runtime/PreferenceChanges';
 import { isReady, selectedAfterCheck } from './agents/providers';
 import { useProviders } from './agents/useProviders';
-import { findModel, preferencesOf, type AgentPreferences } from './preferences/preferences';
+import { findModel, preferencesOf, samePreferences, type AgentPreferences } from './preferences/preferences';
+import type { RuntimeStatus } from './runtime/contract';
 import { RemoteRuntimeAdapter } from './runtime/RemoteRuntimeAdapter';
 import { messageSummary } from './runtime/presentation';
 import { isBusy, needsNewSession } from './runtime/session';
@@ -461,16 +462,40 @@ function App() {
     const kept = (await Promise.all(agents.map(currentWorkspace))).map(keptWorktree).filter((text) => text !== null);
     if (!window.confirm([`Delete ${name}${loss} permanently? Your folder and your code are not touched. This cannot be undone.`, ...kept].join('\n\n'))) return;
     setRuntimeError(null);
-    void api.deleteProject(projectId).then(() => {
-      const removed = new Set(agents.map((node) => node.id));
-      setLocalBootstraps((current) => current.filter((item) => item.project.id !== projectId));
-      setNodes((current) => current.filter((node) => node.data.project !== projectId));
-      setEdges((current) => current.filter((edge) => !removed.has(edge.source) && !removed.has(edge.target)));
-      setItems((current) => current.filter((item) => item.projectId !== projectId));
-      setRelationships((current) => current.filter((relationship) => relationship.projectId !== projectId));
-      setProject((current) => current === projectId ? ALL_PROJECTS : current);
-      setSelected((current) => current && removed.has(current) ? null : current);
-    }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+    // The project leaves at once. A refusal brings it back; a lost answer asks the backend.
+    const removed = new Set(agents.map((node) => node.id));
+    const bootstrap = localBootstraps.find((item) => item.project.id === projectId);
+    const taken = {
+      edges: edges.filter((edge) => removed.has(edge.source) || removed.has(edge.target)),
+      items: items.filter((item) => item.projectId === projectId),
+      relationships: relationships.filter((relationship) => relationship.projectId === projectId),
+    };
+    const putProjectBack = () => {
+      if (bootstrap) setLocalBootstraps((current) => current.some((item) => item.project.id === projectId) ? current : [...current, bootstrap]);
+      setNodes((current) => putBack(current, agents));
+      setEdges((current) => putBack(current, taken.edges));
+      setItems((current) => putBack(current, taken.items));
+      setRelationships((current) => putBack(current, taken.relationships));
+    };
+    setLocalBootstraps((current) => current.filter((item) => item.project.id !== projectId));
+    setNodes((current) => current.filter((node) => node.data.project !== projectId));
+    setEdges((current) => current.filter((edge) => !removed.has(edge.source) && !removed.has(edge.target)));
+    setItems((current) => current.filter((item) => item.projectId !== projectId));
+    setRelationships((current) => current.filter((relationship) => relationship.projectId !== projectId));
+    setProject((current) => current === projectId ? ALL_PROJECTS : current);
+    setSelected((current) => current && removed.has(current) ? null : current);
+    void settle(() => api.deleteProject(projectId), {
+      refused: (error) => {
+        putProjectBack();
+        setRuntimeError(runtimeErrorMessage(error));
+      },
+      uncertain: () => {
+        setRuntimeError(UNCERTAIN_CHANGE_MESSAGE);
+        void askAgain(() => api.projects()).then((projects) => {
+          if (projects?.some((item) => item.id === projectId)) putProjectBack();
+        });
+      },
+    });
   };
 
   const reorderProjects = (order: string[]) => {
@@ -513,14 +538,20 @@ function App() {
 
   /** Asks the backend what a project has now, after a request whose answer was lost. */
   const reconcileProject = async (projectId: string): Promise<ProjectBootstrap | null> => {
-    try {
-      const bootstrap = await api.bootstrap(projectId);
-      setItems((current) => [...current.filter((item) => item.projectId !== projectId), ...bootstrap.coordination]);
-      setRelationships((current) => [...current.filter((relationship) => relationship.projectId !== projectId), ...(bootstrap.relationships ?? [])]);
-      return bootstrap;
-    } catch {
-      return null;
-    }
+    const bootstrap = await askAgain(() => api.bootstrap(projectId));
+    if (!bootstrap) return null;
+    setItems((current) => [...current.filter((item) => item.projectId !== projectId), ...bootstrap.coordination]);
+    setRelationships((current) => [...current.filter((relationship) => relationship.projectId !== projectId), ...(bootstrap.relationships ?? [])]);
+    return bootstrap;
+  };
+
+  /** Shows the status that the backend has for a session, after a request whose answer was lost. */
+  const reconcileSession = (agentId: string, projectId: string, sessionId: string, shown: RuntimeStatus) => {
+    setRuntimeError(UNCERTAIN_CHANGE_MESSAGE);
+    void reconcileProject(projectId).then((bootstrap) => {
+      const saved = bootstrap?.sessions.find((session) => session.id === sessionId);
+      if (saved) changeAgentData(agentId, (data) => showSessionStatus(data, sessionId, saved.status, shown));
+    });
   };
 
   const showUncertainChange = (projectId: string) => {
@@ -605,12 +636,18 @@ function App() {
     const target = items.find((item) => item.id === itemId);
     if (!target) return;
     setRuntimeError(null);
-    void api.changeItem(target.projectId, itemId, action)
-      .then(({ item, problem }) => {
+    setItems((current) => showItemAction(current, itemId, action));
+    void settle(() => api.changeItem(target.projectId, itemId, action), {
+      done: ({ item, problem }) => {
         setItems((current) => mergeItem(current, item));
         if (problem) setRuntimeError(`It still waits, because the agent could not start. ${problem}`);
-      })
-      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+      },
+      refused: (error) => {
+        setItems((current) => takeBackItemAction(current, target, action));
+        setRuntimeError(runtimeErrorMessage(error));
+      },
+      uncertain: () => showUncertainChange(target.projectId),
+    });
   };
 
   const createPendingRelationship = () => {
@@ -654,18 +691,40 @@ function App() {
       next: preferences,
       request: () => api.changeAgentPreferences(target.data.project, agentId, preferences),
       onRevert: show,
-    }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+      revertsOn: isRefusal,
+    }).catch((error: unknown) => {
+      if (isRefusal(error)) {
+        setRuntimeError(runtimeErrorMessage(error));
+        return;
+      }
+      // Only if nothing changed them again since.
+      reconcileAgent(target.data.project, agentId, (data, saved) => samePreferences(preferencesOf(data), preferences) ? { ...data, ...preferencesOf(saved) } : data);
+    });
+  };
+
+  /** Shows what the backend has for an agent, after a request whose answer was lost. `apply`
+   * decides what to take, so it does not undo a later change. */
+  const reconcileAgent = (projectId: string, agentId: string, apply: (data: AgentNode['data'], saved: AgentNode['data']) => AgentNode['data']) => {
+    setRuntimeError(UNCERTAIN_CHANGE_MESSAGE);
+    void reconcileProject(projectId).then((bootstrap) => {
+      const saved = bootstrap && nodesFromBootstrap(bootstrap).find((node) => node.id === agentId);
+      if (saved) changeAgentData(agentId, (data) => apply(data, saved.data));
+    });
   };
 
   const changeTaskConversations = (agentId: string, newConversationPerTask: boolean) => {
     const target = nodes.find((node) => node.id === agentId);
     if (!target) return;
-    const show = (value: boolean) => changeAgentData(agentId, (data) => ({ ...data, newConversationPerTask: value }));
+    // Only if nothing changed it again since.
+    const replace = (from: boolean, to: boolean) => changeAgentData(agentId, (data) => data.newConversationPerTask === from ? { ...data, newConversationPerTask: to } : data);
     setRuntimeError(null);
-    show(newConversationPerTask);
-    api.changeTaskConversations(target.data.project, agentId, newConversationPerTask).catch((error: unknown) => {
-      show(!newConversationPerTask);
-      setRuntimeError(runtimeErrorMessage(error));
+    changeAgentData(agentId, (data) => ({ ...data, newConversationPerTask }));
+    void settle(() => api.changeTaskConversations(target.data.project, agentId, newConversationPerTask), {
+      refused: (error) => {
+        replace(newConversationPerTask, !newConversationPerTask);
+        setRuntimeError(runtimeErrorMessage(error));
+      },
+      uncertain: () => reconcileAgent(target.data.project, agentId, (data, saved) => data.newConversationPerTask === newConversationPerTask ? { ...data, newConversationPerTask: saved.newConversationPerTask } : data),
     });
   };
 
@@ -684,13 +743,7 @@ function App() {
         replace(name, previous);
         setRuntimeError(runtimeErrorMessage(error));
       },
-      uncertain: () => {
-        setRuntimeError(UNCERTAIN_CHANGE_MESSAGE);
-        void reconcileProject(target.data.project).then((bootstrap) => {
-          const saved = bootstrap?.agents.find((agent) => agent.id === agentId);
-          if (saved) replace(name, saved.name);
-        });
-      },
+      uncertain: () => reconcileAgent(target.data.project, agentId, (data, saved) => data.name === name ? { ...data, name: saved.name } : data),
     });
   };
 
@@ -751,20 +804,29 @@ function App() {
       .finally(() => { if (starting) startingAgents.current.delete(agentId); });
   };
 
-  const stopAgent = (agentId: string) => {
+  /** Shows a session status at once, as its event would. A refusal puts back the one before, only
+   * while nothing changed it; a lost answer shows what the backend has. */
+  const changeSession = (agentId: string, to: RuntimeStatus, request: (projectId: string, sessionId: string) => Promise<void>) => {
     const target = nodes.find((node) => node.id === agentId);
     if (!target?.data.sessionId) return;
+    const { project: projectId, sessionId, sessionStatus: before } = target.data;
     setRuntimeError(null);
-    void runtime.stop({ projectId: target.data.project, sessionId: target.data.sessionId })
-      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+    changeAgentData(agentId, (data) => showSessionStatus(data, sessionId, to));
+    void settle(() => request(projectId, sessionId), {
+      refused: (error) => {
+        if (before) changeAgentData(agentId, (data) => showSessionStatus(data, sessionId, before, to));
+        setRuntimeError(runtimeErrorMessage(error));
+      },
+      uncertain: () => reconcileSession(agentId, projectId, sessionId, to),
+    });
+  };
+
+  const stopAgent = (agentId: string) => {
+    changeSession(agentId, 'cancelling', (projectId, sessionId) => runtime.stop({ projectId, sessionId }));
   };
 
   const closeConversation = (agentId: string) => {
-    const target = nodes.find((node) => node.id === agentId);
-    if (!target?.data.sessionId) return;
-    setRuntimeError(null);
-    void runtime.cancel({ projectId: target.data.project, agentId, sessionId: target.data.sessionId, commandId: crypto.randomUUID() })
-      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+    changeSession(agentId, 'cancelled', (projectId, sessionId) => runtime.cancel({ projectId, agentId, sessionId, commandId: crypto.randomUUID() }));
   };
 
   const continueConversation = async (agentId: string, sessionId: string) => {
@@ -862,9 +924,15 @@ function App() {
         showAgain();
         setRuntimeError(runtimeErrorMessage(error));
       },
+      // Shown again only if the backend says that it still waits. If the backend does not answer,
+      // it stays hidden: the stream, or the next load, says how it ended.
       uncertain: () => {
         setRuntimeError(UNCERTAIN_ANSWER_MESSAGE);
-        setTimeout(showAgain, UNCONFIRMED_AFTER_MS);
+        void reconcileProject(projectId).then((bootstrap) => {
+          if (!bootstrap) return;
+          const waiting = [...bootstrap.approvals, ...bootstrap.questions].some((pending) => pending.id === actionId && pending.status === 'pending');
+          changeAgentData(agentId, (data) => settleAction(data, actionId, waiting));
+        });
       },
     });
   };

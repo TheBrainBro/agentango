@@ -1,23 +1,28 @@
 import { ApiError } from '../api/client';
 
-/** Whether a message that failed certainly did not reach the backend: it failed before its request,
- * or the backend answered with an error. When the connection fails instead, the backend can have
- * received it, and then its event shows it: taking it back would invite the user to send it twice. */
+/** Whether a request that failed certainly did nothing: it failed before it was made, or the
+ * backend refused it (4xx). When the connection fails, or the backend fails itself (5xx), the change
+ * can have been done: taking it back would show something false and invite the user to repeat it. */
 export function sendWasRefused(error: unknown, requested: boolean): boolean {
-  return !requested || error instanceof ApiError;
+  return !requested || (error instanceof ApiError && error.status >= 400 && error.status < 500);
+}
+
+/** A request that failed after it was made, and certainly did nothing. */
+export function isRefusal(error: unknown): boolean {
+  return sendWasRefused(error, true);
 }
 
 export const UNCERTAIN_SEND_MESSAGE = 'The connection failed while the message was being sent. It can still arrive: check the conversation before you send it again.';
 
-export const UNCERTAIN_ANSWER_MESSAGE = 'The connection failed while your answer was being sent. If the agent did not get it, it asks again in a moment.';
+export const UNCERTAIN_ANSWER_MESSAGE = 'Agentango is not sure that your answer arrived. It checks, and shows the request again only if it still waits.';
 
-export const UNCERTAIN_CHANGE_MESSAGE = 'The connection failed, so Agentango is not sure that this was done. It shows what Agentango has now.';
+export const UNCERTAIN_CHANGE_MESSAGE = 'Agentango is not sure that this was done. It checks, and shows what it really has.';
 
 type OptimisticHandlers<T> = {
   done?: (value: T) => void;
   /** The backend said no, or never got it: what the interface showed has to be taken back. */
   refused: (error: unknown) => void;
-  /** The connection failed: the backend can have done it, so only the backend can say. */
+  /** The connection or the backend failed: it can have been done, so only the backend can say. */
   uncertain: (error: unknown) => void;
 };
 
@@ -28,9 +33,26 @@ export async function settle<T>(request: () => Promise<T>, { done, refused, unce
   try {
     value = await request();
   } catch (error: unknown) {
-    if (sendWasRefused(error, true)) refused(error);
+    if (isRefusal(error)) refused(error);
     else uncertain(error);
     return;
   }
   done?.(value);
+}
+
+export const RECHECK_EVERY_MS = 5_000;
+export const RECHECK_ATTEMPTS = 6;
+
+/** Asks until the backend answers, a few times, after a request whose result is not known.
+ * Resolves to `null` when it never did: then nothing is taken back on a guess. */
+export async function askAgain<T>(read: () => Promise<T>, { attempts = RECHECK_ATTEMPTS, everyMs = RECHECK_EVERY_MS, wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)) } = {}): Promise<T | null> {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (attempt > 0) await wait(everyMs);
+    try {
+      return await read();
+    } catch {
+      // It tries again.
+    }
+  }
+  return null;
 }

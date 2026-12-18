@@ -135,3 +135,26 @@ export function receivesTasks(agentId: string, relationships: Relationship[], it
   return relationships.some((relationship) => relationship.targetId === agentId && isTask(relationship.kind))
     || items.some((item) => item.recipientId === agentId && isTask(item.kind));
 }
+
+/** Where each action of the user takes an item, as the backend does it. `deliver` keeps it. */
+const statusAfter: Record<ItemAction, CoordinationStatus | null> = {
+  approve: 'pending',
+  decline: 'declined',
+  cancel: 'cancelled',
+  complete: 'completed',
+  resend: 'pending',
+  deliver: null,
+};
+
+/** Shows an action on an item before the backend confirms it. */
+export function showItemAction(items: CoordinationItem[], itemId: string, action: ItemAction): CoordinationItem[] {
+  const status = statusAfter[action];
+  if (!status) return items;
+  return items.map((item) => item.id === itemId ? { ...item, status } : item);
+}
+
+/** Takes it back, only while nothing else changed the item. */
+export function takeBackItemAction(items: CoordinationItem[], before: CoordinationItem, action: ItemAction): CoordinationItem[] {
+  const status = statusAfter[action];
+  return items.map((item) => item.id === before.id && item.status === status ? { ...item, status: before.status } : item);
+}

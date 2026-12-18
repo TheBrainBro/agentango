@@ -10,13 +10,15 @@ export class PreferenceChanges<Value> {
   }
 
   /** `current` is the value before the change. When the last change fails, `onRevert` gets the
-   * value that is really saved, which is not always the previous choice: that one can fail too. */
-  async save({ agentId, current, next, request, onRevert }: {
+   * value that is really saved, which is not always the previous choice: that one can fail too.
+   * `revertsOn` says which failures certainly saved nothing; the others are left for the caller. */
+  async save({ agentId, current, next, request, onRevert, revertsOn = () => true }: {
     agentId: string;
     current: Value;
     next: Value;
     request: () => Promise<unknown>;
     onRevert: (saved: Value) => void;
+    revertsOn?: (error: unknown) => boolean;
   }): Promise<void> {
     const entry = this.pending.get(agentId) ?? { saved: current, last: Promise.resolve() };
     const change = entry.last.catch(() => undefined).then(request).then(() => { entry.saved = next; });
@@ -25,7 +27,7 @@ export class PreferenceChanges<Value> {
     try {
       await change;
     } catch (error) {
-      if (entry.last === change) onRevert(entry.saved);
+      if (entry.last === change && revertsOn(error)) onRevert(entry.saved);
       throw error;
     } finally {
       if (entry.last === change) this.pending.delete(agentId);
