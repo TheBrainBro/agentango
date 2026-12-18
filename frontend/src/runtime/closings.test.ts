@@ -8,6 +8,8 @@ const ended = (sessionId: string, status: 'cancelled' | 'running'): StreamEvent 
   projectId: 'project-1', agentId: 'agent-1', sessionId, origin: 'live', type: 'session.status_changed', status,
 });
 
+const open = async () => true;
+
 describe('a conversation that closes while the next message is sent', () => {
   afterEach(() => { vi.useRealTimers(); });
 
@@ -15,7 +17,7 @@ describe('a conversation that closes while the next message is sent', () => {
     const closings = new SessionClosings(30_000);
     closings.begin('agent-1', 'session-1');
     const started = vi.fn();
-    const waiting = closings.closed('agent-1').then(started);
+    const waiting = closings.closed('agent-1', open).then(started);
 
     await Promise.resolve();
     closings.follow(ended('session-1', 'running'));
@@ -30,20 +32,46 @@ describe('a conversation that closes while the next message is sent', () => {
 
   it('lets it go at once when nothing closes, or the backend refused to close', async () => {
     const closings = new SessionClosings(30_000);
-    await closings.closed('agent-1');
+    await closings.closed('agent-1', open);
     closings.begin('agent-1', 'session-1');
     closings.end('session-1');
-    await closings.closed('agent-1');
+    await closings.closed('agent-1', open);
   });
 
-  it('does not wait forever for an event that never comes', async () => {
+  it('keeps waiting while the backend says that the conversation is still open', async () => {
     vi.useFakeTimers();
     const closings = new SessionClosings(30_000);
     closings.begin('agent-1', 'session-1');
-    const waiting = closings.closed('agent-1');
+    const stillOpen = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const started = vi.fn();
+    const waiting = closings.closed('agent-1', stillOpen).then(started);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(stillOpen).toHaveBeenCalledExactlyOnceWith('session-1');
+    expect(started).not.toHaveBeenCalled();
+
     await vi.advanceTimersByTimeAsync(30_000);
     await waiting;
+    expect(stillOpen).toHaveBeenCalledTimes(2);
+    expect(started).toHaveBeenCalledOnce();
     // A later message does not wait again.
-    await closings.closed('agent-1');
+    await closings.closed('agent-1', stillOpen);
+    expect(stillOpen).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops waiting when the backend does not answer, or after a few rounds', async () => {
+    vi.useFakeTimers();
+    const closings = new SessionClosings(30_000);
+    closings.begin('agent-1', 'session-1');
+    const unknown = closings.closed('agent-1', async () => null);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await unknown;
+
+    closings.begin('agent-1', 'session-1');
+    const stuck = vi.fn(open);
+    const waiting = closings.closed('agent-1', stuck, 3);
+    await vi.advanceTimersByTimeAsync(90_000);
+    await waiting;
+    expect(stuck).toHaveBeenCalledTimes(3);
   });
 });

@@ -77,6 +77,27 @@ describe('a preference change whose answer was lost, and one after it', () => {
     expect(onRevert).toHaveBeenCalledExactlyOnceWith('sonnet');
   });
 
+  it('does not take a later refusal back while nobody knows what is saved', async () => {
+    const onRevert = vi.fn();
+    const changes = new PreferenceChanges<string>();
+    const readSaved = vi.fn(async () => null);
+    await Promise.allSettled([
+      changes.save({ agentId: 'agent-1', current: 'sonnet', next: 'opus', request: lost, onRevert, revertsOn: isRefusal, readSaved }),
+      changes.save({ agentId: 'agent-1', current: 'opus', next: 'haiku', request: refused, onRevert, revertsOn: isRefusal, readSaved }),
+    ]);
+    expect(onRevert).not.toHaveBeenCalled();
+
+    // Also in a change that comes once the others ended, which a message does not wait for.
+    await expect(changes.settled('agent-1')).resolves.toBeUndefined();
+    await changes.save({ agentId: 'agent-1', current: 'haiku', next: 'sonnet', request: refused, onRevert, revertsOn: isRefusal, readSaved }).catch(() => undefined);
+    expect(onRevert).not.toHaveBeenCalled();
+
+    // Once the backend answers, it goes back to what it has.
+    readSaved.mockResolvedValueOnce('opus' as never);
+    await changes.save({ agentId: 'agent-1', current: 'sonnet', next: 'haiku', request: refused, onRevert, revertsOn: isRefusal, readSaved }).catch(() => undefined);
+    expect(onRevert).toHaveBeenCalledExactlyOnceWith('opus');
+  });
+
   it('shows nothing on a guess when the backend does not answer', async () => {
     const onRevert = vi.fn();
     const changes = new PreferenceChanges<string>();
