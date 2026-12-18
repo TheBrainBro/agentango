@@ -17,7 +17,7 @@ const agentWith = (events: string[]): AgentNode & { data: { actions: AgentAction
   },
 });
 
-const questionProps = { answerDrafts: {}, onAnswersChange: vi.fn(), onResolveQuestion: vi.fn(async () => true) };
+const questionProps = { answerDrafts: {}, onAnswersChange: vi.fn(), onResolveQuestion: vi.fn() };
 
 const conversation = (events: string[]) => (
   <AgentConversation api={fixtureAgentApi} agent={agentWith(events)} draft="" attachments={[]} onAttachmentsChange={vi.fn()} models={[]} onDraftChange={vi.fn()} onPreferencesChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} {...questionProps} />
@@ -86,13 +86,13 @@ describe('Agent conversation', () => {
     expect(terminal.compareDocumentPosition(screen.getByRole('button', { name: 'Approve' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it('disables an approval while its answer is on its way', () => {
+  it('hides an approval as soon as it is answered', () => {
     const agent = agentWith([]);
     agent.data.actions = [{ ...agent.data.actions[0], applying: 'approved' }];
     render(<AgentConversation api={fixtureAgentApi} agent={agent} draft="" attachments={[]} onAttachmentsChange={vi.fn()} models={[]} onDraftChange={vi.fn()} onPreferencesChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} {...questionProps} />);
 
-    expect(screen.getByRole('button', { name: 'Approving…' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled();
+    expect(screen.queryByRole('region', { name: 'Approval required' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
   });
 
   it('shows the reason of an approval once when there is nothing else to show', () => {
@@ -130,7 +130,7 @@ describe('Agent questions', () => {
   const base: AgentQuestion = { question: 'Which base?', header: 'Base', options: options('develop', 'main'), multiSelect: false, allowOther: true, isSecret: false };
   const checks: AgentQuestion = { ...base, question: 'Which checks?', options: options('lint', 'tests', 'build'), multiSelect: true };
 
-  function Asking({ questions, onResolve }: { questions: AgentQuestion[]; onResolve: () => Promise<boolean> }) {
+  function Asking({ questions, onResolve }: { questions: AgentQuestion[]; onResolve: () => void }) {
     const [answerDrafts, setAnswerDrafts] = useState<Record<string, AnswerDraft[]>>({});
     const agent = agentWith([]);
     agent.data.actions = [{ id: 'question-1', kind: 'question', title: '', summary: '', age: '', resolvable: true, questions }];
@@ -145,7 +145,7 @@ describe('Agent questions', () => {
   }
 
   it('sends every answer together: one option, several and a text of its own', async () => {
-    const onResolve = vi.fn(async () => false);
+    const onResolve = vi.fn();
     render(<Asking questions={[base, checks]} onResolve={onResolve} />);
     const send = screen.getByRole('button', { name: 'Send answer' });
 
@@ -160,13 +160,11 @@ describe('Agent questions', () => {
 
     fireEvent.change(screen.getAllByRole('textbox', { name: 'Your own answer' })[1], { target: { value: ' types ' } });
     fireEvent.click(send);
-    expect(send).toBeDisabled();
     expect(onResolve).toHaveBeenCalledExactlyOnceWith('question-1', { resolution: 'answered', answers: [['main'], ['lint', 'build', 'types']] });
-    await waitFor(() => expect(send).toBeEnabled());
   });
 
   it('uses a written answer instead of the option that was chosen', async () => {
-    const onResolve = vi.fn(async () => true);
+    const onResolve = vi.fn();
     render(<Asking questions={[base]} onResolve={onResolve} />);
 
     fireEvent.click(screen.getByRole('radio', { name: /develop/ }));
@@ -177,27 +175,16 @@ describe('Agent questions', () => {
     await waitFor(() => expect(onResolve).toHaveBeenCalledWith('question-1', { resolution: 'answered', answers: [['staging']] }));
   });
 
-  it('does not take a second reply while the accepted one is on its way', async () => {
-    const onResolve = vi.fn(async () => true);
-    render(<Asking questions={[base]} onResolve={onResolve} />);
+  it('hides a question as soon as it is answered', () => {
+    const agent = agentWith([]);
+    agent.data.actions = [{ id: 'question-1', kind: 'question', title: 'Question', summary: '', age: 'now', questions: [base], applying: 'skipped' }];
+    render(<AgentConversation api={fixtureAgentApi} agent={agent} draft="" attachments={[]} onAttachmentsChange={vi.fn()} models={[]} onDraftChange={vi.fn()} onPreferencesChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={vi.fn()} {...questionProps} />);
 
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Skip' })); });
-
-    expect(screen.getByRole('button', { name: 'Skipping…' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Send answer' })).toBeDisabled();
-  });
-
-  it('says that an answer is on its way', async () => {
-    render(<Asking questions={[base]} onResolve={vi.fn(() => new Promise<boolean>(() => undefined))} />);
-
-    fireEvent.click(screen.getByRole('radio', { name: /develop/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }));
-
-    expect(await screen.findByRole('button', { name: 'Answering…' })).toBeDisabled();
+    expect(screen.queryByRole('form', { name: 'Question from the agent' })).not.toBeInTheDocument();
   });
 
   it('can be skipped, or answered in the composer', async () => {
-    const onResolve = vi.fn(async () => true);
+    const onResolve = vi.fn();
     render(<Asking questions={[base]} onResolve={onResolve} />);
     expect(screen.getByPlaceholderText('Or answer in your own words...')).toBeInTheDocument();
 

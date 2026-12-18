@@ -119,10 +119,12 @@ describe('A message that the agent has not received', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('says that a message is being sent, and that it is not confirmed after a while', () => {
+  it('shows a message on its way as sent, and says only that it is not confirmed after a while', () => {
     const entry: TimelineEntry = { id: 'sending:1', type: 'user', content: 'Fix it', sending: { commandId: '1', status: 'sending' } };
     const { rerender } = render(<ol><TimelineItem entry={entry} /></ol>);
-    expect(screen.getByRole('status')).toHaveTextContent('Sending…');
+    expect(screen.getByText('Fix it')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Sending/)).not.toBeInTheDocument();
 
     rerender(<ol><TimelineItem entry={{ ...entry, sending: { commandId: '1', status: 'unconfirmed' } }} /></ol>);
     expect(screen.getByRole('status')).toHaveTextContent('Not confirmed yet');
