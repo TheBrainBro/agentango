@@ -18,7 +18,9 @@ import {
 type AgentCreationDialogProps = {
   draft: AgentDraft;
   projects: Array<{ name: string; repositories: string[] }>;
-  creationMode: 'toolbar' | 'canvas';
+  creationMode: 'toolbar' | 'canvas' | 'connection';
+  /** The agent that the new one is connected from, which keeps it in its project. */
+  connectedFrom?: string;
   providers: ApiProvider[];
   worktrees: RepositoryWorktrees | null;
   /** The agents that already work in the folder of the chosen codebase. */
@@ -37,6 +39,7 @@ export function AgentCreationDialog({
   draft,
   projects,
   creationMode,
+  connectedFrom,
   providers,
   worktrees,
   sharedWith,
@@ -63,6 +66,7 @@ export function AgentCreationDialog({
   const selectedProvider = providers.find((provider) => provider.name === draft.provider);
   const providerReady = selectedProvider !== undefined && isReady(selectedProvider);
   const codebases = selectedProject?.repositories ?? [];
+  const startsWorking = draft.instruction.trim() !== '' || draft.attachments.length > 0;
 
   const update = <Key extends keyof AgentDraft>(key: Key, value: AgentDraft[Key]) => {
     onChange({ ...draft, [key]: value });
@@ -111,9 +115,11 @@ export function AgentCreationDialog({
           <span>
             <strong id="new-agent-title">New agent</strong>
             <small>
-              {creationMode === 'canvas'
-                ? 'Create at the selected canvas position'
-                : 'Create at the center of the current view'}
+              {creationMode === 'connection' && connectedFrom
+                ? `Connected from ${connectedFrom}`
+                : creationMode === 'canvas' || creationMode === 'connection'
+                  ? 'Create at the selected canvas position'
+                  : 'Create at the center of the current view'}
             </small>
           </span>
           <button type="button" aria-label="Close" onClick={onCancel}>
@@ -127,7 +133,7 @@ export function AgentCreationDialog({
           }} />
           {errors.provider && !providerReady && <span className="field-error" role="alert">{errors.provider}</span>}
           <div className="form-field">
-            <label htmlFor="agent-instruction">What should this agent do first?</label>
+            <label htmlFor="agent-instruction">First task <span className="field-optional">(optional)</span></label>
             <div className={`task-box${images.dragging ? ' is-dropping' : ''}`} {...images.dropTarget}>
               <AttachedImages files={draft.attachments} onRemove={images.remove} />
               <textarea
@@ -138,7 +144,7 @@ export function AgentCreationDialog({
                 onKeyDown={submitWithKeys}
                 onPaste={images.paste}
                 aria-invalid={Boolean(errors.instruction)}
-                aria-describedby={errors.instruction ? 'agent-instruction-error' : undefined}
+                aria-describedby={errors.instruction ? 'agent-instruction-error' : 'agent-instruction-effect'}
                 autoFocus
                 placeholder="Review the open issues and propose what to do next"
               />
@@ -152,7 +158,11 @@ export function AgentCreationDialog({
               <span id="agent-instruction-error" className="field-error" role="alert">
                 {errors.instruction}
               </span>
-            ) : <small>Optional. Without it, the agent waits for you or for work from other agents.</small>}
+            ) : <small id="agent-instruction-effect" aria-live="polite">{startsWorking
+              ? 'The agent starts working on this as soon as it is created.'
+              : connectedFrom
+                ? `Leave it empty and the agent stays idle until ${connectedFrom} sends it work, or you write to it.`
+                : 'Leave it empty and the agent stays idle until you write to it or another agent sends it work.'}</small>}
           </div>
           <div className="form-pair">
             <div className="form-field">
@@ -170,7 +180,7 @@ export function AgentCreationDialog({
             </div>
             <div className="form-field">
               <label htmlFor="agent-project">Project</label>
-              <select ref={projectRef} id="agent-project" value={draft.project} onChange={(event) => {
+              <select ref={projectRef} id="agent-project" value={draft.project} disabled={creationMode === 'connection'} onChange={(event) => {
                 const nextProject = projects.find((project) => project.name === event.target.value);
                 onChange({ ...draft, project: event.target.value, repository: nextProject?.repositories[0] ?? '', baseBranch: '' });
               }} aria-invalid={Boolean(errors.project)} aria-describedby={errors.project ? 'agent-project-error' : undefined}>
@@ -217,7 +227,7 @@ export function AgentCreationDialog({
             <button type="button" onClick={onCancel}>Cancel</button>
             <button className="primary" type="submit" disabled={submitting}>
               <Sparkles size={15} />
-              {submitting ? 'Creating…' : 'Create agent'}
+              {submitting ? 'Creating…' : startsWorking ? 'Create and start' : 'Create agent'}
             </button>
           </div>
         </form>

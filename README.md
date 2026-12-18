@@ -31,7 +31,9 @@ development.
   and sessions that stopped with an error. On the canvas, those agents say
   `Blocked` and have a pulsing red border.
 - **Agents that work together.** Connect two agents on the canvas to send a message, a handoff or a
-  review. They can also ask for it themselves: a handoff or a review waits in Inbox until you allow it.
+  review. Drop the connection on empty canvas to create the agent it goes to. An agent created
+  without a first task stays idle until you or another agent give it work. Agents can also ask for
+  a handoff or a review themselves: it waits in Inbox until you allow it.
 - **GitHub.** The Changes tab of an agent shows the pull request of its branch, its checks and
   every file it changed, committed or not, with the diff. Agents reserve the issues they work on, so
   two of them never take the same one. It uses your `gh` login. Settings, Integrations shows whether

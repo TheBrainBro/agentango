@@ -71,7 +71,7 @@ export function AgentNode({ id, data, selected }: NodeProps<AgentNodeType>) {
       </Handle>
       <Handle type="source" position={Position.Right} isConnectableEnd={false} aria-label="Outgoing connection">
         <ArrowRight size={13} aria-hidden="true" />
-        <span className="port-hint">Drag to connect</span>
+        <span className="port-hint">Drag to an agent or to empty space</span>
       </Handle>
     </article>
   );

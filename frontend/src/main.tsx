@@ -127,7 +127,9 @@ function App() {
   const [projectOrder, setProjectOrder] = useState(loadProjectOrder);
   const [creationDraft, setCreationDraft] = useState<AgentDraft>(emptyAgentDraft);
   const [creationPosition, setCreationPosition] = useState<XYPosition | null>(null);
-  const [creationMode, setCreationMode] = useState<'toolbar' | 'canvas'>('toolbar');
+  const [creationMode, setCreationMode] = useState<'toolbar' | 'canvas' | 'connection'>('toolbar');
+  /** The agent whose connection was dropped on empty canvas, to connect it to the one being created. */
+  const [connectingFrom, setConnectingFrom] = useState<string | null>(null);
   const [settings, setSettings] = useState<SettingsPage | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [notifications, setNotifications] = useState(() => loadPreferences());
@@ -361,6 +363,13 @@ function App() {
         setMenu(null);
         setCreationDraft(emptyAgentDraft);
         setCreationPosition(null);
+        setConnectingFrom(null);
+        if (connectingFrom && nodes.some((node) => node.id === connectingFrom)) {
+          setRelationshipNotice(null);
+          setRelationshipError(null);
+          setRelationshipDraft(emptyRelationshipDraft);
+          setPendingConnection({ source: connectingFrom, target: created.id, sourceHandle: null, targetHandle: null });
+        }
         // Stay in the project on screen when the agent belongs to it.
         setProject((current) => current === bootstrap.project.id ? current : ALL_PROJECTS);
         openAgent(created.id);
@@ -377,7 +386,7 @@ function App() {
       .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
-  const openCreation = (mode: 'toolbar' | 'canvas', position: XYPosition, projectId = project) => {
+  const openCreation = (mode: 'toolbar' | 'canvas' | 'connection', position: XYPosition, projectId = project, sourceId: string | null = null) => {
     const initialProject = localBootstraps.find((item) => item.project.id === projectId) ?? localBootstraps.find((item) => item.project.id === projects[0]?.id);
     setCreationDraft({
       ...emptyAgentDraft,
@@ -388,8 +397,14 @@ function App() {
     setCreationError(null);
     setCreationMode(mode);
     setCreationPosition(position);
+    setConnectingFrom(sourceId);
     setMenu(null);
     setCreating(true);
+  };
+
+  const createConnectedAgent = (sourceId: string, position: XYPosition) => {
+    const source = nodes.find((node) => node.id === sourceId);
+    if (source) openCreation('connection', position, source.data.project, sourceId);
   };
 
   const createAgentInView = () => openCreation('toolbar', flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }));
@@ -514,6 +529,7 @@ function App() {
   const closeCreation = useCallback(() => {
     setCreating(false);
     setCreationPosition(null);
+    setConnectingFrom(null);
   }, []);
 
   const closeContextMenu = useCallback(() => setMenu(null), []);
@@ -1060,6 +1076,7 @@ function App() {
             }}
             onEdgesChange={handleEdgesChange}
             onConnect={handleConnect}
+            onConnectToNewAgent={createConnectedAgent}
             onAgentClick={openAgent}
             onEdgeClick={setEdgeInfo}
             onPaneClick={() => setMenu(null)}
@@ -1185,6 +1202,7 @@ function App() {
           draft={creationDraft}
           projects={creationProjects}
           creationMode={creationMode}
+          connectedFrom={nodes.find((node) => node.id === connectingFrom)?.data.name}
           providers={providers}
           worktrees={worktrees}
           sharedWith={sharedWith}
