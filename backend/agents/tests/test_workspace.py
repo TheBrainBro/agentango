@@ -15,8 +15,14 @@ from django.db import connection
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 
-from agents.models import Agent, Project, Repository, RuntimeStatus, Session
-from agents.runtime.service import restore_workspace, send_instruction, start_session
+from agents.models import Agent, Event, Project, Repository, RuntimeStatus, Session
+from agents.runtime.service import (
+    close_conversation,
+    close_idle_sessions,
+    restore_workspace,
+    send_instruction,
+    start_session,
+)
 from agents.services import workspace
 from agents.services.git import GitError, run_git
 from agents.services.workspace import (
@@ -391,6 +397,7 @@ class ExistingWorktreeTests(WorkspaceTestCase):
                 "uncommittedChanges": 0,
                 "problem": None,
                 "canRestore": False,
+                "kept": None,
             },
         )
         git(self.path, "switch", "--quiet", "--create", "feat/cart")
@@ -451,10 +458,14 @@ class NewConversationTests(WorkspaceTestCase):
         git(self.code, "switch", "--quiet", "main")
         return tip
 
-    def assert_stays(self, branch, head):
+    def assert_stays(self, branch, head, reason):
         self.open(new_conversation=True)
         self.assertEqual(git(self.path, "branch", "--show-current"), branch)
         self.assertEqual(git(self.path, "rev-parse", "HEAD"), head)
+        self.assertEqual(self.kept(), reason)
+
+    def kept(self):
+        return workspace_status(Agent.objects.get(id=self.agent.id))["kept"]
 
     def test_begins_from_the_base_when_the_last_work_was_merged(self):
         git(self.path, "switch", "--quiet", "--create", "feat/cart")
@@ -477,11 +488,20 @@ class NewConversationTests(WorkspaceTestCase):
     def test_keeps_the_work_that_is_not_merged_or_not_committed(self):
         git(self.path, "switch", "--quiet", "--create", "feat/cart")
         tip = commit(self.path, cart="1")
-        self.assert_stays("feat/cart", tip)
+        self.assert_stays(
+            "feat/cart",
+            tip,
+            "This conversation keeps branch feat/cart because it has commits that are not in "
+            "develop yet.",
+        )
 
         self.merge("feat/cart")
         write(self.path, {"draft": "1"})
-        self.assert_stays("feat/cart", tip)
+        self.assert_stays(
+            "feat/cart",
+            tip,
+            "This conversation keeps branch feat/cart because it has uncommitted changes.",
+        )
         self.assertEqual((self.path / "draft").read_text(), "1")
 
     def test_keeps_the_commits_that_are_only_in_the_branch_of_the_agent(self):
@@ -490,8 +510,50 @@ class NewConversationTests(WorkspaceTestCase):
         tip = commit(self.path, cart="1")
         self.merge("feat/cart")
 
-        self.assert_stays("feat/cart", tip)
+        self.assert_stays(
+            "feat/cart",
+            tip,
+            "This conversation keeps branch feat/cart because branch agentango/dev has commits "
+            "that are not in develop.",
+        )
         self.assertEqual(git(self.code, "rev-parse", "agentango/dev"), own)
+
+    def test_says_why_it_kept_the_branch_only_while_it_is_there(self):
+        git(self.path, "switch", "--quiet", "--create", "feat/cart")
+        commit(self.path, cart="1")
+        self.open(new_conversation=True)
+        self.assertIn("feat/cart", self.kept())
+        changed = Event.objects.filter(type="workspace.changed")
+        self.assertEqual(
+            changed.get().payload,
+            {
+                "branch": "feat/cart",
+                "keptReason": "This conversation keeps branch feat/cart because it has commits "
+                "that are not in develop yet.",
+            },
+        )
+        # The same reason again says nothing new.
+        self.open(new_conversation=True)
+        self.assertEqual(changed.count(), 1)
+
+        # The agent went to another branch, where the reason does not apply.
+        git(self.path, "switch", "--quiet", "--create", "feat/other")
+        self.assertIsNone(self.kept())
+        git(self.path, "switch", "--quiet", "feat/cart")
+        self.assertIsNotNone(self.kept())
+
+        # Once it is merged, the next conversation begins from the base and forgets it.
+        self.merge("feat/cart")
+        self.open(new_conversation=True)
+        self.assertEqual(git(self.path, "branch", "--show-current"), "agentango/dev")
+        self.assertIsNone(self.kept())
+        self.agent.refresh_from_db()
+        self.assertEqual((self.agent.kept_branch, self.agent.kept_reason), ("", ""))
+        self.assertEqual(changed.last().payload, {"branch": "agentango/dev", "keptReason": None})
+        # Already in its base, a new conversation has nothing to say.
+        count = changed.count()
+        self.open(new_conversation=True)
+        self.assertEqual(changed.count(), count)
 
     def test_keeps_the_worktree_when_the_base_no_longer_has_its_folder(self):
         commit(self.code, web__index="1")
@@ -769,6 +831,94 @@ class WorkspaceSessionTests(WorkspaceTestCase):
 
         self.assertEqual(git(path, "branch", "--show-current"), "agentango/dev")
         self.assertEqual(git(path, "rev-parse", "HEAD"), git(self.code, "rev-parse", "main"))
+
+    def merged_work(self):
+        """A worktree in a branch that is already merged, and an idle conversation."""
+        path = self.open()
+        git(path, "switch", "--quiet", "--create", "feat/cart")
+        commit(path, cart="1")
+        git(self.code, "merge", "--quiet", "--no-ff", "--message", "Merge", "feat/cart")
+        session = Session.objects.create(
+            project=self.project,
+            agent=self.agent,
+            provider="Codex",
+            status=RuntimeStatus.WAITING_FOR_INPUT,
+            started_at=timezone.now(),
+        )
+        return path, session
+
+    def close(self, session):
+        """New conversation, with a provider process that closes when `closed` is resolved."""
+        closed = Future()
+        self.supervisor.get.return_value = MagicMock()
+        self.supervisor.submit.return_value = closed
+        moves = []
+        # Until the end of the test: the process closes later.
+        deliveries = self.enterContext(patch("agents.runtime.service._deliveries"))
+        deliveries.submit.side_effect = lambda function, *args: moves.append((function, args))
+        close_conversation(
+            project_id=self.project.id,
+            agent_id=self.agent.id,
+            session_id=session.id,
+            command_id=uuid.uuid4(),
+        )
+        return closed, moves
+
+    def move(self, moves):
+        for function, args in moves:
+            function(*args)
+
+    def test_new_conversation_moves_the_worktree_once_its_process_closed(self):
+        path, session = self.merged_work()
+        closed, moves = self.close(session)
+        # The process is still in the folder.
+        self.assertEqual(moves, [])
+        self.assertEqual(git(path, "branch", "--show-current"), "feat/cart")
+
+        Session.objects.filter(id=session.id).update(status=RuntimeStatus.CANCELLED)
+        closed.set_result(None)
+        self.move(moves)
+
+        self.assertEqual(git(path, "branch", "--show-current"), "agentango/dev")
+        self.assertEqual(git(path, "rev-parse", "HEAD"), git(self.code, "rev-parse", "main"))
+        self.assertTrue(Event.objects.filter(type="workspace.changed").exists())
+
+    def test_new_conversation_leaves_the_worktree_to_a_conversation_that_began(self):
+        path, session = self.merged_work()
+        closed, moves = self.close(session)
+        Session.objects.filter(id=session.id).update(status=RuntimeStatus.CANCELLED)
+        Session.objects.create(
+            project=self.project,
+            agent=self.agent,
+            provider="Codex",
+            status=RuntimeStatus.RUNNING,
+            started_at=timezone.now(),
+        )
+        closed.set_result(None)
+        self.move(moves)
+
+        self.assertEqual(git(path, "branch", "--show-current"), "feat/cart")
+
+    def test_a_conversation_that_did_not_close_does_not_move_the_worktree(self):
+        path, session = self.merged_work()
+        closed, moves = self.close(session)
+        closed.set_result(None)
+        self.move(moves)
+
+        self.assertEqual(git(path, "branch", "--show-current"), "feat/cart")
+
+    def test_closing_to_remove_an_agent_does_not_move_the_worktree(self):
+        path, session = self.merged_work()
+        closed = Future()
+        closed.set_result(None)
+        self.supervisor.get.return_value = MagicMock()
+        self.supervisor.submit.return_value = closed
+
+        with patch("agents.runtime.service._deliveries") as deliveries:
+            close_idle_sessions(project_id=self.project.id, agent_id=self.agent.id)
+
+        deliveries.submit.assert_not_called()
+        self.assertEqual(git(path, "branch", "--show-current"), "feat/cart")
 
     def test_a_worktree_that_fails_does_not_start_a_session(self):
         Agent.objects.update(base_branch="gone")

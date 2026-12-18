@@ -36,6 +36,15 @@ describe('workspace of an agent', () => {
     expect(screen.getByText(/created with its first task/)).toBeInTheDocument();
   });
 
+  it('says why a new conversation kept the branch', () => {
+    const kept = 'This conversation keeps branch feat/cart because it has uncommitted changes.';
+    const { rerender } = render(<WorkspaceInfo workspace={{ ...workspace, branch: 'feat/cart', kept }} onRestore={vi.fn()} />);
+    expect(screen.getByText(kept)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    rerender(<WorkspaceInfo workspace={{ ...workspace, kept: null }} onRestore={vi.fn()} />);
+    expect(screen.queryByText(kept)).not.toBeInTheDocument();
+  });
+
   it('says what stays after deleting an agent, only when it has its own folder', () => {
     expect(keptWorktree({ name: 'Dev', workspace })).toBe(`The folder and the branch of Dev stay on your computer, with 1 uncommitted change: ${workspace.path}`);
     expect(keptWorktree({ name: 'Dev', workspace: { ...workspace, mode: 'folder' } })).toBeNull();
@@ -56,5 +65,15 @@ describe('workspace of an agent', () => {
     await act(async () => { answers[0]({ ...workspace, branch: 'old' }); answers[1]({ ...workspace, branch: 'old' }); });
 
     expect(onChange.mock.calls).toEqual([['agent-review', workspace]]);
+  });
+
+  it('asks again when the worktree of an agent moved', () => {
+    const api = { agentWorkspace: vi.fn(async () => workspace) };
+    const onChange = vi.fn();
+    const { rerender } = renderHook(({ revision }) => useAgentWorkspace(api, fixtureAgents[1], onChange, revision), { initialProps: { revision: 0 } });
+    rerender({ revision: 0 });
+    expect(api.agentWorkspace).toHaveBeenCalledTimes(1);
+    rerender({ revision: 1 });
+    expect(api.agentWorkspace).toHaveBeenCalledTimes(2);
   });
 });
