@@ -1,4 +1,6 @@
-type PendingChange<Value> = { saved: Value; last: Promise<unknown> };
+/** `known` is false while the backend may or may not have saved a change: then nothing is taken
+ * back until the backend says what it has. */
+type PendingChange<Value> = { saved: Value; known: boolean; last: Promise<unknown> };
 
 /** Saves the changes of each agent one at a time, so the last choice is the one that stays. */
 export class PreferenceChanges<Value> {
@@ -12,8 +14,8 @@ export class PreferenceChanges<Value> {
   /** `current` is the value before the change. When the last change fails, `onRevert` gets the
    * value that is really saved, which is not always the previous choice: that one can fail too.
    * `revertsOn` says which failures certainly saved nothing. After any other failure the change can
-   * be saved or not: `readSaved` asks the backend, before the next change runs, so what that one
-   * takes back is what is really saved. Then `onRevert` shows it, if no change came after. */
+   * be saved or not, and `readSaved` asks the backend before the next change runs. While nobody
+   * knows what is saved, nothing is taken back on a guess, also after a later refusal. */
   async save({ agentId, current, next, request, onRevert, revertsOn = () => true, readSaved }: {
     agentId: string;
     current: Value;
@@ -23,17 +25,20 @@ export class PreferenceChanges<Value> {
     revertsOn?: (error: unknown) => boolean;
     readSaved?: () => Promise<Value | null>;
   }): Promise<void> {
-    const entry = this.pending.get(agentId) ?? { saved: current, last: Promise.resolve() };
-    // Whether what is saved is known once this change ends.
-    let known = true;
+    const entry = this.pending.get(agentId) ?? { saved: current, known: true, last: Promise.resolve() };
     const change = entry.last.catch(() => undefined).then(request).then(
-      () => { entry.saved = next; },
+      () => {
+        entry.saved = next;
+        entry.known = true;
+      },
       async (error: unknown) => {
-        if (!revertsOn(error)) {
-          const saved = readSaved ? await readSaved().catch(() => null) : null;
-          // Without an answer, nothing is shown on a guess.
-          if (saved === null) known = false;
-          else entry.saved = saved;
+        if (!revertsOn(error)) entry.known = false;
+        if (!entry.known && readSaved) {
+          const saved = await readSaved().catch(() => null);
+          if (saved !== null) {
+            entry.saved = saved;
+            entry.known = true;
+          }
         }
         throw error;
       },
@@ -43,10 +48,14 @@ export class PreferenceChanges<Value> {
     try {
       await change;
     } catch (error) {
-      if (entry.last === change && known) onRevert(entry.saved);
+      if (entry.last === change && entry.known) onRevert(entry.saved);
       throw error;
     } finally {
-      if (entry.last === change) this.pending.delete(agentId);
+      if (entry.last === change) {
+        // What is saved stays unknown for the next change, which a message no longer waits for.
+        if (entry.known) this.pending.delete(agentId);
+        else entry.last = Promise.resolve();
+      }
     }
   }
 }

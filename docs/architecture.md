@@ -457,10 +457,11 @@ nothing else changed it since, so it never undoes a later one.
 - Stop shows the agent as stopping, and New conversation closes the conversation, at once. Their
   events confirm them. The provider takes a moment to close a conversation, and the backend starts
   no other one until then, so the first message of the next conversation shows at once and its
-  request waits for that event (at most 30 seconds, `runtime/closings.ts`).
+  request waits for that event (`runtime/closings.ts`). Every 30 seconds without it, the interface
+  asks the backend, and keeps waiting while the conversation is still open, for at most 5 minutes.
 - Changes to the model, effort and approvals go one at a time. After a lost answer the interface
   reads what the backend saved before the next change runs, so a refusal of that one goes back to
-  what is really saved.
+  what is really saved. While the backend does not say, a refusal takes nothing back.
 - Sending to another agent or drawing a lasting relationship closes its dialog at once. A refusal
   opens it again with what was written, unless another one is open.
 - Renaming, archiving and deleting an agent, starting a new conversation per task, pausing or deleting a lasting relationship, acting on an item and deleting
