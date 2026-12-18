@@ -134,7 +134,8 @@ aside { overflow-y: auto; }
 /* There is no hover on a touch screen. */
 @media (hover: none) { .project-item > .menu-button > button { opacity: 1; } }
 
-.form-field input:disabled { opacity: .55; cursor: not-allowed; }
+.form-field input:disabled,
+.form-field select:disabled { opacity: .55; cursor: not-allowed; }
 
 .field-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #f0c4c4; border-radius: 9px; padding: 8px 8px 8px 12px; color: #b63e3e; font-size: 12px; }
 .field-notice button { flex: none; border: 1px solid currentColor; padding: 6px 10px; }
@@ -185,6 +186,7 @@ html[data-theme='dark'] .field-notice { border-color: #5a3238; color: #f2868a; }
 }
 
 .form-field > small { line-height: 1.45; }
+.field-optional { font-weight: 400; opacity: .6; }
 
 .field-error {
   display: flex;

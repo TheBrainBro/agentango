@@ -16,6 +16,7 @@ import { useEffect, useMemo, useRef, type MouseEvent, type ReactNode } from 'rea
 
 import type { AgentEdge, AgentNode as AgentNodeType } from '../types/canvas';
 import { AgentNode } from './AgentNode';
+import { newAgentSource, releasePoint } from './connectionDrop';
 import {
   buildProjectGroups,
   moveProjectAgents,
@@ -47,6 +48,8 @@ type AgentCanvasProps = {
   onAgentPositionsChange: (positions: Record<string, XYPosition>) => void;
   onEdgesChange: (changes: EdgeChangeset<AgentEdge>) => void;
   onConnect: (connection: Connection) => void;
+  /** A connection from this agent was dropped on empty canvas, to create the agent it goes to. */
+  onConnectToNewAgent?: (sourceId: string, position: XYPosition) => void;
   onAgentClick: (agentId: string) => void;
   onEdgeClick: (edge: AgentEdge) => void;
   onPaneClick: () => void;
@@ -76,6 +79,7 @@ export function AgentCanvas({
   onAgentPositionsChange,
   onEdgesChange,
   onConnect,
+  onConnectToNewAgent,
   onAgentClick,
   onEdgeClick,
   onPaneClick,
@@ -151,6 +155,13 @@ export function AgentCanvas({
       }}
       onEdgesChange={onEdgesChange}
       onConnect={onConnect}
+      onConnectEnd={(event, state) => {
+        if (!onConnectToNewAgent) return;
+        const point = releasePoint(event);
+        const sourceId = newAgentSource(state, document.elementFromPoint(point.x, point.y));
+        if (!sourceId) return;
+        onConnectToNewAgent(sourceId, flow.screenToFlowPosition(point));
+      }}
       connectOnClick={false}
       onNodeClick={(event, node) => {
         // A click on a connection point is an attempt to connect, not to open the agent.

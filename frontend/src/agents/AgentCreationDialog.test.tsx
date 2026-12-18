@@ -12,7 +12,7 @@ const codex = fixtureProvider({ id: 'codex', name: 'Codex', configuration: { mod
 
 const worktrees: RepositoryWorktrees = { available: true, reason: null, currentBranch: 'develop', branches: ['develop', 'main', 'org/main'], uncommittedChanges: 0 };
 
-type Workspace = { worktrees?: RepositoryWorktrees | null; sharedWith?: string[]; error?: string };
+type Workspace = { worktrees?: RepositoryWorktrees | null; sharedWith?: string[]; error?: string; creationMode?: 'toolbar' | 'canvas' | 'connection'; connectedFrom?: string };
 
 function renderDialog(initial: Partial<AgentDraft> = {}, providers: ApiProvider[] = [claude, codex], repositories = ['shop'], workspace: Workspace = {}) {
   const handlers = { onCreate: vi.fn(), onCancel: vi.fn(), onAddFolder: vi.fn() };
@@ -32,9 +32,27 @@ describe('agent creation', () => {
     expect(onAddFolder).toHaveBeenCalledOnce();
   });
 
+  it('says that an agent without a first task stays idle, and that one with it starts working', () => {
+    const { onCreate } = renderDialog({ name: 'Reviewer' });
+    const task = screen.getByLabelText('First task (optional)');
+    expect(task).toHaveAccessibleDescription('Leave it empty and the agent stays idle until you write to it or another agent sends it work.');
+    fireEvent.change(task, { target: { value: 'Review the issues' } });
+    expect(task).toHaveAccessibleDescription('The agent starts working on this as soon as it is created.');
+    fireEvent.change(task, { target: { value: '  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create agent' }));
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Reviewer', instruction: '  ' }));
+  });
+
+  it('keeps an agent connected from another one in its project, and says who will send it work', () => {
+    renderDialog({ name: 'Reviewer' }, undefined, undefined, { creationMode: 'connection', connectedFrom: 'Developer' });
+    expect(screen.getByText('Connected from Developer')).toBeInTheDocument();
+    expect(screen.getByLabelText('Project')).toBeDisabled();
+    expect(screen.getByLabelText('First task (optional)')).toHaveAccessibleDescription('Leave it empty and the agent stays idle until Developer sends it work, or you write to it.');
+  });
+
   it('creates the agent with what was chosen next to its task', () => {
     const { onCreate } = renderDialog({ name: 'Dev' });
-    const task = screen.getByLabelText('What should this agent do first?');
+    const task = screen.getByLabelText('First task (optional)');
     expect(task).toHaveFocus();
     fireEvent.change(task, { target: { value: 'Review the issues' } });
     fireEvent.click(screen.getByRole('button', { name: 'Model: Default (Opus 5.5)' }));
@@ -53,7 +71,7 @@ describe('agent creation', () => {
 
     it('attaches chosen, pasted and dropped images, and creates the agent with them', () => {
       const { onCreate } = renderDialog({ name: 'Dev' });
-      const task = screen.getByLabelText('What should this agent do first?');
+      const task = screen.getByLabelText('First task (optional)');
       const chosen = png('chosen.png');
       const pasted = png('pasted.png');
       const dropped = png('dropped.png');
@@ -63,7 +81,7 @@ describe('agent creation', () => {
       fireEvent.drop(task.closest('.task-box')!, { dataTransfer: { files: [dropped], types: ['Files'] } });
 
       expect(screen.getAllByRole('img').map((image) => image.getAttribute('alt'))).toEqual(['chosen.png', 'pasted.png', 'dropped.png']);
-      fireEvent.click(screen.getByRole('button', { name: 'Create agent' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Create and start' }));
       expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ instruction: '', attachments: [chosen, pasted, dropped] }));
     });
 
@@ -75,7 +93,7 @@ describe('agent creation', () => {
       fireEvent.change(document.querySelector<HTMLInputElement>('input[type=file]')!, { target: { files: [png('removed.png'), kept, new File(['text'], 'notes.txt', { type: 'text/plain' })] } });
       expect(screen.getByRole('alert')).toHaveTextContent('notes.txt is not a PNG, JPEG, GIF or WebP image.');
       fireEvent.click(screen.getByRole('button', { name: 'Remove removed.png' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Create agent' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Create and start' }));
       expect(onCreate).toHaveBeenLastCalledWith(expect.objectContaining({ attachments: [kept] }));
 
       fireEvent.change(document.querySelector<HTMLInputElement>('input[type=file]')!, { target: { files: tooMany } });
@@ -95,7 +113,7 @@ describe('agent creation', () => {
     const { onCreate } = renderDialog({ name: 'Dev', instruction: 'Go' }, [fixtureProvider({ available: false, reason: 'Claude Code is not installed.' })]);
     expect(screen.getByRole('radio')).toBeDisabled();
     expect(screen.getByText('Claude Code is not installed.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Create agent' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create and start' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Choose a provider that is ready.');
     expect(onCreate).not.toHaveBeenCalled();
   });
@@ -106,7 +124,7 @@ describe('agent creation', () => {
     expect(screen.getByLabelText('Start from')).toHaveValue('develop');
     expect(screen.getByText(/2 uncommitted changes, which the agent will not see/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Start from'), { target: { value: 'org/main' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create agent' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create and start' }));
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ ownWorktree: true, baseBranch: 'org/main' }));
   });
 
@@ -115,7 +133,7 @@ describe('agent creation', () => {
     const toggle = screen.getByRole('checkbox', { name: /new conversation for each task/i });
     expect(toggle).not.toBeChecked();
     fireEvent.click(toggle);
-    fireEvent.click(screen.getByRole('button', { name: 'Create agent' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create and start' }));
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ newConversationPerTask: true }));
   });
 
