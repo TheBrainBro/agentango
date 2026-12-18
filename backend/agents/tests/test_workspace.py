@@ -539,8 +539,12 @@ class NewConversationTests(WorkspaceTestCase):
         # The agent went to another branch, where the reason does not apply.
         git(self.path, "switch", "--quiet", "--create", "feat/other")
         self.assertIsNone(self.kept())
+        self.assertEqual(changed.last().payload, {"branch": "feat/other", "keptReason": None})
+        # Nor when it comes back: it was about a conversation that is over.
         git(self.path, "switch", "--quiet", "feat/cart")
-        self.assertIsNotNone(self.kept())
+        self.assertIsNone(self.kept())
+        self.assertEqual(changed.count(), 2)
+        self.open(new_conversation=True)
 
         # Once it is merged, the next conversation begins from the base and forgets it.
         self.merge("feat/cart")
