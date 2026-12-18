@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { fixtureAgents, fixtureEdges } from '../test/fixtures';
 import {
+  afterRelationshipCreated,
   createRelationshipEdge,
   describeRelationship,
   relationshipIsAnimated,
@@ -31,5 +32,13 @@ describe('agent relationships', () => {
 
   it('makes the target of a dependency the one that waits', () => {
     expect(describeRelationship('dependency', 'Developer', 'Documenter')).toBe('Documenter waits until Developer finishes.');
+  });
+
+  it('gives the target of a new review a conversation for each one', () => {
+    const relationship = { id: 'relationship-1', projectId: 'project', kind: 'review' as const, sourceId: 'agent-campaign', targetId: 'agent-review', instructions: 'Review it', paused: false, createdAt: '2026-12-18T12:00:00Z' };
+    const reviewed = afterRelationshipCreated(fixtureAgents, relationship);
+    expect(reviewed.find((node) => node.id === 'agent-review')?.data.newConversationPerTask).toBe(true);
+    expect(reviewed.find((node) => node.id === 'agent-campaign')?.data.newConversationPerTask).toBeFalsy();
+    expect(afterRelationshipCreated(fixtureAgents, { ...relationship, kind: 'handoff' })).toBe(fixtureAgents);
   });
 });

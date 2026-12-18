@@ -298,6 +298,23 @@ class RelationshipApiTests(RelationshipTestCase):
         self.assertEqual(self.client.delete(path).status_code, 204)
         self.assertFalse(Relationship.objects.exists())
 
+    def test_a_reviewer_starts_a_new_conversation_for_each_review(self):
+        other = Agent.objects.create(
+            project=self.project,
+            repository=self.recipient.repository,
+            name="Planner",
+            provider="Simulator",
+        )
+        self.assertEqual(self.create(kind="handoff", targetId=str(other.id)).status_code, 201)
+        other.refresh_from_db()
+        self.assertFalse(other.new_conversation_per_task)
+
+        self.assertEqual(self.create().status_code, 201)
+        self.recipient.refresh_from_db()
+        self.assertTrue(self.recipient.new_conversation_per_task)
+        self.sender.refresh_from_db()
+        self.assertFalse(self.sender.new_conversation_per_task)
+
     def test_rejects_what_is_not_allowed(self):
         self.create()
         _, _, stranger, _ = create_domain("Beta")
