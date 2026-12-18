@@ -102,6 +102,8 @@ export type CoordinationEvent =
   | (CoordinationEventBase & { type: 'task.released'; claimId: string; issue: number })
   // What changed of the pull request of the branch of an agent, the last time that someone looked.
   | (CoordinationEventBase & { type: 'github.pull_request.changed'; repositoryId: string; number: number; title: string; url: string; state: 'open' | 'merged' | 'closed'; previousState: 'open' | 'merged' | 'closed' | null; draft: boolean; baseBranch: string; headBranch: string; headSha: string })
+  // The worktree of the agent went back to its base, or a new conversation kept it, and why.
+  | (CoordinationEventBase & { type: 'workspace.changed'; branch: string | null; keptReason: string | null })
   | (CoordinationEventBase & { type: 'github.checks.changed'; repositoryId: string; number: number; headSha: string; state: 'passing' | 'failing' | 'pending' | 'none'; previousState: 'passing' | 'failing' | 'pending' | 'none'; failing: string[] })
   // `agentId` is the agent that asked for it, or for which the user asked.
   | (CoordinationEventBase & { type: 'promotion.requested'; promotionId: string; repositoryId: string; transitionId: string; sourceBranch: string; targetBranch: string; sourceName: string; targetName: string; requiresApproval: boolean; requestedBy: 'user' | 'agent'; summary: string; status: PromotionStatus })

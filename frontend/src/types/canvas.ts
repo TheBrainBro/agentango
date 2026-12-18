@@ -87,6 +87,8 @@ export type AgentWorkspace = {
   problem: string | null;
   /** Its folder was deleted, and it can be created again. */
   canRestore: boolean;
+  /** Why the last new conversation kept this branch instead of going back to the base. */
+  kept?: string | null;
 };
 
 export type AgentData = {

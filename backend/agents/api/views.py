@@ -61,7 +61,7 @@ from agents.models import (
 from agents.runtime import (
     agent_commands,
     apply_preferences,
-    cancel_session,
+    close_conversation,
     close_idle_sessions,
     deliver_work,
     provider_catalog,
@@ -820,7 +820,7 @@ class SessionCancelView(APIView):
         session = get_object_or_404(Session.objects.for_project(project_id), id=session_id)
         serializer = CommandSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        cancel_session(
+        close_conversation(
             project_id=project_id,
             agent_id=session.agent_id,
             session_id=session.id,

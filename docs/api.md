@@ -45,7 +45,7 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET, POST projects/{id}/agents/` | List or create agents. Filters: `status`, `repositoryId` |
 | `GET, PATCH, DELETE projects/{id}/agents/{id}/` | Read, change, rename (`name`, unique in the project), archive (`{"status": "archived"}`) or delete an agent. `DELETE` with `?deleteWorktree=true` also deletes its worktree |
 | `GET projects/{id}/agents/{id}/commands/` | What can be written after `/` in an instruction: `name`, `description`, `argumentHint` and `aliases`. Empty for a provider that is not Claude Code |
-| `GET projects/{id}/agents/{id}/workspace/` | Where the agent works now, read from Git: `mode`, `path`, `branch`, `uncommittedChanges`, `problem`, the reason why its folder cannot be used, and `canRestore`, if it can be created again |
+| `GET projects/{id}/agents/{id}/workspace/` | Where the agent works now, read from Git: `mode`, `path`, `branch`, `uncommittedChanges`, `problem`, the reason why its folder cannot be used, `canRestore`, if it can be created again, and `kept`, why the last new conversation kept the current branch instead of going back to the base, or null |
 | `POST projects/{id}/agents/{id}/claims/` | Give an issue to an agent, with `issue`. Returns 201 with the `claim` and a `warning` or `null`. See [GitHub](architecture.md#github) |
 | `POST projects/{id}/agents/{id}/github/refresh/` | Ask GitHub again for the pull request of the branch of the agent: `repository` (`fullName`, `url`, `defaultBranch`), `branch`, `pullRequest`, `checks` (`state` and `runs`), `problem` (`code` and `message`) and `checkedAt`. A change is recorded as an event, so it is a `POST` |
 | `POST projects/{id}/agents/{id}/promotions/refresh/` | Ask GitHub what each [promotion](#promotions) of the active environments would move for the codebase of the agent. A pull request of a promotion that was merged or closed is recorded as an event, so it is a `POST` |
@@ -62,7 +62,7 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET projects/{id}/attachments/{id}/` | The file of an image that the user sent |
 | `POST projects/{id}/sessions/{id}/reopen/` | Make a session that ended the current one of its agent, and close the one it had. Fails while the agent works. The session waits for the next instruction, which reconnects it |
 | `POST projects/{id}/sessions/{id}/stop/` | Stop what the agent is doing and keep the conversation. The [queued messages](#queued-messages) do not run |
-| `POST projects/{id}/sessions/{id}/cancel/` | End the conversation, with `commandId` |
+| `POST projects/{id}/sessions/{id}/cancel/` | End the conversation, with `commandId`. Once its provider closes, an agent with a worktree goes back to its base when nothing would be lost, and the project event `workspace.changed` says where it is |
 | `GET projects/{id}/events/` | Events after `afterProjectSequence`, with `nextCursor`. Filters: `agentId`, `sessionId`, `type` |
 | `GET projects/{id}/messages/` | Messages after `afterProjectSequence`, with their `status`. Filters: `agentId`, `sessionId` |
 | `GET projects/{id}/approvals/` | Approvals. Filters: `pending=true`, `agentId`, `sessionId` |

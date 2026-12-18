@@ -33,7 +33,11 @@ from agents.services.runtime_simulator import (
     start_simulated_session,
     stop_simulated_session,
 )
-from agents.services.workspace import open_workspace, restore_worktree
+from agents.services.workspace import (
+    begin_from_base_after_close,
+    open_workspace,
+    restore_worktree,
+)
 
 from .preferences import Preferences
 from .questions import QuestionReply, check_answers, recorded_answers
@@ -408,6 +412,39 @@ def restore_workspace(*, project_id, agent_id):
                 raise ValidationError({"session": reason})
     restore_worktree(agent)
     return agent
+
+
+def close_conversation(*, project_id, agent_id, session_id, command_id):
+    """End the conversation, as New conversation does. Once its provider process left the folder,
+    move the worktree to its base, so the interface stops showing the branch of the last one."""
+    future = cancel_session(
+        project_id=project_id, agent_id=agent_id, session_id=session_id, command_id=command_id
+    )
+    if future is None:
+        _deliveries.submit(_begin_from_base_after_close, project_id, agent_id, session_id)
+    else:
+        future.add_done_callback(
+            lambda _done: _deliveries.submit(
+                _begin_from_base_after_close, project_id, agent_id, session_id
+            )
+        )
+
+
+def _begin_from_base_after_close(project_id, agent_id, session_id):
+    """If the conversation did not close, its next one moves the worktree when it begins."""
+    try:
+        closed = Session.objects.filter(
+            id=session_id, project_id=project_id, status__in=TERMINAL_RUNTIME_STATUSES
+        ).exists()
+        if closed:
+            agent = Agent.objects.select_related("repository").get(
+                id=agent_id, project_id=project_id
+            )
+            begin_from_base_after_close(agent)
+    except Exception:
+        logger.exception("Could not move agent %s to its base", agent_id)
+    finally:
+        connection.close()
 
 
 def cancel_session(*, project_id, agent_id, session_id, command_id):

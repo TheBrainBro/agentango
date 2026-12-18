@@ -48,6 +48,10 @@ class Agent(models.Model):
     branch = models.CharField(max_length=255, blank=True)
     base_commit = models.CharField(max_length=64, blank=True)
     workspace_path = models.CharField(max_length=1024, blank=True)
+    # Why a new conversation did not move the worktree to its base, and the branch it stayed in.
+    # Only the event `workspace.changed` changes them.
+    kept_branch = models.CharField(max_length=255, blank=True)
+    kept_reason = models.CharField(max_length=500, blank=True)
     status = models.CharField(max_length=16, choices=AgentStatus, default=AgentStatus.IDLE)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

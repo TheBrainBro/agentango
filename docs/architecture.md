@@ -80,14 +80,22 @@ change the files of others. Changing to another branch inside the worktree is fi
 the first one, and the interface asks Git for the current one.
 
 A new conversation begins from the base again, so its Changes tab does not show the pull request
-and the changes of the last one. Before it starts, Agentango fetches the remote of the base: the one
-its local branch follows, or the only remote with a branch of the same name. It takes that remote
+and the changes of the last one. When the user clicks New conversation, the worktree moves as soon as
+the provider process of the closed conversation has ended, unless another conversation already
+began. Otherwise the first message of the next conversation moves it. Closing conversations to
+delete an agent or to change the folder of a project never moves it. Before it moves, Agentango
+fetches the remote of the base: the one its local branch follows, or the only remote with a branch
+of the same name. It takes that remote
 branch when the local one is behind it, and what Git already has when there is no connection. Then it
 moves the worktree to the first branch of the agent, created again on that commit, with the hooks off.
 It does nothing when something would be lost: changes that are not committed, commits of the current
 branch that are not in the base yet, or commits that are only in the first branch of the agent. So a
 conversation that is new only to have room in its context keeps working on its unmerged branch.
 It does nothing either when the codebase is a folder that the base no longer has.
+When something would be lost, the event `workspace.changed` records the branch that stayed (`branch`)
+and why (`keptReason`), in `Agent.kept_branch` and `Agent.kept_reason`, and the Environments tab
+says it while the worktree is still in that branch. A later move records it with a null
+`keptReason`, and the interface reads the worktree again when the event arrives.
 Reopening an earlier conversation never moves the worktree. The branch where the last conversation
 ended stays.
 

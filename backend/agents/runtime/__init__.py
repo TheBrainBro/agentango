@@ -8,6 +8,7 @@ from .registry import (
 from .service import (
     apply_preferences,
     cancel_session,
+    close_conversation,
     close_idle_sessions,
     deliver_work,
     reopen_session,
@@ -25,6 +26,7 @@ __all__ = [
     "agent_commands",
     "apply_preferences",
     "cancel_session",
+    "close_conversation",
     "close_idle_sessions",
     "deliver_work",
     "provider_adapter",
