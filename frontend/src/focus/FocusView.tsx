@@ -33,7 +33,7 @@ type FocusViewProps = {
   onDelete: (agentId: string) => void;
   onRestoreWorkspace: (agentId: string) => void;
   onResolveApproval: (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => void;
-  onResolveQuestion: (agentId: string, questionId: string, reply: QuestionReply) => Promise<boolean>;
+  onResolveQuestion: (agentId: string, questionId: string, reply: QuestionReply) => void;
   onQueuedMessage: (agentId: string, entry: TimelineEntry, action: QueuedMessageAction) => void;
 };
 

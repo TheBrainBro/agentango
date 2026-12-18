@@ -70,8 +70,8 @@ export type AgentAction = {
   resolvable?: boolean;
   tool?: ToolCall;
   questions?: AgentQuestion[];
-  /** The answer of the user to an approval, on its way to the backend. */
-  applying?: 'approved' | 'rejected';
+  /** The answer of the user, on its way to the backend. The action is hidden meanwhile. */
+  applying?: 'approved' | 'rejected' | 'answered' | 'skipped';
 };
 
 export type SessionFailure = { sessionId: string; message: string; occurredAt: string };

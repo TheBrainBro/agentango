@@ -13,16 +13,14 @@ type DeleteAgentDialogProps = {
   api: Pick<AgentangoApi, 'worktreeRemoval'>;
   /** Has to be stable. */
   onCancel: () => void;
-  /** Rejects when the agent could not be deleted. */
-  onDelete: (deleteWorktree: boolean) => Promise<void>;
+  /** Closes the dialog: the agent leaves at once, and comes back if the backend refuses. */
+  onDelete: (deleteWorktree: boolean) => void;
 };
 
 /** Asks before deleting an agent and, when it has its own folder, whether to delete it too. */
 export function DeleteAgentDialog({ agent, api, onCancel, onDelete }: DeleteAgentDialogProps) {
   const [removal, setRemoval] = useState<WorktreeRemoval | null>(null);
   const [deleteWorktree, setDeleteWorktree] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const { name, project, workspace } = agent.data;
   const path = workspace?.mode === 'worktree' ? workspace.path : null;
 
@@ -39,13 +37,7 @@ export function DeleteAgentDialog({ agent, api, onCancel, onDelete }: DeleteAgen
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (deleting) return;
-    setDeleting(true);
-    setError(null);
-    onDelete(deleteWorktree).catch((caught: unknown) => {
-      setError(caught instanceof Error ? caught.message : 'The agent could not be deleted.');
-      setDeleting(false);
-    });
+    onDelete(deleteWorktree);
   };
 
   return (
@@ -59,7 +51,7 @@ export function DeleteAgentDialog({ agent, api, onCancel, onDelete }: DeleteAgen
           {path && (
             <div className="workspace-field">
               <label className="workspace-toggle">
-                <input type="checkbox" checked={deleteWorktree} disabled={!removal?.available || deleting} aria-describedby="delete-folder-help" onChange={(event) => setDeleteWorktree(event.target.checked)} />
+                <input type="checkbox" checked={deleteWorktree} disabled={!removal?.available} aria-describedby="delete-folder-help" onChange={(event) => setDeleteWorktree(event.target.checked)} />
                 <span>
                   <strong>Also delete its folder</strong>
                   <small className="delete-path">{path}</small>
@@ -71,10 +63,9 @@ export function DeleteAgentDialog({ agent, api, onCancel, onDelete }: DeleteAgen
               )}
             </div>
           )}
-          {error && <p className="creation-error" role="alert">{error}</p>}
           <div className="dialog-actions">
             <button type="button" autoFocus onClick={onCancel}>Cancel</button>
-            <button className="danger" type="submit" disabled={deleting}><Trash2 size={15} aria-hidden="true" /> {deleting ? 'Deleting…' : 'Delete agent'}</button>
+            <button className="danger" type="submit"><Trash2 size={15} aria-hidden="true" /> Delete agent</button>
           </div>
         </form>
       </section>

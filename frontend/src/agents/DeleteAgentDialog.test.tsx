@@ -9,7 +9,7 @@ import { DeleteAgentDialog } from './DeleteAgentDialog';
 const workspace: AgentWorkspace = { mode: 'worktree', path: '/worktrees/dev', branch: 'agentango/dev', uncommittedChanges: 0, problem: null, canRestore: false };
 const clean: WorktreeRemoval = { available: true, reason: null, ignoredFiles: [], keptBranches: [] };
 
-function renderDialog(removal: WorktreeRemoval, mode: AgentWorkspace['mode'] = 'worktree', onDelete = vi.fn(async (_deleteWorktree: boolean) => undefined)) {
+function renderDialog(removal: WorktreeRemoval, mode: AgentWorkspace['mode'] = 'worktree', onDelete = vi.fn((_deleteWorktree: boolean) => undefined)) {
   const api = { worktreeRemoval: vi.fn(async () => removal) };
   const agent = { ...fixtureAgents[1], data: { ...fixtureAgents[1].data, name: 'Dev', workspace: { ...workspace, mode } } };
   render(<DeleteAgentDialog agent={agent} api={api} onCancel={vi.fn()} onDelete={onDelete} />);
@@ -48,10 +48,10 @@ describe('deleting an agent', () => {
     expect(api.worktreeRemoval).not.toHaveBeenCalled();
   });
 
-  it('shows why it failed, and can be tried again', async () => {
-    renderDialog(clean, 'folder', vi.fn(async () => { throw new Error('Stop this agent first.'); }));
+  it('deletes at once, without waiting for the backend', () => {
+    const { onDelete } = renderDialog(clean, 'folder');
     confirm();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Stop this agent first.');
-    expect(screen.getByRole('button', { name: 'Delete agent' })).toBeEnabled();
+    expect(onDelete).toHaveBeenCalledExactlyOnceWith(false);
+    expect(screen.queryByText(/Deleting/)).not.toBeInTheDocument();
   });
 });

@@ -10,7 +10,7 @@ type PendingApprovalProps = {
 };
 
 export function PendingApproval({ approval, highlighted, ref, onResolve }: PendingApprovalProps) {
-  const { tool, applying } = approval;
+  const { tool } = approval;
   return (
     <section ref={ref} className={`pending-approval ${highlighted ? 'highlighted' : ''}`} aria-label="Approval required">
       <strong>{approval.title}</strong>
@@ -20,8 +20,9 @@ export function PendingApproval({ approval, highlighted, ref, onResolve }: Pendi
         // Without a detail, the summary only repeats the description.
         : !tool?.description && <p>{approval.summary}</p>}
       <div className="pending-approval-actions">
-        <button type="button" disabled={applying !== undefined} onClick={() => onResolve('rejected')}>{applying === 'rejected' ? 'Rejecting…' : 'Reject'}</button>
-        <button type="button" className="primary" disabled={applying !== undefined} onClick={() => onResolve('approved')}>{applying === 'approved' ? 'Approving…' : 'Approve'}</button>
+        {/* The card goes away at once, and comes back only if the backend refuses the answer. */}
+        <button type="button" onClick={() => onResolve('rejected')}>Reject</button>
+        <button type="button" className="primary" onClick={() => onResolve('approved')}>Approve</button>
       </div>
     </section>
   );

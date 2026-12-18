@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
 import { currentEntries, progressLabel } from '../runtime/presentation';
+import { pendingActions } from '../runtime/projection';
 import { needsNewSession } from '../runtime/session';
 import type { AgentNode, TimelineEntry } from '../types/canvas';
 import type { AgentangoApi } from '../api/client';
@@ -30,7 +31,7 @@ type AgentConversationProps = {
   onSubmit: (instruction: string, attachments?: File[]) => void;
   onResolveApproval: (approvalId: string, resolution: 'approved' | 'rejected') => void;
   onAnswersChange: (questionId: string, drafts: AnswerDraft[]) => void;
-  onResolveQuestion: (questionId: string, reply: QuestionReply) => Promise<boolean>;
+  onResolveQuestion: (questionId: string, reply: QuestionReply) => void;
   /** For a message that the agent has not received. */
   onQueuedMessage?: (entry: TimelineEntry, action: QueuedMessageAction) => void;
 };
@@ -58,8 +59,8 @@ export function AgentConversation({
   const scrollRef = useRef<HTMLDivElement>(null);
   const highlightedRef = useRef<HTMLElement & HTMLFormElement>(null);
   const followsLatest = useRef(true);
-  const approvals = agent.data.actions?.filter((action) => action.kind === 'approval' && action.resolvable) ?? [];
-  const questions = agent.data.actions?.filter((action) => action.kind === 'question') ?? [];
+  const approvals = pendingActions(agent.data).filter((action) => action.kind === 'approval' && action.resolvable);
+  const questions = pendingActions(agent.data).filter((action) => action.kind === 'question');
   const entries = currentEntries(agent.data);
   // The messages that wait go below what the agent is doing, because they come after it.
   const visibleEntries = entries.filter((entry) => entry.queue?.status !== 'queued');

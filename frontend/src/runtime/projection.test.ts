@@ -5,7 +5,7 @@ import type { AgentData } from '../types/canvas';
 import { fixtureAgents } from '../test/fixtures';
 import type { RuntimeEvent } from './contract';
 import { currentEntries, isVisibleEntry } from './presentation';
-import { addSendingMessage, applyHistory, applyReopenedSession, applyRuntimeEvent, applyStartedSession, approvalAction, dropSendingMessage, markApplying, markMessageUnconfirmed, questionAction, removeAction } from './projection';
+import { addSendingMessage, applyHistory, applyReopenedSession, applyRuntimeEvent, applyStartedSession, approvalAction, dropSendingMessage, markApplying, markMessageUnconfirmed, pendingActions, questionAction, removeAction } from './projection';
 
 const base = {
   schemaVersion: 1 as const,
@@ -323,6 +323,37 @@ describe('actions shown before the backend confirms them', () => {
     expect(resolved.actions).toEqual([]);
     // Its event arrives later and changes nothing.
     expect(project(resolved, { ...base, type: 'approval.resolved', approvalId: 'approval-1', resolution: 'approved' }).actions).toEqual([]);
+  });
+
+  it('shows the first message of a conversation while its session starts', () => {
+    const idle: AgentData = { ...agent.data, sessionId: undefined, events: [] };
+    const sending = addSendingMessage(idle, 'command-1', 'Fix it');
+    // The answer that creates the session, and its first events, can come in any order.
+    const started = applyStartedSession(sending, { id: 'session-new', status: 'starting' }, 'Fix it');
+    expect(started.events.map((entry) => entry.sending?.commandId)).toEqual(['command-1']);
+    const status: RuntimeEvent = { ...base, sessionId: 'session-new', type: 'session.status_changed', status: 'running' };
+    const beforeAnswer = project(sending, status);
+    expect(beforeAnswer.events.map((entry) => entry.sending?.commandId)).toEqual(['command-1']);
+
+    const confirmed = project(beforeAnswer, { ...written('command-1'), sessionId: 'session-new' });
+    expect(confirmed.events.map((entry) => entry.id)).toEqual(['written']);
+  });
+
+  it('hides an action as soon as it is answered, and shows it again only if it still waits', () => {
+    const waiting = { ...data, actions: [approvalAction({ id: 'approval-1', title: 'Allow Bash?', summary: 'ls' }), approvalAction({ id: 'approval-2', title: 'Allow Edit?', summary: 'a.ts' })] };
+    const applying = markApplying(waiting, 'approval-1', 'approved');
+    expect(pendingActions(applying).map((action) => action.id)).toEqual(['approval-2']);
+    expect(getInboxItems([{ ...agent, data: applying }]).map((item) => item.id)).not.toContain('approval-1');
+
+    // Two answers in a row: taking back the first leaves the second hidden.
+    const both = markApplying(applying, 'approval-2', 'rejected');
+    expect(pendingActions(markApplying(both, 'approval-1', undefined)).map((action) => action.id)).toEqual(['approval-1']);
+
+    // The backend applied it but its answer was lost: its event removes it, and showing it again later changes nothing.
+    const resolved = project(applying, { ...base, type: 'approval.resolved', approvalId: 'approval-1', resolution: 'approved' });
+    const later = markApplying(resolved, 'approval-1', undefined);
+    expect(later).toBe(resolved);
+    expect(pendingActions(later).map((action) => action.id)).toEqual(['approval-2']);
   });
 
   it('keeps an answered question that was not loaded, so its answer has an entry', () => {

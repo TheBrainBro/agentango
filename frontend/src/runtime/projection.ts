@@ -31,7 +31,8 @@ export function applyRuntimeEvent(agents: AgentNode[], event: StreamEvent): Agen
 function applyEvent(current: AgentData, event: RuntimeEvent): AgentData {
   const data = { ...current, origin: event.origin, sessionId: event.sessionId };
   if (event.sessionId !== current.sessionId) {
-    data.events = [];
+    // The first message shows while the session starts, and its event replaces it.
+    data.events = data.events.filter((entry) => entry.sending);
     // A conversation that is opened again began long before this event.
     data.historyMissing = event.sequence > 1;
     // The agent still has the status of its previous session, which can be a failure.
@@ -132,7 +133,7 @@ function applyEvent(current: AgentData, event: RuntimeEvent): AgentData {
  * response that creates it, and they know better: a session can already have failed. */
 export function applyStartedSession(data: AgentData, session: Pick<RuntimeSession, 'id' | 'status'>, task: string): AgentData {
   if (data.sessionId === session.id) return { ...data, task };
-  return { ...data, task, sessionId: session.id, sessionStatus: session.status, status: 'Working', events: [], historyMissing: false, contextUsage: undefined };
+  return { ...data, task, sessionId: session.id, sessionStatus: session.status, status: 'Working', events: data.events.filter((entry) => entry.sending), historyMissing: false, contextUsage: undefined };
 }
 
 /** Shows a conversation of the history as the current one. Its event can arrive before the response
@@ -180,9 +181,16 @@ export function dropSendingMessage(data: AgentData, commandId: string): AgentDat
   return { ...data, events: data.events.filter((entry) => entry.sending?.commandId !== commandId) };
 }
 
-/** Marks an approval while its answer is on its way, or clears the mark with `undefined`. */
-export function markApplying(data: AgentData, approvalId: string, resolution: AgentAction['applying']): AgentData {
-  return { ...data, actions: data.actions?.map((action) => action.id === approvalId ? { ...action, applying: resolution } : action) };
+/** Marks an approval or question while its answer is on its way, which hides it, or shows it again
+ * with `undefined`. Only that action changes, so it never undoes what happened to the others. */
+export function markApplying(data: AgentData, actionId: string, resolution: AgentAction['applying']): AgentData {
+  if (!data.actions?.some((action) => action.id === actionId)) return data;
+  return { ...data, actions: data.actions.map((action) => action.id === actionId ? { ...action, applying: resolution } : action) };
+}
+
+/** The approvals and questions that still wait for the user: an answered one is gone at once. */
+export function pendingActions(data: Pick<AgentData, 'actions'>): AgentAction[] {
+  return data.actions?.filter((action) => !action.applying) ?? [];
 }
 
 /** An approval or question that the backend already resolved: its event confirms it later. */

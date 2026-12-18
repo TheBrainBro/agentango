@@ -41,9 +41,12 @@ export function TimelineItem({ entry, onEdit, onRemove }: { entry: TimelineEntry
         <div className="user-message">
           <span className="sr-only">{label}: </span>
           {entry.content && <p>{entry.content}</p>}
-          <div className="queued-note" role="status">
-            <span title={unconfirmed ? 'Agentango has not confirmed this message yet. It can still arrive.' : undefined}>{unconfirmed ? 'Not confirmed yet' : 'Sending…'}</span>
-          </div>
+          {/* Shown as sent: only a message that takes long says so. */}
+          {unconfirmed && (
+            <div className="queued-note" role="status">
+              <span title="Agentango has not confirmed this message yet. It can still arrive.">Not confirmed yet</span>
+            </div>
+          )}
         </div>
       </li>
     );

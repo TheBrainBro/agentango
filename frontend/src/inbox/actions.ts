@@ -1,5 +1,6 @@
 import type { Promotion } from '../api/contracts';
 import { promotionActionId } from '../promotions/state';
+import { pendingActions } from '../runtime/projection';
 import type { AgentAction, AgentNode } from '../types/canvas';
 import type { CoordinationItem } from '../types/coordination';
 
@@ -11,7 +12,7 @@ export function getInboxItems(agents: AgentNode[], items: CoordinationItem[] = [
   return agents
     .flatMap((agent) => [
       ...stoppedSessionItems(agent),
-      ...(agent.data.actions ?? []),
+      ...pendingActions(agent.data),
       ...items.filter((item) => item.senderId === agent.id && item.status === 'requested').map((item) => requestedItem(item, agent, agents)),
       ...promotions.filter((promotion) => promotion.agentId === agent.id && promotion.status === 'awaiting_approval').map((promotion) => promotionItem(promotion, agent)),
     ].map((action) => ({ ...action, agent })))

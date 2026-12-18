@@ -436,17 +436,26 @@ Vite close the stream when the backend stops. Otherwise the browser would not no
 In the backend, `services/event_stream.py` looks for new events with a short query per project,
 outside a transaction. They never mix, and a busy project does not hold back the others.
 
-The interface does not wait for the stream to show what the user did:
+The interface does not wait for the backend to show what the user did. It shows it as done, and
+tells two failures apart: when the backend answers with an error, the change is taken back; when the
+connection fails, the backend can have done it, so only the backend can say (`runtime/sending.ts`).
+A take back changes only what that action changed, so it never undoes a later one.
 
-- A message shows at once as "Sending…", and the `message.created` event with the same `commandId`
-  replaces it. After 30 seconds without it, it says "Not confirmed yet": the message can still
-  arrive, and then it replaces it all the same. If the backend refuses it, it goes back to the
-  composer. If the connection fails instead, the backend can have it: it stays as "Not confirmed yet",
-  so the user does not send it twice.
-- An approval or a question disables its buttons and says "Approving…", "Answering…" and so on
-  while its answer goes. The backend writes `approval.resolved` and
-  `question.resolved` before it replies, so a successful reply removes the card, and the event only
-  confirms it.
+- A message shows at once as sent, also the first one of a conversation while its session starts,
+  and the `message.created` event with the same `commandId` replaces it. After 30 seconds without
+  it, it says "Not confirmed yet": the message can still arrive, and then it replaces it all the
+  same. If the backend refuses it, it goes back to the composer. If the connection fails instead,
+  the backend can have it: it stays as "Not confirmed yet", so the user does not send it twice.
+- An approval or a question goes away as soon as it is answered. The backend writes
+  `approval.resolved` and `question.resolved` before it replies, so the event only confirms it. If
+  the backend refuses the answer, the card comes back with what was written. If the connection
+  fails, it stays hidden while its event can still come, and comes back after 30 seconds if none did.
+- Sending to another agent or drawing a lasting relationship closes its dialog at once. A refusal
+  opens it again with what was written, unless another one is open.
+- Renaming, archiving and deleting an agent, and pausing or deleting a lasting relationship, show
+  at once. A refusal takes them back. When the connection fails, the interface reads the project
+  again (`bootstrap/`), and brings an agent back only if the backend still has it.
+- Creating a project or an agent waits for the backend, because what comes next needs its ids.
 
 To see where an action spends its time, start the backend with `AGENTANGO_TIMING=1`. It logs how long
 each request that changes something took, and for each event sent to the stream, how long it took to
