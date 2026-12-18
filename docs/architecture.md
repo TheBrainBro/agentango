@@ -94,7 +94,8 @@ conversation that is new only to have room in its context keeps working on its u
 It does nothing either when the codebase is a folder that the base no longer has.
 When something would be lost, the event `workspace.changed` records the branch that stayed (`branch`)
 and why (`keptReason`), in `Agent.kept_branch` and `Agent.kept_reason`, and the Environments tab
-says it while the worktree is still in that branch. A later move records it with a null
+says it until the worktree leaves that branch: then `workspace.changed` clears it, so it does not
+come back with the branch. A later move records it with a null
 `keptReason`, and the interface reads the worktree again when the event arrives.
 Reopening an earlier conversation never moves the worktree. The branch where the last conversation
 ended stays.

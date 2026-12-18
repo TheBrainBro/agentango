@@ -356,8 +356,11 @@ def workspace_status(agent):
         return {**result, "problem": " ".join(error.messages)}
     except GitError as error:
         return {**result, "problem": f"Git cannot read this folder. {error}"}
-    # Only while it is still where it stayed.
-    kept = agent.kept_reason if agent.kept_reason and (branch or "") == agent.kept_branch else None
+    if agent.kept_reason and (branch or "") != agent.kept_branch:
+        # It left the branch where it stayed, so the reason no longer applies, not even if it
+        # comes back.
+        _record_kept(agent, branch, "")
+    kept = agent.kept_reason or None
     return {**result, "branch": branch, "uncommittedChanges": changes, "kept": kept}
 
 
