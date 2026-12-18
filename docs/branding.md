@@ -42,6 +42,13 @@ Rules for every provider logo:
   logo. When they forbid this use, or there are none and no source with a clear license, use the
   generic icon.
 
+## BrainBro
+
+BrainBro is the memory service Agentango connects to, made by the same maintainer. Its mascot head
+appears only next to its name in Settings (`frontend/src/settings/BrainBroLogo.tsx`), drawn from
+the simplified small app icon of the BrainBro brand kit v1.0, in its own colors and without the
+icon background.
+
 ## Adding a provider
 
 A new [adapter](adapters.md) gets the generic icon. To give it its logo, add the drawing to

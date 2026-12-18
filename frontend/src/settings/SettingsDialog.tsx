@@ -1,9 +1,10 @@
-import { Bell, Brain, Github, Moon, SlidersHorizontal, Sun, X } from 'lucide-react';
+import { Bell, Github, Moon, SlidersHorizontal, Sun, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { ProviderLogo } from '../agents/ProviderLogo';
 import type { NotificationPreferences } from '../notifications/preferences';
 import type { Theme } from '../theme';
+import { BrainBroLogo } from './BrainBroLogo';
 import { BrainBroPage } from './BrainBroPage';
 import { GitHubPage, ProviderPage, type IntegrationsApi } from './IntegrationPages';
 import { SettingsGroup } from './controls';
@@ -36,7 +37,7 @@ const groups: { label: string; pages: { id: SettingsPage; label: string; icon: R
       { id: 'github', label: 'GitHub', icon: <Github size={16} aria-hidden="true" /> },
       { id: 'claude-code', label: 'Claude Code', icon: <ProviderLogo provider="Claude Code" /> },
       { id: 'codex', label: 'Codex', icon: <ProviderLogo provider="Codex" /> },
-      { id: 'brainbro', label: 'BrainBro', icon: <Brain size={16} aria-hidden="true" /> },
+      { id: 'brainbro', label: 'BrainBro', icon: <BrainBroLogo /> },
     ],
   },
 ];
