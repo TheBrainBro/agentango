@@ -455,11 +455,15 @@ nothing else changed it since, so it never undoes a later one.
   known, it comes back only if the backend says that it still waits; while the backend does not
   answer, it stays hidden.
 - Stop shows the agent as stopping, and New conversation closes the conversation, at once. Their
-  events confirm them.
+  events confirm them. The provider takes a moment to close a conversation, and the backend starts
+  no other one until then, so the first message of the next conversation shows at once and its
+  request waits for that event (at most 30 seconds, `runtime/closings.ts`).
+- Changes to the model, effort and approvals go one at a time. After a lost answer the interface
+  reads what the backend saved before the next change runs, so a refusal of that one goes back to
+  what is really saved.
 - Sending to another agent or drawing a lasting relationship closes its dialog at once. A refusal
   opens it again with what was written, unless another one is open.
-- Renaming, archiving and deleting an agent, its model, effort and approvals, starting a new
-  conversation per task, pausing or deleting a lasting relationship, acting on an item and deleting
+- Renaming, archiving and deleting an agent, starting a new conversation per task, pausing or deleting a lasting relationship, acting on an item and deleting
   a project show at once. An agent or a project comes back only if the backend still has it.
 - Creating a project or an agent waits for the backend, because what comes next needs its ids.
 

@@ -50,3 +50,38 @@ describe('a preference change whose answer was lost', () => {
     expect(onRevert).not.toHaveBeenCalled();
   });
 });
+
+describe('a preference change whose answer was lost, and one after it', () => {
+  const lost = () => Promise.reject(new TypeError('Load failed'));
+  const refused = () => Promise.reject(new Error('Refused'));
+  const isRefusal = (error: unknown) => !(error instanceof TypeError);
+
+  it('takes the next refusal back to what the backend really saved', async () => {
+    const onRevert = vi.fn();
+    const changes = new PreferenceChanges<string>();
+    // The backend saved the first one, but its answer was lost.
+    const readSaved = vi.fn(async () => 'opus');
+    await Promise.allSettled([
+      changes.save({ agentId: 'agent-1', current: 'sonnet', next: 'opus', request: lost, onRevert, revertsOn: isRefusal, readSaved }),
+      changes.save({ agentId: 'agent-1', current: 'opus', next: 'haiku', request: refused, onRevert, revertsOn: isRefusal, readSaved }),
+    ]);
+
+    expect(onRevert).toHaveBeenCalledExactlyOnceWith('opus');
+  });
+
+  it('shows what the backend saved when it is the last change', async () => {
+    const onRevert = vi.fn();
+    const changes = new PreferenceChanges<string>();
+    await changes.save({ agentId: 'agent-1', current: 'sonnet', next: 'opus', request: lost, onRevert, revertsOn: isRefusal, readSaved: async () => 'sonnet' }).catch(() => undefined);
+
+    expect(onRevert).toHaveBeenCalledExactlyOnceWith('sonnet');
+  });
+
+  it('shows nothing on a guess when the backend does not answer', async () => {
+    const onRevert = vi.fn();
+    const changes = new PreferenceChanges<string>();
+    await changes.save({ agentId: 'agent-1', current: 'sonnet', next: 'opus', request: lost, onRevert, revertsOn: isRefusal, readSaved: async () => null }).catch(() => undefined);
+
+    expect(onRevert).not.toHaveBeenCalled();
+  });
+});

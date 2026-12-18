@@ -78,9 +78,10 @@ import { askAgain, isRefusal, sendWasRefused, settle, UNCERTAIN_ANSWER_MESSAGE, 
 import { agentRemains, putBack, removedAgent, type RemovedAgent } from './agents/removal';
 import { useMissingHistory } from './runtime/useMissingHistory';
 import { PreferenceChanges } from './runtime/PreferenceChanges';
+import { SessionClosings } from './runtime/closings';
 import { isReady, selectedAfterCheck } from './agents/providers';
 import { useProviders } from './agents/useProviders';
-import { findModel, preferencesOf, samePreferences, type AgentPreferences } from './preferences/preferences';
+import { findModel, preferencesOf, type AgentPreferences } from './preferences/preferences';
 import type { RuntimeStatus } from './runtime/contract';
 import { RemoteRuntimeAdapter } from './runtime/RemoteRuntimeAdapter';
 import { messageSummary } from './runtime/presentation';
@@ -150,6 +151,7 @@ function App() {
   const runtime = useMemo(() => new RemoteRuntimeAdapter(api, setRuntimeError), [api]);
   const flow = useReactFlow();
   const preferenceChanges = useMemo(() => new PreferenceChanges<AgentPreferences>(), []);
+  const closings = useMemo(() => new SessionClosings(UNCONFIRMED_AFTER_MS), []);
   // Agents whose new session is still being created: the node does not have it yet.
   const startingAgents = useRef(new Set<string>());
   // The connection whose dialog is open now, for a send that the backend refuses later.
@@ -281,13 +283,14 @@ function App() {
     const measure = createTimingReporter((samples) => api.reportTiming(samples));
     return runtime.subscribe(streamedProjects, (event) => {
       measure(event);
+      closings.follow(event);
       setNodes((current) => applyRuntimeEvent(current, event));
       setItems((current) => applyItemEvent(current, event));
       setPromotions((current) => applyPromotionEvent(current, event));
       if (event.type === 'usage.reported' || event.type === 'rate_limit.reported') setUsageRevision((value) => value + 1);
       if (event.type === 'workspace.changed') setWorkspaceRevision((value) => value + 1);
     });
-  }, [projectSubscriptionKey, runtime]);
+  }, [closings, projectSubscriptionKey, runtime]);
 
   useEffect(() => {
     if (localLoaded) saveLocalCanvas(nodes, edges, viewport);
@@ -692,14 +695,12 @@ function App() {
       request: () => api.changeAgentPreferences(target.data.project, agentId, preferences),
       onRevert: show,
       revertsOn: isRefusal,
-    }).catch((error: unknown) => {
-      if (isRefusal(error)) {
-        setRuntimeError(runtimeErrorMessage(error));
-        return;
-      }
-      // Only if nothing changed them again since.
-      reconcileAgent(target.data.project, agentId, (data, saved) => samePreferences(preferencesOf(data), preferences) ? { ...data, ...preferencesOf(saved) } : data);
-    });
+      readSaved: async () => {
+        const bootstrap = await reconcileProject(target.data.project);
+        const saved = bootstrap && nodesFromBootstrap(bootstrap).find((node) => node.id === agentId);
+        return saved ? preferencesOf(saved.data) : null;
+      },
+    }).catch((error: unknown) => setRuntimeError(isRefusal(error) ? runtimeErrorMessage(error) : UNCERTAIN_CHANGE_MESSAGE));
   };
 
   /** Shows what the backend has for an agent, after a request whose answer was lost. `apply`
@@ -783,6 +784,7 @@ function App() {
     void preferencesSaved.then(async () => {
       requested = true;
       if (!starting) return runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId!, commandId, instruction, attachments });
+      await closings.closed(agentId);
       const session = await runtime.start({ projectId: target.data.project, agentId, provider: target.data.provider, instruction, attachments, commandId });
       setNodes((current) => current.map((candidate) => candidate.id === agentId ? {
         ...candidate,
@@ -825,8 +827,18 @@ function App() {
     changeSession(agentId, 'cancelling', (projectId, sessionId) => runtime.stop({ projectId, sessionId }));
   };
 
+  /** Shows the conversation closed at once. The provider takes a moment to close it, and the first
+   * message of the next one waits for that (`closings`). */
   const closeConversation = (agentId: string) => {
-    changeSession(agentId, 'cancelled', (projectId, sessionId) => runtime.cancel({ projectId, agentId, sessionId, commandId: crypto.randomUUID() }));
+    changeSession(agentId, 'cancelled', (projectId, sessionId) => {
+      closings.begin(agentId, sessionId);
+      return runtime.cancel({ projectId, agentId, sessionId, commandId: crypto.randomUUID() })
+        .catch((error: unknown) => {
+          // Refused, nothing closes. Otherwise the backend may close it, and its event says when.
+          if (isRefusal(error)) closings.end(sessionId);
+          throw error;
+        });
+    });
   };
 
   const continueConversation = async (agentId: string, sessionId: string) => {
