@@ -7,7 +7,7 @@ import type {
   RelationshipData,
   RelationshipKind,
 } from '../types/canvas';
-import type { CoordinationKind } from '../types/coordination';
+import type { CoordinationKind, Relationship } from '../types/coordination';
 
 export const relationshipLabels: Record<RelationshipKind, string> = {
   message: 'Message',
@@ -124,4 +124,13 @@ export function createRelationshipEdge(
     animated: relationshipIsAnimated(draft.kind),
     data,
   };
+}
+
+/** The agents as the API left them after a lasting relationship was created: the target of a
+ * review starts a new conversation for each one, until the user turns it off. */
+export function afterRelationshipCreated(nodes: AgentNode[], relationship: Relationship): AgentNode[] {
+  if (relationship.kind !== 'review') return nodes;
+  return nodes.map((node) => node.id === relationship.targetId && !node.data.newConversationPerTask
+    ? { ...node, data: { ...node.data, newConversationPerTask: true } }
+    : node);
 }

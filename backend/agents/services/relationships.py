@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 
 from agents.models import (
+    Agent,
     AgentStatus,
     CoordinationActor,
     CoordinationItem,
@@ -37,6 +38,12 @@ def create_relationship(*, project_id, kind, source_id, target_id, instructions)
     try:
         with transaction.atomic():
             relationship.save(force_insert=True)
+            if kind == CoordinationKind.REVIEW:
+                # Each review piled onto the last one would fill its context. The user can still
+                # turn it off.
+                Agent.objects.for_project(project_id).filter(id=target_id).update(
+                    new_conversation_per_task=True
+                )
     except IntegrityError as error:
         # Two requests at once passed the check of `full_clean`.
         raise ValidationError("This relationship already exists.") from error

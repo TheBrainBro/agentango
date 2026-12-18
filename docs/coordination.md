@@ -58,7 +58,8 @@ Everything waits in the database, so closing Agentango loses nothing.
 - A **message** is read with the next turn of its agent, up to 10 in each turn. It never starts one.
 - A **handoff** or a **review** starts a turn when its agent is free, and opens a conversation if it has
   none. If the agent works, it waits until the end of the turn. They are delivered one by one, in order.
-- An agent with **New conversation for each task** (`newConversationPerTask`, off by default)
+- An agent with **New conversation for each task** (`newConversationPerTask`, off by default
+  and turned on by a new review relationship)
   gets each handoff or review in a conversation of its own. Its Handoff tab offers the setting only
   when the agent receives tasks (an arrow of handoffs or reviews points to it, or one already came) or
   has it on; the dialog that creates an agent always offers it. When the task arrives and the agent is
@@ -97,6 +98,9 @@ target when it is free.
 - Each item has a `chain`: the work that began with one message of the user. A turn that a handoff or a
   review began belongs to the chain of that item, so A to B and B to C run one after the other. Each
   relationship sends once in a chain at most, so a cycle like A to B and B to A ends.
+- Creating a `review` relationship turns on **New conversation for each task** for its target, so the
+  reviews do not pile up in one conversation. The user can turn it off again. Other kinds leave the
+  setting as it is.
 - A paused relationship sends nothing until the user resumes it.
 - Deleting it does not cancel what it already sent: the agent that received it finishes. Archiving or
   deleting one of its agents deletes it.
