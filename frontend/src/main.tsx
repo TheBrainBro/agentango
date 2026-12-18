@@ -224,7 +224,9 @@ function App() {
   const showWorkspace = useCallback((agentId: string, workspace: AgentWorkspace) => {
     setNodes((current) => current.map((node) => node.id === agentId ? { ...node, data: { ...node.data, workspace } } : node));
   }, []);
-  useAgentWorkspace(api, agent ?? (view === 'Focus' ? focusAgent : undefined), showWorkspace);
+  // Git moved the worktree of an agent: whatever agent is open asks again.
+  const [workspaceRevision, setWorkspaceRevision] = useState(0);
+  useAgentWorkspace(api, agent ?? (view === 'Focus' ? focusAgent : undefined), showWorkspace, workspaceRevision);
 
   useMissingHistory(api, nodes, setNodes, showHistoryError);
 
@@ -280,6 +282,7 @@ function App() {
       setItems((current) => applyItemEvent(current, event));
       setPromotions((current) => applyPromotionEvent(current, event));
       if (event.type === 'usage.reported' || event.type === 'rate_limit.reported') setUsageRevision((value) => value + 1);
+      if (event.type === 'workspace.changed') setWorkspaceRevision((value) => value + 1);
     });
   }, [projectSubscriptionKey, runtime]);
 
