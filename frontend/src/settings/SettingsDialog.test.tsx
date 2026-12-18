@@ -42,4 +42,12 @@ describe('settings', () => {
     expect(screen.getByRole('heading', { name: 'Codex' })).toBeTruthy();
     expect(api.providers).toHaveBeenCalled();
   });
+
+  it('shows the BrainBro logo next to BrainBro', () => {
+    render(<SettingsDialog api={api} theme="dark" notifications={defaultPreferences} onThemeChange={vi.fn()} onNotificationsChange={vi.fn()} onClose={vi.fn()} />);
+    const logo = screen.getByRole('button', { name: 'BrainBro' }).querySelector('svg.brainbro-logo');
+    expect(logo).not.toBeNull();
+    const gradients = [...logo!.querySelectorAll('radialGradient, linearGradient')].map((gradient) => gradient.id);
+    expect(new Set(gradients).size).toBe(2);
+  });
 });
