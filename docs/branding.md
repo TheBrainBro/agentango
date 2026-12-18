@@ -45,9 +45,18 @@ Rules for every provider logo:
 ## BrainBro
 
 BrainBro is the memory service Agentango connects to, made by the same maintainer. Its mascot head
-appears only next to its name in Settings (`frontend/src/settings/BrainBroLogo.tsx`), drawn from
-the simplified small app icon of the BrainBro brand kit v1.0, in its own colors and without the
-icon background.
+appears only next to its name in Settings (`frontend/src/settings/BrainBroLogo.tsx`), to say which
+service that page sets up.
+
+- **Source.** The simplified small app icon of the BrainBro brand kit v1.0
+  (`icons/app-icon-dark-small.svg`), in its own colors and without the icon background.
+- **License.** The BrainBro name, logo and mascot are copyright Carlos Lugones, all rights
+  reserved, as BrainBro's `TRADEMARKS.md` says. Agentango uses them with the owner's permission.
+  The drawing in `BrainBroLogo.tsx` is not covered by the Agentango [license](../LICENSE): the
+  rest of that file is code, under Apache-2.0.
+- **Forks.** The permission is for Agentango. A fork that is distributed under another name must
+  replace the drawing with a generic icon, unless the owner agrees, and may still name BrainBro in
+  words.
 
 ## Adding a provider
 

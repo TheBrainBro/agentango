@@ -1,8 +1,9 @@
 import { useId } from 'react';
 
 /* The BrainBro mascot head, from the simplified app icon for small sizes (≤48px) in the BrainBro
- * brand kit v1.0 (icons/app-icon-dark-small.svg), without its background. BrainBro is a product of
- * the same maintainer. */
+ * brand kit v1.0 (icons/app-icon-dark-small.svg), without its background. The drawing is copyright
+ * Carlos Lugones, all rights reserved, used in Agentango with the owner's permission, and is not
+ * covered by the Apache-2.0 license: the rest of this file is. See docs/branding.md. */
 export function BrainBroLogo({ className = 'brainbro-logo' }: { className?: string }) {
   const id = useId();
   const skull = `${id}-skull`;
