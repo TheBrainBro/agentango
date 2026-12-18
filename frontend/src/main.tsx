@@ -85,7 +85,7 @@ import { findModel, preferencesOf, type AgentPreferences } from './preferences/p
 import type { RuntimeStatus } from './runtime/contract';
 import { RemoteRuntimeAdapter } from './runtime/RemoteRuntimeAdapter';
 import { messageSummary } from './runtime/presentation';
-import { isBusy, needsNewSession } from './runtime/session';
+import { isBusy, isSessionEnded, needsNewSession } from './runtime/session';
 import { AgentangoApi } from './api/client';
 import type { ApiProvider, ProjectBootstrap, Promotion } from './api/contracts';
 import { createTimingReporter } from './api/timing';
@@ -784,7 +784,12 @@ function App() {
     void preferencesSaved.then(async () => {
       requested = true;
       if (!starting) return runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId!, commandId, instruction, attachments });
-      await closings.closed(agentId);
+      await closings.closed(agentId, async (closingId) => {
+        const bootstrap = await askAgain(() => api.bootstrap(target.data.project));
+        if (!bootstrap) return null;
+        const session = bootstrap.sessions.find((candidate) => candidate.id === closingId);
+        return session ? !isSessionEnded(session.status) : false;
+      });
       const session = await runtime.start({ projectId: target.data.project, agentId, provider: target.data.provider, instruction, attachments, commandId });
       setNodes((current) => current.map((candidate) => candidate.id === agentId ? {
         ...candidate,

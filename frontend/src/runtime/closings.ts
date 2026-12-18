@@ -30,15 +30,22 @@ export class SessionClosings {
     if (event.sessionId && event.type === 'session.status_changed' && isSessionEnded(event.status)) this.end(event.sessionId);
   }
 
-  /** Resolves once the conversation that is closing closed. It does not wait forever: after a while
-   * the backend decides, and a refusal sends the message back to the composer. */
-  closed(agentId: string): Promise<void> {
+  /** Resolves once the conversation that is closing closed. Each time its event takes long, it asks
+   * the backend (`stillOpen`), and keeps waiting while the backend says that it is open. It stops
+   * after `rounds`, or when the backend does not answer: then the backend decides, and a refusal
+   * sends the message back to the composer. */
+  async closed(agentId: string, stillOpen: (sessionId: string) => Promise<boolean | null>, rounds = 10): Promise<void> {
     const closing = this.closings.get(agentId);
-    if (!closing) return Promise.resolve();
-    const waited = new Promise<void>((resolve) => setTimeout(resolve, this.waitAtMostMs));
-    return Promise.race([closing.closed, waited]).then(() => {
-      // Once is enough: a later message does not wait again for an event that never came.
-      if (this.closings.get(agentId) === closing) this.closings.delete(agentId);
-    });
+    if (!closing) return;
+    let ended = false;
+    void closing.closed.then(() => { ended = true; });
+    for (let round = 0; round < rounds && !ended; round += 1) {
+      const waited = new Promise<void>((resolve) => setTimeout(resolve, this.waitAtMostMs));
+      await Promise.race([closing.closed, waited]);
+      if (ended) break;
+      if (await stillOpen(closing.sessionId) !== true) break;
+    }
+    // Once is enough: a later message does not wait again for an event that never came.
+    if (this.closings.get(agentId) === closing) this.closings.delete(agentId);
   }
 }
