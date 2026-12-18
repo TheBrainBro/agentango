@@ -438,24 +438,29 @@ In the backend, `services/event_stream.py` looks for new events with a short que
 outside a transaction. They never mix, and a busy project does not hold back the others.
 
 The interface does not wait for the backend to show what the user did. It shows it as done, and
-tells two failures apart: when the backend answers with an error, the change is taken back; when the
-connection fails, the backend can have done it, so only the backend can say (`runtime/sending.ts`).
-A take back changes only what that action changed, so it never undoes a later one.
+tells two failures apart (`runtime/sending.ts`): when the backend refuses the request (4xx), the
+change is taken back; when the connection fails or the backend fails itself (5xx), it can have been
+done, so the interface asks the backend again (`bootstrap/`, a few times) and shows what it has.
+It never takes back on a guess. A take back changes only what that action changed, and only while
+nothing else changed it since, so it never undoes a later one.
 
 - A message shows at once as sent, also the first one of a conversation while its session starts,
   and the `message.created` event with the same `commandId` replaces it. After 30 seconds without
   it, it says "Not confirmed yet": the message can still arrive, and then it replaces it all the
-  same. If the backend refuses it, it goes back to the composer. If the connection fails instead,
-  the backend can have it: it stays as "Not confirmed yet", so the user does not send it twice.
+  same. If the backend refuses it, it goes back to the composer. Otherwise it stays as "Not
+  confirmed yet", so the user does not send it twice.
 - An approval or a question goes away as soon as it is answered. The backend writes
   `approval.resolved` and `question.resolved` before it replies, so the event only confirms it. If
-  the backend refuses the answer, the card comes back with what was written. If the connection
-  fails, it stays hidden while its event can still come, and comes back after 30 seconds if none did.
+  the backend refuses the answer, the card comes back with what was written. If the result is not
+  known, it comes back only if the backend says that it still waits; while the backend does not
+  answer, it stays hidden.
+- Stop shows the agent as stopping, and New conversation closes the conversation, at once. Their
+  events confirm them.
 - Sending to another agent or drawing a lasting relationship closes its dialog at once. A refusal
   opens it again with what was written, unless another one is open.
-- Renaming, archiving and deleting an agent, and pausing or deleting a lasting relationship, show
-  at once. A refusal takes them back. When the connection fails, the interface reads the project
-  again (`bootstrap/`), and brings an agent back only if the backend still has it.
+- Renaming, archiving and deleting an agent, its model, effort and approvals, starting a new
+  conversation per task, pausing or deleting a lasting relationship, acting on an item and deleting
+  a project show at once. An agent or a project comes back only if the backend still has it.
 - Creating a project or an agent waits for the backend, because what comes next needs its ids.
 
 To see where an action spends its time, start the backend with `AGENTANGO_TIMING=1`. It logs how long

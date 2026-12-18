@@ -39,3 +39,14 @@ describe('Preference changes', () => {
     await expect(changes.settled('agent-1')).resolves.toBeUndefined();
   });
 });
+
+describe('a preference change whose answer was lost', () => {
+  it('is not taken back, because the backend can have saved it', async () => {
+    const onRevert = vi.fn();
+    const changes = new PreferenceChanges<string>();
+    const lost = () => Promise.reject(new TypeError('Load failed'));
+    await expect(changes.save({ agentId: 'agent-1', current: 'sonnet', next: 'opus', request: lost, onRevert, revertsOn: (error) => !(error instanceof TypeError) })).rejects.toThrow('Load failed');
+
+    expect(onRevert).not.toHaveBeenCalled();
+  });
+});

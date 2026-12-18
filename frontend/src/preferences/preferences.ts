@@ -8,6 +8,10 @@ export function preferencesOf({ model, reasoningEffort, approvalMode }: Partial<
   return { model: model ?? '', reasoningEffort: reasoningEffort ?? '', approvalMode: approvalMode ?? 'ask' };
 }
 
+export function samePreferences(left: AgentPreferences, right: AgentPreferences): boolean {
+  return left.model === right.model && left.reasoningEffort === right.reasoningEffort && left.approvalMode === right.approvalMode;
+}
+
 const effortNames: Record<string, string> = { '': 'Default effort', xhigh: 'Extra high' };
 
 export function effortName(effort: string): string {

@@ -188,6 +188,19 @@ export function markApplying(data: AgentData, actionId: string, resolution: Agen
   return { ...data, actions: data.actions.map((action) => action.id === actionId ? { ...action, applying: resolution } : action) };
 }
 
+/** Shows a session status that the user caused, before its event. With `from`, only while the
+ * session still has that status, so a later event or action is never undone. */
+export function showSessionStatus(data: AgentData, sessionId: string, to: RuntimeStatus, from?: RuntimeStatus): AgentData {
+  if (data.sessionId !== sessionId || (from !== undefined && data.sessionStatus !== from)) return data;
+  return { ...data, sessionStatus: to, status: agentStatusByRuntimeStatus[to] };
+}
+
+/** Settles a lost answer about an action with what the backend has: it is gone if the backend
+ * resolved it, and shows again only if it still waits. */
+export function settleAction(data: AgentData, actionId: string, stillWaits: boolean): AgentData {
+  return stillWaits ? markApplying(data, actionId, undefined) : removeAction(data, actionId);
+}
+
 /** The approvals and questions that still wait for the user: an answered one is gone at once. */
 export function pendingActions(data: Pick<AgentData, 'actions'>): AgentAction[] {
   return data.actions?.filter((action) => !action.applying) ?? [];
