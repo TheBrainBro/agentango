@@ -323,7 +323,7 @@ html[data-theme='dark'] :is(.environments-hint, .environments-empty, .promotion-
 .settings-nav-group { display: flex; flex-direction: column; gap: 2px; }
 .settings-nav-group > span { padding: 0 10px 4px; color: #7c718b; font-size: 11px; font-weight: 600; }
 .settings-nav button { justify-content: flex-start; padding: 7px 10px; color: #6d6379; font-size: 13px; }
-.settings-nav .provider-logo { width: 16px; height: 16px; flex: none; }
+.settings-nav .provider-logo, .settings-nav .brainbro-logo { width: 16px; height: 16px; flex: none; }
 .integration-settings { display: flex; flex-direction: column; gap: 14px; }
 .integration-settings .environments-notice { margin: 0; }
 .integration-settings .about-facts { margin: 0; }
