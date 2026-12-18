@@ -117,6 +117,8 @@ export type StartSessionInput = {
   provider: string;
   instruction: string;
   attachments?: File[];
+  /** Matches the first message with the one that this browser shows while it starts. */
+  commandId?: string;
 };
 
 export type SessionCommandInput = {

@@ -71,10 +71,11 @@ import { ProjectDialog, ProjectEditDialog, type ProjectDraft } from './projects/
 import { ALL_PROJECTS, ProjectList } from './projects/ProjectList';
 import { loadProjectOrder, saveProjectOrder, sortProjects } from './projects/order';
 import { normalizeTheme, type Theme } from './theme';
-import type { AgentEdge, AgentNode, AgentWorkspace, TimelineEntry } from './types/canvas';
+import type { AgentAction, AgentEdge, AgentNode, AgentWorkspace, TimelineEntry } from './types/canvas';
 import { nodeFromApi, nodesFromBootstrap } from './runtime/bootstrap';
 import { addSendingMessage, applyReopenedSession, applyRuntimeEvent, applyStartedSession, dropSendingMessage, markApplying, markMessageUnconfirmed, removeAction, UNCONFIRMED_AFTER_MS } from './runtime/projection';
-import { sendWasRefused, UNCERTAIN_SEND_MESSAGE } from './runtime/sending';
+import { sendWasRefused, settle, UNCERTAIN_ANSWER_MESSAGE, UNCERTAIN_CHANGE_MESSAGE, UNCERTAIN_SEND_MESSAGE } from './runtime/sending';
+import { agentRemains, putBack, removedAgent, type RemovedAgent } from './agents/removal';
 import { useMissingHistory } from './runtime/useMissingHistory';
 import { PreferenceChanges } from './runtime/PreferenceChanges';
 import { isReady, selectedAfterCheck } from './agents/providers';
@@ -105,7 +106,6 @@ function App() {
   const [items, setItems] = useState<CoordinationItem[]>([]);
   const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [relationships, setRelationships] = useState<Relationship[]>([]);
-  const [changingRelationship, setChangingRelationship] = useState(false);
   const [viewport, setViewport] = useState(defaultViewport);
   const [selected, setSelected] = useState<string | null>(initialNavigation.selectedAgentId);
   const [selectedAction, setSelectedAction] = useState<string | null>(initialNavigation.selectedActionId);
@@ -136,7 +136,6 @@ function App() {
   const [pendingConnection, setPendingConnection] = useState<Connection | null>(null);
   const [relationshipDraft, setRelationshipDraft] = useState<RelationshipDraft>(emptyRelationshipDraft);
   const [relationshipError, setRelationshipError] = useState<string | null>(null);
-  const [sendingRelationship, setSendingRelationship] = useState(false);
   const [relationshipNotice, setRelationshipNotice] = useState<string | null>(null);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -152,6 +151,9 @@ function App() {
   const preferenceChanges = useMemo(() => new PreferenceChanges<AgentPreferences>(), []);
   // Agents whose new session is still being created: the node does not have it yet.
   const startingAgents = useRef(new Set<string>());
+  // The connection whose dialog is open now, for a send that the backend refuses later.
+  const openConnection = useRef<Connection | null>(null);
+  useEffect(() => { openConnection.current = pendingConnection; }, [pendingConnection]);
   const creatingAgent = useRef(false);
 
   // New agent can be open since before the providers were known.
@@ -509,58 +511,94 @@ function App() {
     [nodes],
   );
 
-  const sendRelationship = ({ source, target }: Connection, kind: 'message' | 'handoff' | 'review') => {
-    const sender = nodes.find((node) => node.id === source);
-    if (!sender || !target || sendingRelationship) return;
-    setRelationshipError(null);
-    setSendingRelationship(true);
-    void api.sendItem(sender.data.project, { commandId: crypto.randomUUID(), kind, senderId: source, recipientId: target, content: relationshipDraft.summary.trim(), artifacts: parseArtifacts(relationshipDraft.artifacts) })
-      .then(({ item, problem }) => {
-        setItems((current) => mergeItem(current, item));
-        setPendingConnection(null);
-        setRelationshipDraft(emptyRelationshipDraft);
-        if (problem) setRuntimeError(`It was sent, but the agent could not start. ${problem}`);
-      })
-      .catch((error: unknown) => setRelationshipError(runtimeErrorMessage(error)))
-      .finally(() => setSendingRelationship(false));
+  /** Asks the backend what a project has now, after a request whose answer was lost. */
+  const reconcileProject = async (projectId: string): Promise<ProjectBootstrap | null> => {
+    try {
+      const bootstrap = await api.bootstrap(projectId);
+      setItems((current) => [...current.filter((item) => item.projectId !== projectId), ...bootstrap.coordination]);
+      setRelationships((current) => [...current.filter((relationship) => relationship.projectId !== projectId), ...(bootstrap.relationships ?? [])]);
+      return bootstrap;
+    } catch {
+      return null;
+    }
   };
 
-  const createLastingRelationship = ({ source, target }: Connection, kind: Relationship['kind']) => {
-    const sender = nodes.find((node) => node.id === source);
-    if (!sender || !target || sendingRelationship) return;
+  const showUncertainChange = (projectId: string) => {
+    setRuntimeError(UNCERTAIN_CHANGE_MESSAGE);
+    void reconcileProject(projectId);
+  };
+
+  /** The dialog closes at once. If the backend refuses, it opens again with what was written,
+   * unless the user already opened another one. */
+  const sendFromDialog = <T,>(connection: Connection, projectId: string, request: () => Promise<T>, done: (value: T) => void) => {
+    const draft = relationshipDraft;
+    setPendingConnection(null);
+    setRelationshipDraft(emptyRelationshipDraft);
     setRelationshipError(null);
-    setSendingRelationship(true);
-    void api.createRelationship(sender.data.project, { kind, sourceId: sender.id, targetId: target, instructions: relationshipDraft.summary.trim() })
-      .then((created) => {
-        setRelationships((current) => [...current, created]);
-        setPendingConnection(null);
-        setRelationshipDraft(emptyRelationshipDraft);
-      })
-      .catch((error: unknown) => setRelationshipError(runtimeErrorMessage(error)))
-      .finally(() => setSendingRelationship(false));
+    void settle(request, {
+      done,
+      refused: (error) => {
+        if (openConnection.current) {
+          setRuntimeError(runtimeErrorMessage(error));
+          return;
+        }
+        setPendingConnection(connection);
+        setRelationshipDraft(draft);
+        setRelationshipError(runtimeErrorMessage(error));
+      },
+      uncertain: () => showUncertainChange(projectId),
+    });
+  };
+
+  const sendRelationship = (connection: Connection, kind: 'message' | 'handoff' | 'review') => {
+    const { source, target } = connection;
+    const sender = nodes.find((node) => node.id === source);
+    if (!sender || !target) return;
+    const item = { commandId: crypto.randomUUID(), kind, senderId: source, recipientId: target, content: relationshipDraft.summary.trim(), artifacts: parseArtifacts(relationshipDraft.artifacts) };
+    sendFromDialog(connection, sender.data.project, () => api.sendItem(sender.data.project, item), ({ item: sent, problem }) => {
+      setItems((current) => mergeItem(current, sent));
+      if (problem) setRuntimeError(`It was sent, but the agent could not start. ${problem}`);
+    });
+  };
+
+  const createLastingRelationship = (connection: Connection, kind: Relationship['kind']) => {
+    const { source, target } = connection;
+    const sender = nodes.find((node) => node.id === source);
+    if (!sender || !target) return;
+    const relationship = { kind, sourceId: sender.id, targetId: target, instructions: relationshipDraft.summary.trim() };
+    sendFromDialog(connection, sender.data.project, () => api.createRelationship(sender.data.project, relationship), (created) => {
+      setRelationships((current) => putBack(current, [created]));
+    });
   };
 
   const pauseRelationship = (relationship: Relationship, paused: boolean) => {
     setRuntimeError(null);
-    setChangingRelationship(true);
-    void api.changeRelationship(relationship.projectId, relationship.id, { paused })
-      .then((changed) => setRelationships((current) => current.map((candidate) => candidate.id === changed.id ? changed : candidate)))
-      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)))
-      .finally(() => setChangingRelationship(false));
+    const show = (value: boolean) => setRelationships((current) => current.map((candidate) => candidate.id === relationship.id ? { ...candidate, paused: value } : candidate));
+    show(paused);
+    void settle(() => api.changeRelationship(relationship.projectId, relationship.id, { paused }), {
+      done: (changed) => setRelationships((current) => current.map((candidate) => candidate.id === changed.id ? changed : candidate)),
+      refused: (error) => {
+        // Only if nothing changed it again since.
+        setRelationships((current) => current.map((candidate) => candidate.id === relationship.id && candidate.paused === paused ? { ...candidate, paused: !paused } : candidate));
+        setRuntimeError(runtimeErrorMessage(error));
+      },
+      uncertain: () => showUncertainChange(relationship.projectId),
+    });
   };
 
   const deleteLastingRelationship = (relationship: Relationship) => {
     setRuntimeError(null);
-    setChangingRelationship(true);
-    void api.deleteRelationship(relationship.projectId, relationship.id)
-      .then(() => {
-        setRelationships((current) => current.filter((candidate) => candidate.id !== relationship.id));
-        // What it sent stays, without it.
-        setItems((current) => current.map((item) => item.relationshipId === relationship.id ? { ...item, relationshipId: null } : item));
-        setEdgeInfo(null);
-      })
-      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)))
-      .finally(() => setChangingRelationship(false));
+    setRelationships((current) => current.filter((candidate) => candidate.id !== relationship.id));
+    setEdgeInfo(null);
+    void settle(() => api.deleteRelationship(relationship.projectId, relationship.id), {
+      // What it sent stays, without it.
+      done: () => setItems((current) => current.map((item) => item.relationshipId === relationship.id ? { ...item, relationshipId: null } : item)),
+      refused: (error) => {
+        setRelationships((current) => putBack(current, [relationship]));
+        setRuntimeError(runtimeErrorMessage(error));
+      },
+      uncertain: () => showUncertainChange(relationship.projectId),
+    });
   };
 
   const changeItem = (itemId: string, action: ItemAction) => {
@@ -631,11 +669,29 @@ function App() {
     });
   };
 
+  /** The new name shows at once, and goes back only if the backend refuses it. */
   const renameAgent = async (agentId: string, name: string) => {
     const target = nodes.find((node) => node.id === agentId);
     if (!target) return;
-    const renamed = await api.renameAgent(target.data.project, agentId, name);
-    changeAgentData(agentId, (data) => ({ ...data, name: renamed.name }));
+    const previous = target.data.name;
+    setRuntimeError(null);
+    changeAgentData(agentId, (data) => ({ ...data, name }));
+    // Only if nothing renamed it again since.
+    const replace = (from: string, to: string) => changeAgentData(agentId, (data) => data.name === from ? { ...data, name: to } : data);
+    void settle(() => api.renameAgent(target.data.project, agentId, name), {
+      done: (renamed) => replace(name, renamed.name),
+      refused: (error) => {
+        replace(name, previous);
+        setRuntimeError(runtimeErrorMessage(error));
+      },
+      uncertain: () => {
+        setRuntimeError(UNCERTAIN_CHANGE_MESSAGE);
+        void reconcileProject(target.data.project).then((bootstrap) => {
+          const saved = bootstrap?.agents.find((agent) => agent.id === agentId);
+          if (saved) replace(name, saved.name);
+        });
+      },
+    });
   };
 
   const changeAgentData = (agentId: string, change: (data: AgentNode['data']) => AgentNode['data']) => {
@@ -658,31 +714,29 @@ function App() {
       return;
     }
     const preferencesSaved = preferenceChanges.settled(agentId);
-    if (needsNewSession(target.data)) {
-      if (startingAgents.current.has(agentId)) {
-        // Later, because the composer clears the draft right after this.
-        queueMicrotask(() => handleRejection(new Error('This agent is still starting. Send the message again in a moment.')));
-        return;
-      }
-      startingAgents.current.add(agentId);
-      void preferencesSaved.then(() => runtime.start({ projectId: target.data.project, agentId, provider: target.data.provider, instruction, attachments }))
-        .then((session) => setNodes((current) => current.map((candidate) => candidate.id === agentId ? {
-          ...candidate,
-          data: applyStartedSession(candidate.data, session, messageSummary(instruction, attachments)),
-        } : candidate)))
-        .catch(handleRejection)
-        .finally(() => startingAgents.current.delete(agentId));
+    const starting = needsNewSession(target.data);
+    if (starting && startingAgents.current.has(agentId)) {
+      // Later, because the composer clears the draft right after this.
+      queueMicrotask(() => handleRejection(new Error('This agent is still starting. Send the message again in a moment.')));
       return;
     }
-    // The message shows at once, and the one that the backend writes replaces it.
+    // The message shows at once as sent, also the first one of a conversation, and the one that the
+    // backend writes replaces it.
     const commandId = crypto.randomUUID();
     changeAgentData(agentId, (data) => addSendingMessage(data, commandId, instruction, attachments));
     const unconfirmed = setTimeout(() => changeAgentData(agentId, (data) => markMessageUnconfirmed(data, commandId)), UNCONFIRMED_AFTER_MS);
+    if (starting) startingAgents.current.add(agentId);
     let requested = false;
-    void preferencesSaved.then(() => {
+    void preferencesSaved.then(async () => {
       requested = true;
-      return runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId!, commandId, instruction, attachments });
+      if (!starting) return runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId!, commandId, instruction, attachments });
+      const session = await runtime.start({ projectId: target.data.project, agentId, provider: target.data.provider, instruction, attachments, commandId });
+      setNodes((current) => current.map((candidate) => candidate.id === agentId ? {
+        ...candidate,
+        data: applyStartedSession(candidate.data, session, messageSummary(instruction, attachments)),
+      } : candidate));
     })
+      // A message stays unconfirmed until its event arrives, also after the backend accepted it.
       .catch((error: unknown) => {
         clearTimeout(unconfirmed);
         if (sendWasRefused(error, requested)) {
@@ -693,7 +747,8 @@ function App() {
         // Its event can still replace it, or it can already have.
         changeAgentData(agentId, (data) => markMessageUnconfirmed(data, commandId));
         setRuntimeError(UNCERTAIN_SEND_MESSAGE);
-      });
+      })
+      .finally(() => { if (starting) startingAgents.current.delete(agentId); });
   };
 
   const stopAgent = (agentId: string) => {
@@ -736,25 +791,48 @@ function App() {
     return { ...node.data, workspace };
   };
 
-  const archiveAgent = async (agentId: string) => {
-    const target = nodes.find((node) => node.id === agentId);
-    if (!target) return;
-    setRuntimeError(null);
-    const kept = keptWorktree(await currentWorkspace(target));
-    void api.archiveAgent(target.data.project, agentId)
-      .then(() => {
-        removeAgentFromView(agentId);
-        setMessage(kept);
-      })
-      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+  const putAgentBack = ({ node, edges: agentEdges, items: agentItems, relationships: agentRelationships }: RemovedAgent) => {
+    setNodes((current) => putBack(current, [node]));
+    setEdges((current) => putBack(current, agentEdges));
+    setItems((current) => putBack(current, agentItems));
+    setRelationships((current) => putBack(current, agentRelationships));
   };
 
-  const deleteAgent = async (agentId: string, deleteWorktree: boolean) => {
+  /** The agent leaves the canvas at once. A refusal brings it back; a lost answer asks the backend,
+   * and brings it back only if the backend still has it. */
+  const removeAgent = (agentId: string, request: (projectId: string) => Promise<unknown>, done: () => void) => {
+    const removed = removedAgent(agentId, { nodes, edges, items, relationships });
+    if (!removed) return;
+    const { project: projectId } = removed.node.data;
+    setRuntimeError(null);
+    removeAgentFromView(agentId);
+    void settle(() => request(projectId), {
+      done,
+      refused: (error) => {
+        putAgentBack(removed);
+        setRuntimeError(runtimeErrorMessage(error));
+      },
+      uncertain: () => {
+        setRuntimeError(UNCERTAIN_CHANGE_MESSAGE);
+        void reconcileProject(projectId).then((bootstrap) => {
+          if (bootstrap && agentRemains(bootstrap, agentId)) putAgentBack(removed);
+          else if (bootstrap) { setRuntimeError(null); done(); }
+        });
+      },
+    });
+  };
+
+  const archiveAgent = (agentId: string) => {
     const target = nodes.find((node) => node.id === agentId);
     if (!target) return;
-    await api.deleteAgent(target.data.project, agentId, deleteWorktree);
-    removeAgentFromView(agentId);
+    // Asked now, while the agent is still there.
+    const kept = currentWorkspace(target).then(keptWorktree);
+    removeAgent(agentId, (projectId) => api.archiveAgent(projectId, agentId), () => void kept.then(setMessage));
+  };
+
+  const deleteAgent = (agentId: string, deleteWorktree: boolean) => {
     setDeletingAgent(null);
+    removeAgent(agentId, (projectId) => api.deleteAgent(projectId, agentId, deleteWorktree), () => undefined);
   };
 
   const restoreWorkspace = (agentId: string) => {
@@ -766,20 +844,33 @@ function App() {
       .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
-  const resolveQuestion = async (agentId: string, questionId: string, reply: QuestionReply): Promise<boolean> => {
+  /** An approval or question goes away as soon as it is answered. A refusal shows it again. A lost
+   * answer leaves it hidden while its event can still come, and shows it again if none did. */
+  const answerAction = (agentId: string, actionId: string, applying: NonNullable<AgentAction['applying']>, request: (projectId: string, sessionId: string) => Promise<void>) => {
     const target = nodes.find((node) => node.id === agentId);
-    if (!target?.data.sessionId) return false;
+    const action = target?.data.actions?.find((candidate) => candidate.id === actionId);
+    if (!target?.data.sessionId || !action || action.applying) return;
+    const { project: projectId, sessionId } = target.data;
     setRuntimeError(null);
-    try {
-      await runtime.respondToQuestion({ projectId: target.data.project, agentId, sessionId: target.data.sessionId, commandId: crypto.randomUUID(), questionId, ...reply });
+    changeAgentData(agentId, (data) => markApplying(data, actionId, applying));
+    setSelectedAction((current) => current === actionId ? null : current);
+    const showAgain = () => changeAgentData(agentId, (data) => markApplying(data, actionId, undefined));
+    void settle(() => request(projectId, sessionId), {
       // The backend wrote the answer before it replied: its event only confirms it.
-      changeAgentData(agentId, (data) => removeAction(data, questionId));
-      setSelectedAction(null);
-      return true;
-    } catch (error: unknown) {
-      setRuntimeError(runtimeErrorMessage(error));
-      return false;
-    }
+      done: () => changeAgentData(agentId, (data) => removeAction(data, actionId)),
+      refused: (error) => {
+        showAgain();
+        setRuntimeError(runtimeErrorMessage(error));
+      },
+      uncertain: () => {
+        setRuntimeError(UNCERTAIN_ANSWER_MESSAGE);
+        setTimeout(showAgain, UNCONFIRMED_AFTER_MS);
+      },
+    });
+  };
+
+  const resolveQuestion = (agentId: string, questionId: string, reply: QuestionReply) => {
+    answerAction(agentId, questionId, reply.resolution, (projectId, sessionId) => runtime.respondToQuestion({ projectId, agentId, sessionId, commandId: crypto.randomUUID(), questionId, ...reply }));
   };
 
   /** Takes back a message that waits for its turn, and with `edit` puts it in the composer again.
@@ -806,21 +897,7 @@ function App() {
   };
 
   const resolveApproval = (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => {
-    const target = nodes.find((node) => node.id === agentId);
-    if (!target?.data.sessionId) return;
-    if (target.data.actions?.find((action) => action.id === approvalId)?.applying) return;
-    setRuntimeError(null);
-    changeAgentData(agentId, (data) => markApplying(data, approvalId, resolution));
-    void runtime.respondToApproval({ projectId: target.data.project, agentId, sessionId: target.data.sessionId, commandId: crypto.randomUUID(), approvalId, resolution })
-      .then(() => {
-        // The backend wrote the answer before it replied: its event only confirms it.
-        changeAgentData(agentId, (data) => removeAction(data, approvalId));
-        setSelectedAction(null);
-      })
-      .catch((error: unknown) => {
-        changeAgentData(agentId, (data) => markApplying(data, approvalId, undefined));
-        setRuntimeError(runtimeErrorMessage(error));
-      });
+    answerAction(agentId, approvalId, resolution, (projectId, sessionId) => runtime.respondToApproval({ projectId, agentId, sessionId, commandId: crypto.randomUUID(), approvalId, resolution }));
   };
 
   return (
@@ -1069,10 +1146,9 @@ function App() {
             target={target}
             draft={relationshipDraft}
             error={relationshipError}
-            submitting={sendingRelationship}
+            submitting={false}
             onChange={(draft) => { setRelationshipDraft(draft); setRelationshipError(null); }}
-            // Its answer would close the dialog of another connection.
-            onCancel={() => { if (!sendingRelationship) cancelRelationship(); }}
+            onCancel={cancelRelationship}
             onCreate={createPendingRelationship}
           />
         ) : null;
@@ -1087,7 +1163,7 @@ function App() {
             relationship={relationship}
             runs={itemsOfRelationship(items, relationship.id)}
             agents={agentSummaries}
-            busy={changingRelationship}
+            busy={false}
             onPause={(paused) => pauseRelationship(relationship, paused)}
             onDelete={() => deleteLastingRelationship(relationship)}
             onAction={changeItem}
