@@ -25,7 +25,7 @@ from agents.services.relationships import (
     follow_relationships,
 )
 
-from .factories import create_domain, end_session
+from .factories import create_domain, end_session, separate_codebase
 from .test_claude_code import FakeClaudeClient
 from .test_delivery import DeliveryTestCase
 
@@ -305,7 +305,7 @@ class RelationshipApiTests(RelationshipTestCase):
     def test_a_reviewer_starts_a_new_conversation_for_each_review(self):
         other = Agent.objects.create(
             project=self.project,
-            repository=self.recipient.repository,
+            repository=separate_codebase(self, self.project, "planner"),
             name="Planner",
             provider="Simulator",
         )

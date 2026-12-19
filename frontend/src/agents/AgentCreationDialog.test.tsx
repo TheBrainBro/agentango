@@ -137,12 +137,14 @@ describe('agent creation', () => {
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ newConversationPerTask: true }));
   });
 
-  it('warns about the agents that already work in the project folder', () => {
+  it('does not create a second agent in the project folder', () => {
     renderDialog({}, undefined, undefined, { sharedWith: ['Ana', 'Leo'] });
-    expect(screen.queryByText(/can overwrite each other/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Only one agent can work there/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Create/ })).toBeEnabled();
     fireEvent.click(screen.getByRole('checkbox', { name: /Own branch and folder/ }));
-    expect(screen.getByText(/Ana, Leo already work in this folder/)).toBeInTheDocument();
+    expect(screen.getByText(/Ana, Leo already work in this folder. Only one agent can work there/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Start from')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Create/ })).toBeDisabled();
   });
 
   it('says why a folder cannot have worktrees', () => {

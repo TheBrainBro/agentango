@@ -16,7 +16,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.text import slugify
 
-from agents.models import Agent, Repository, Session, WorkspaceMode
+from agents.models import Agent, AgentStatus, Repository, Session, WorkspaceMode
 from agents.models.session import TERMINAL_RUNTIME_STATUSES
 
 from .event_writer import EventInput, append_events
@@ -113,6 +113,45 @@ def describe_repository(repository):
     }
 
 
+def require_own_folder(agent_id, repository, created_before=None):
+    """Reject an agent in the folder of a codebase where another agent already works: at the same
+    time, they would overwrite each other's files. With `created_before`, only the agents created
+    earlier count, so the first one keeps the folder."""
+    if repository is None or not repository.local_path:
+        return
+    try:
+        folder = resolve_codebase(repository.local_path)
+    except ValueError:
+        return
+    # In every project: two projects can have the same folder.
+    others = (
+        Agent.objects.filter(workspace_mode=WorkspaceMode.FOLDER, repository__isnull=False)
+        .exclude(status=AgentStatus.ARCHIVED)
+        .exclude(id=agent_id)
+        .select_related("repository")
+        .order_by("created_at", "id")
+    )
+    if created_before is not None:
+        others = others.filter(created_at__lt=created_before)
+    for other in others:
+        try:
+            same = resolve_codebase(other.repository.local_path) == folder
+        except ValueError:
+            continue
+        if same:
+            who = (
+                other.name
+                if other.project_id == repository.project_id
+                else "An agent of another project"
+            )
+            raise ValidationError(
+                {
+                    "workspace_mode": f"{who} already works in this folder. Give this agent its "
+                    "own branch and folder, or archive the other one."
+                }
+            )
+
+
 def require_worktree_support(repository, base_branch):
     """Reject an agent whose worktree could not be created, before it exists."""
     if repository is None:
@@ -137,6 +176,7 @@ def open_workspace(agent, new_conversation=False):
     except ValueError as error:
         raise ValidationError({"repository": str(error)}) from error
     if agent.workspace_mode != WorkspaceMode.WORKTREE:
+        require_own_folder(agent.id, agent.repository, created_before=agent.created_at)
         return folder
     try:
         checkout = _checkout_of(agent.repository)

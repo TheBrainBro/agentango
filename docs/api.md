@@ -108,7 +108,9 @@ An agent works in the folder of its codebase (`workspaceMode` `folder`, the defa
 branch and worktree (`worktree`). Both `workspaceMode` and `baseBranch`, the local or remote branch
 where the worktree begins, are chosen when the agent is created and cannot change. An empty
 `baseBranch` is the commit that the folder is in. Creating an agent returns `422` if its codebase
-cannot have worktrees or the branch does not exist. `branch` and `workspacePath` are only for reading
+cannot have worktrees or the branch does not exist, and `400` if another agent that is not archived,
+in any project, already works in the same folder (`workspaceMode` `folder`); moving an agent to
+such a folder with `repositoryId` returns `400` too. `branch` and `workspacePath` are only for reading
 and stay empty until the first session creates the worktree. If that fails, or the worktree is gone
 later, starting a session or reopening a conversation returns `422` with the reason.
 
