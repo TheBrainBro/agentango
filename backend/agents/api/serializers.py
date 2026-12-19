@@ -19,8 +19,10 @@ from agents.models import (
     Repository,
     Session,
     TaskClaim,
+    WorkspaceMode,
 )
 from agents.services.attachments import message_summary
+from agents.services.workspace import require_own_folder
 
 # Enough to recognize a conversation in a list.
 FIRST_MESSAGE_LENGTH = 200
@@ -144,7 +146,23 @@ class AgentSerializer(CleanModelSerializer):
             field in attrs and attrs[field] != getattr(self.instance, field) for field in fixed
         ):
             raise serializers.ValidationError("An agent cannot change where it works.")
+        self._require_own_folder(attrs)
         return attrs
+
+    def _require_own_folder(self, attrs):
+        instance = self.instance
+        if instance and attrs.get("repository_id", instance.repository_id) == (
+            instance.repository_id
+        ):
+            return
+        mode = attrs.get("workspace_mode", instance.workspace_mode if instance else None)
+        if (mode or WorkspaceMode.FOLDER) != WorkspaceMode.FOLDER:
+            return
+        repository_id = attrs.get("repository_id", instance.repository_id if instance else None)
+        repository = Repository.objects.for_project(self.context["project"].id).filter(
+            id=repository_id
+        )
+        require_own_folder(instance.id if instance else None, repository.first())
 
 
 class SessionSerializer(serializers.ModelSerializer):

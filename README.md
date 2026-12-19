@@ -46,9 +46,9 @@ development.
 
 Dependencies drawn on the canvas are visual only. The [issues](https://github.com/TheBrainBro/agentango/issues) are the roadmap.
 
-> Agents that work directly in the project folder share it: the ones created before worktrees, the
-> ones you create without their own branch, and all of them when the folder is not a Git repository.
-> Avoid running two of those at once on the same codebase.
+> Only one agent works directly in the project folder, so two agents never overwrite each other's
+> files. The others need their own branch and folder, which is not possible when the folder is not a
+> Git repository: archive the agent there to give the folder to another.
 
 ### Branches and worktrees
 

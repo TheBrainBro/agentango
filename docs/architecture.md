@@ -112,6 +112,11 @@ branch of the agent ignores too, or the agent could commit a secret.
 If the codebase is a folder inside a repository, the worktree has the whole repository and the agent
 works in that same folder. Without a repository, or without commits, agents work in the project folder.
 
+Only one agent that is not archived works in a folder without its own worktree, counting every
+project: at the same time, two would overwrite each other's files. `require_own_folder` in
+`services/workspace.py` rejects creating or moving a second one, and when agents from before this
+rule share a folder, only the first one created can open a conversation there.
+
 A worktree can have work that is nowhere else, so archiving an agent or deleting a project keeps it.
 Deleting an agent removes it only if the user asks for it, and never with changes that are not
 committed. `git worktree remove` does not mention two other losses, so `describe_removal` checks them:
@@ -596,8 +601,8 @@ The security policy, and how to report a vulnerability, are in [SECURITY.md](../
 
 ## Known limits
 
-- Agents without their own worktree share the folder of their codebase, and an agent cannot change from
-  one to the other.
+- An agent cannot change between its own worktree and the folder of its codebase. Only one agent
+  works in that folder, so a folder that cannot have worktrees has one agent at a time.
 - The worktrees of archived agents and of deleted projects are removed by hand.
 - Worktrees separate the files, not what runs: agents with the same `.env` use the same ports and the
   same databases. Submodules are not downloaded.

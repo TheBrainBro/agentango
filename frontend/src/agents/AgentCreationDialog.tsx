@@ -66,6 +66,8 @@ export function AgentCreationDialog({
   const selectedProvider = providers.find((provider) => provider.name === draft.provider);
   const providerReady = selectedProvider !== undefined && isReady(selectedProvider);
   const codebases = selectedProject?.repositories ?? [];
+  // Only one agent works in the folder of a project: the backend rejects a second one.
+  const folderTaken = codebases.length > 0 && sharedWith.length > 0 && !(draft.ownWorktree && worktrees?.available !== false);
   const startsWorking = draft.instruction.trim() !== '' || draft.attachments.length > 0;
 
   const update = <Key extends keyof AgentDraft>(key: Key, value: AgentDraft[Key]) => {
@@ -225,7 +227,7 @@ export function AgentCreationDialog({
           {error && <p className="creation-error" role="alert">{error}</p>}
           <div className="dialog-actions">
             <button type="button" onClick={onCancel}>Cancel</button>
-            <button className="primary" type="submit" disabled={submitting}>
+            <button className="primary" type="submit" disabled={submitting || folderTaken}>
               <Sparkles size={15} />
               {submitting ? 'Creating…' : startsWorking ? 'Create and start' : 'Create agent'}
             </button>
