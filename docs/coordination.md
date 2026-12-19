@@ -1,6 +1,6 @@
 # Coordination protocol
 
-How the agents of a project work together. Version 1.
+How the agents of a project work together. Version 2.
 
 Agents share short summaries and references, never their conversations. Everything belongs to a
 project, and an agent cannot see or reach the ones of another project.
@@ -131,6 +131,39 @@ answer, the claim is made anyway with a warning, so Agentango keeps working with
 claim keeps the title and the address that GitHub gave. Claims are for the agents: the interface does
 not show them, and the API endpoints that claim and release an issue have no button.
 
+## Activity
+
+Each agent knows what the others do without asking. `services/activity.py` puts it together from
+what Agentango already has, so it does not depend on the agents remembering to report it:
+
+- its state: working, waiting for the user or idle;
+- its branch, as Git says now, not the one where it began;
+- what it was asked last in its latest conversation, and how that conversation began when it was
+  something else, up to 200 characters each. What another agent asked it says so;
+- up to 10 files that it changed since its worktree began, committed or not;
+- the issues that it claimed;
+- its focus: one line that the agent says with `set_focus`, for the work that Agentango cannot see.
+  It counts only in the conversation where the agent said it, because a new one is new work.
+
+Idle agents are included: one that finished its turn can have work half done.
+
+At the start of each turn, the agent gets this for the other agents in an `<agentango-activity>`
+block, before the messages that it receives. It gets it only when it changed since the last one of
+that conversation, and always in a new conversation, to save context. A project with more than 20
+other agents sends the ones that worked last. What the agents were asked cannot close the block, and
+the block says that it is not from the user. If Git or anything else fails, the turn begins without
+it. The block also says to leave alone the issues and the work of the others, to claim an issue and
+to say the focus, so every provider knows the rules.
+
+The conversation shows it folded, as **Other agents**, so the user sees what the agent read. It is
+an `activity.reported` event of that conversation, with `coordination: "activity"`, the text in
+`output` and a `digest` to know when it changed.
+
+Claude Code also gets the rules at the end of its system prompt, next to the
+[memory](memory.md) instructions. Codex gets them as developer instructions only when the project
+uses a BrainBro collection, because they take the place of the `developer_instructions` of its
+configuration.
+
 ## Tools
 
 Agents use the protocol with the tools of an MCP server called `agentango`. `mcp/tools.py` has them
@@ -138,7 +171,8 @@ all, and they are the same for every provider.
 
 | Tool | What it does |
 | --- | --- |
-| `list_agents` | The agents of the project: state, branch, issues and the first 200 characters of the task |
+| `list_agents` | The [activity](#activity) of every agent of the project, the caller included |
+| `set_focus` | Say in one line, up to 200 characters, what the agent does now. Empty clears it |
 | `claim_issue`, `release_issue` | Reserve an issue, or release it |
 | `publish_artifact` | Register a reference, to attach it later |
 | `send_message` | Send a message to another agent |
@@ -171,11 +205,13 @@ configured without approval: it opens its pull request on GitHub at once.
 | `artifact.published` | An agent shares an artifact |
 | `task.claimed` | An issue is reserved, with `title` and `url` (empty when GitHub was not asked) and `by` (`agent` or `user`) |
 | `task.released` | An issue is released |
+| `agent.focus_changed` | An agent says its focus, with `focus` and `conversationId`, the conversation where it counts (null when it is empty) |
 
 Their payload has `protocolVersion`. They are of the project and not of a conversation, so `sessionId`
 and `sequence` are null, and `agentId` is the agent that sent the item, also when its status changes.
 
-A change that breaks these rules or fields needs another version.
+A change that breaks these rules or fields needs another version. Version 2 added the activity, the
+focus and `agent.focus_changed`.
 
 ## Other protocols
 

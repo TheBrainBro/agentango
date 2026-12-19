@@ -2,6 +2,7 @@
 
 Every function takes the project, and an agent never says who it is: its connection does."""
 
+import hashlib
 import html
 import re
 import uuid
@@ -20,6 +21,7 @@ from agents.models import (
     CoordinationItem,
     CoordinationKind,
     CoordinationStatus,
+    Event,
     Message,
     MessageRole,
     TaskClaim,
@@ -29,7 +31,7 @@ from .coordination_projection import is_open
 from .event_writer import EventInput, append_events
 from .workspace import workspace_status
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
 
 # A summary and references, never a whole conversation.
 MAX_CONTENT_LENGTH = 8000
@@ -38,6 +40,8 @@ MAX_ARTIFACTS = 20
 MAX_WAITING_ITEMS = 20
 # The rest waits for the turn after.
 MAX_MESSAGES_PER_TURN = 10
+# As much as the interface keeps of the result of a tool. The agent reads all of it.
+MAX_SHOWN_ACTIVITY = 4000
 
 WAITING = {CoordinationStatus.REQUESTED, CoordinationStatus.PENDING}
 OPEN = {*WAITING, CoordinationStatus.DELIVERED, CoordinationStatus.ACCEPTED}
@@ -309,11 +313,12 @@ def next_work(agent_id):
 
 
 @transaction.atomic
-def deliver(*, project_id, agent_id, session_id, item_id=None):
+def deliver(*, project_id, agent_id, session_id, item_id=None, activity=None):
     """Give an agent its messages, and one handoff or review, with the turn that is starting.
 
-    Returns the texts for the provider, or None if the item no longer waits: the user cancelled it,
-    or another turn took it."""
+    `activity` is what the other agents do, from `activity_text`. It goes first, and only when it
+    changed since this conversation got it last. Returns the texts for the provider, or None if the
+    item no longer waits: the user cancelled it, or another turn took it."""
     pending = (
         CoordinationItem.objects.for_project(project_id)
         .select_for_update()
@@ -334,13 +339,56 @@ def deliver(*, project_id, agent_id, session_id, item_id=None):
             status=CoordinationStatus.DELIVERED,
             by=CoordinationActor.SYSTEM,
         )
-    append_events(
-        project_id=project_id,
-        agent_id=agent_id,
-        session_id=session_id,
-        events=[_received_event(item) for item in items],
+    events = [_received_event(item) for item in items]
+    texts = [_text_for_agent(item) for item in items]
+    if activity and _activity_changed(session_id, activity):
+        events.insert(0, _activity_event(activity))
+        texts.insert(0, activity)
+    append_events(project_id=project_id, agent_id=agent_id, session_id=session_id, events=events)
+    return texts
+
+
+def _activity_changed(session_id, activity):
+    last = (
+        Event.objects.filter(session_id=session_id, type="activity.reported")
+        .filter(payload__coordination="activity")
+        .order_by("-session_sequence")
+        .first()
     )
-    return [_text_for_agent(item) for item in items]
+    return last is None or last.payload.get("digest") != _digest(activity)
+
+
+def _activity_event(activity):
+    """The conversation shows what the agent read about the others, folded."""
+    return EventInput(
+        type="activity.reported",
+        occurred_at=timezone.now(),
+        payload={
+            "summary": "What the other agents do",
+            "tool": {
+                "kind": "tool",
+                "name": "Other agents",
+                "detail": "Agentango told this agent what the other agents do",
+                "description": "",
+            },
+            **_shown(activity),
+            "coordination": "activity",
+            "protocolVersion": PROTOCOL_VERSION,
+            "digest": _digest(activity),
+        },
+    )
+
+
+def _shown(text):
+    """What the interface keeps of it, like the result of a tool: the beginning and the end."""
+    if len(text) <= MAX_SHOWN_ACTIVITY:
+        return {"output": text, "truncated": False}
+    half = MAX_SHOWN_ACTIVITY // 2
+    return {"output": f"{text[:half]}\n…\n{text[-half:]}", "truncated": True}
+
+
+def _digest(text):
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def _received_event(item):
@@ -368,14 +416,14 @@ def _text_for_agent(item):
     """What the agent reads. The content cannot close its own block and pass for the user."""
     lines = [
         f'<agentango-{item.kind} id="{item.id}" from="{html.escape(item.sender.name)}">',
-        _inside_block(item.content),
+        inside_block(item.content),
     ]
     if item.sender_request:
-        lines += [f"What {item.sender.name} was asked:", _inside_block(item.sender_request)]
+        lines += [f"What {item.sender.name} was asked:", inside_block(item.sender_request)]
     if item.sender_response:
         lines += [
             f"What {item.sender.name} answered, which is what to work on:",
-            _inside_block(item.sender_response),
+            inside_block(item.sender_response),
         ]
     for artifact in item.artifacts:
         title = f"{artifact['title']}: " if artifact["title"] else ""
@@ -414,7 +462,7 @@ def _text_for_agent(item):
     return "\n".join(lines)
 
 
-def _inside_block(text):
+def inside_block(text):
     return re.sub(r"<(?=\s*/?\s*agentango)", "&lt;", text, flags=re.IGNORECASE)
 
 

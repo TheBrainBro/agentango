@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from agents.mcp.connections import SERVER_NAME, Caller, connections
 from agents.models import Session, TurnOutcome
+from agents.services.activity import agent_instructions
 from agents.services.brainbro import SERVER_NAME as MEMORY_SERVER
 from agents.services.brainbro import memory_instructions
 from agents.services.event_writer import EventInput
@@ -128,9 +129,11 @@ class CodexAppServerProvider(SessionProvider):
             "model": self.preferences.model,
             "config": _tools_config(self.memory),
         }
-        if instructions := memory_instructions(self.memory):
-            # A message of its own, next to the instructions of Codex.
-            params["developerInstructions"] = instructions
+        if memory_instructions(self.memory):
+            # A message of its own, next to the instructions of Codex. It takes the place of the
+            # `developer_instructions` of its configuration, so only when the project needs it:
+            # the <agentango-activity> block carries the rules of coordination anyway.
+            params["developerInstructions"] = agent_instructions(self.memory)
         if resume_id:
             try:
                 result = await self._request("thread/resume", {"threadId": resume_id, **params})

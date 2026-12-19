@@ -180,7 +180,7 @@ when it sent the event:
 | `session.failed` | `code`, `message`, `recoverable` |
 | `message.created` | `role`, `content`, `attachments` (`id`, `name`, `mediaType`, `size`) when the user sent images, `coordination` (`itemId`, `kind`, `senderName`, `requestedBy`, `senderRequest`, `senderResponse`) when another agent sent it, and `queued: true` when it waits for its turn |
 | `message.status_changed` | `messageEventId`, the `message.created` event of a queued message, `status` (`delivered`, `withdrawn` or `discarded`) and, when it is `discarded`, `reason` (`stopped`, `failed`, `cancelled` or `restarted`) |
-| `activity.reported` | `summary`, and `tool` and `callId` when the agent used one. The reasoning has `tool`, `output` and `truncated` |
+| `activity.reported` | `summary`, and `tool` and `callId` when the agent used one. The reasoning has `tool`, `output` and `truncated`. What the agent read about the [other agents](coordination.md#activity) has `tool`, `output`, `truncated`, `coordination: "activity"`, `protocolVersion` and `digest` |
 | `tool.completed` | `callId`, `status` (`completed`, `failed` or `rejected`), `output`, `truncated` |
 | `approval.requested` | `approvalId`, `title`, `summary`, `tool` |
 | `approval.resolved` | `approvalId`, `resolution` |

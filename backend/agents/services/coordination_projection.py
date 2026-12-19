@@ -5,6 +5,7 @@ The rules of the protocol are here, so no path can skip them. See docs/coordinat
 from django.core.exceptions import ValidationError
 
 from agents.models import (
+    Agent,
     Artifact,
     CoordinationItem,
     CoordinationKind,
@@ -124,10 +125,24 @@ def _task_released(event, payload):
     claim.save(update_fields=["released_at"])
 
 
+def _focus_changed(event, payload):
+    focus, conversation_id = payload.get("focus"), payload.get("conversationId")
+    if not isinstance(focus, str) or not (
+        conversation_id is None or isinstance(conversation_id, str)
+    ):
+        raise ValidationError({"payload": "Invalid focus."})
+    agent = Agent.objects.get(id=event.agent_id, project_id=event.project_id)
+    agent.focus = focus
+    agent.focus_session_id = conversation_id if focus else None
+    agent.full_clean()
+    agent.save(update_fields=["focus", "focus_session_id", "updated_at"])
+
+
 COORDINATION_EVENTS = {
     "coordination.created": _item_created,
     "coordination.status_changed": _item_changed,
     "artifact.published": _artifact_published,
     "task.claimed": _task_claimed,
     "task.released": _task_released,
+    "agent.focus_changed": _focus_changed,
 }

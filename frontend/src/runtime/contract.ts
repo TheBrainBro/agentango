@@ -100,6 +100,8 @@ export type CoordinationEvent =
   | (CoordinationEventBase & { type: 'artifact.published'; artifactId: string })
   | (CoordinationEventBase & { type: 'task.claimed'; claimId: string; repositoryId: string; issue: number; title?: string; url?: string; by?: 'user' | 'agent' })
   | (CoordinationEventBase & { type: 'task.released'; claimId: string; issue: number })
+  // What the agent says that it does, for its conversation `conversationId`. Empty clears it.
+  | (CoordinationEventBase & { type: 'agent.focus_changed'; focus: string; conversationId: string | null })
   // What changed of the pull request of the branch of an agent, the last time that someone looked.
   | (CoordinationEventBase & { type: 'github.pull_request.changed'; repositoryId: string; number: number; title: string; url: string; state: 'open' | 'merged' | 'closed'; previousState: 'open' | 'merged' | 'closed' | null; draft: boolean; baseBranch: string; headBranch: string; headSha: string })
   // The worktree of the agent went back to its base, or a new conversation kept it, and why.

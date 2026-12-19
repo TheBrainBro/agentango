@@ -364,6 +364,37 @@ def workspace_status(agent):
     return {**result, "branch": branch, "uncommittedChanges": changes, "kept": kept}
 
 
+def touched_files(agent, limit):
+    """The branch where the agent works, as Git says, and up to `limit` files that it changed since
+    its worktree began, committed or not. Without a folder that Git can read, the saved branch and
+    no files: the other agents only need a hint, never an error."""
+    folder = agent.working_folder
+    if not folder or not os.path.isdir(folder):
+        return agent.branch or None, []
+    try:
+        if agent.workspace_mode == WorkspaceMode.WORKTREE:
+            _require_own_worktree(agent, _checkout_of(agent.repository))
+        elif not _is_repository(folder):
+            return agent.branch or None, []
+        branch, _ = _status(folder)
+        # Names as they are, not quoted.
+        plain = ("-c", "core.quotePath=false")
+        output = run_git(folder, *plain, "status", "--porcelain=v1", "--untracked-files=normal")
+        files = [_changed_path(line) for line in output.splitlines() if line]
+        if agent.base_commit:
+            committed = run_git(folder, *plain, "diff", "--name-only", agent.base_commit, "HEAD")
+            files += committed.splitlines()
+    except (GitError, ValidationError):
+        return agent.branch or None, []
+    return branch, list(dict.fromkeys(files))[:limit]
+
+
+def _changed_path(line):
+    path = line[3:]
+    # A renamed file says where it came from and where it went.
+    return path.split(" -> ")[-1]
+
+
 def restore_worktree(agent):
     """Create again the worktree whose folder was deleted, where the agent was.
 

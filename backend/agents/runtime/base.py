@@ -6,9 +6,11 @@ from contextlib import asynccontextmanager
 from dataclasses import replace
 
 from asgiref.sync import sync_to_async
+from django.db import connection
 from django.utils import timezone
 
 from agents.models import CoordinationItem, CoordinationStatus, Session
+from agents.services.activity import activity_text
 from agents.services.coordination import deliver, next_work
 from agents.services.event_writer import TOKEN_FIELDS, EventInput, append_events
 from agents.services.queued_messages import discard_messages, is_queued, receive_message
@@ -26,6 +28,17 @@ OPEN_TIMEOUT_SECONDS = 60
 IDLE_CLOSE_SECONDS = 10 * 60
 
 APPROVALS_WAIT = "Auto review starts with your next message, because the model changes too."
+
+
+def _others(project_id, agent_id):
+    """What the other agents do, or None. A turn begins without it rather than not at all."""
+    try:
+        return activity_text(project_id, agent_id)
+    except Exception:
+        logger.exception("Could not tell agent %s what the others do", agent_id)
+        return None
+    finally:
+        connection.close()
 
 
 def closed_while_working(name):
@@ -416,11 +429,16 @@ class SessionProvider:
         # A command of the provider only works alone, at the beginning of the message.
         alone = item_id is None and instruction.startswith("/")
         if not (alone or self.stopping or self.cancelled):
+            # Git, before the transaction, in a thread of its own: it can take a while.
+            activity = await sync_to_async(_others, thread_sensitive=False)(
+                self.project_id, self.agent_id
+            )
             received = await sync_to_async(deliver)(
                 project_id=self.project_id,
                 agent_id=self.agent_id,
                 session_id=self.session_id,
                 item_id=item_id,
+                activity=activity,
             )
             if received is None:
                 await self._events(self._status("waiting_for_input"))
