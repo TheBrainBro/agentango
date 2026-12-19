@@ -40,6 +40,14 @@
       };
       window.addEventListener('hashchange', showProblem);
       showProblem();
+      // Going back in history can bring this page back after the interface opened, with no start
+      // or problem to wait for, or with an old problem. The app opens the interface again if the
+      // backend answers.
+      window.addEventListener('pageshow', (event) => {
+        const [navigation] = performance.getEntriesByType('navigation');
+        const back = event.persisted || navigation?.type === 'back_forward';
+        if (back || !location.hash) window.__TAURI_INTERNALS__.invoke('page_shown');
+      });
       retry.addEventListener('click', () => {
         elements.forEach((element) => { element.hidden = true; });
         // Without the fragment, the same problem shows again if it happens again.
