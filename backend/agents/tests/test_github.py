@@ -247,7 +247,7 @@ class ClaimTests(GitHubTestCase):
         self.assertEqual(claim.issue, 7)
 
     def test_without_the_github_cli_the_claim_is_made_with_a_warning(self):
-        with patch("agents.services.github.shutil.which", return_value=None):
+        with patch("agents.services.github.find_executable", return_value=None):
             claim, warning = self.reserve()
         self.assertIn("Install the GitHub CLI", warning)
         self.assertEqual(claim.issue, 7)
@@ -572,6 +572,6 @@ class ApiTests(GitHubTestCase):
         body = self.client.get("/api/v1/settings/github/", HTTP_ORIGIN=self.origin).json()
         self.assertEqual((body["login"], body["problem"]["code"]), (None, "signed_out"))
 
-        with patch("agents.services.github.shutil.which", return_value=None):
+        with patch("agents.services.github.find_executable", return_value=None):
             body = self.client.get("/api/v1/settings/github/", HTTP_ORIGIN=self.origin).json()
         self.assertEqual(body["problem"]["code"], "gh_missing")
