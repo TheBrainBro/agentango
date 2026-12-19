@@ -1328,9 +1328,9 @@ label.question-option:hover { background: #f0ecf6; }
 
 .inbox-item {
   display: grid;
-  grid-template-columns: 120px 1fr auto;
-  align-items: center;
-  gap: 16px;
+  grid-template-columns: 30px 1fr auto;
+  align-items: start;
+  gap: 14px;
   width: 100%;
   border: 1px solid #e5e0eb;
   background: white;
@@ -1338,14 +1338,25 @@ label.question-option:hover { background: #f0ecf6; }
   text-align: left;
 }
 
-.action-kind {
+.inbox-item > svg { align-self: center; }
+
+.action-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: rgb(var(--violet-rgb) / 0.12);
   color: var(--violet);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .04em;
-  text-transform: uppercase;
 }
 
+.action-kind {
+  color: var(--violet);
+  font-weight: 600;
+}
+
+.action-error .action-icon { background: rgb(215 89 98 / 0.14); }
+.action-error .action-icon,
 .action-error .action-kind { color: #d75962; }
 
 .inbox-copy {
@@ -1355,7 +1366,14 @@ label.question-option:hover { background: #f0ecf6; }
 }
 
 .inbox-copy { min-width: 0; }
-.inbox-copy small { font-size: 13px; }
+.inbox-copy small {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 13px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow-wrap: anywhere;
+}
 .inbox-copy code {
   display: -webkit-box;
   overflow: hidden;
@@ -1887,8 +1905,6 @@ html[data-theme='dark'] .inbox-view > header > strong {
   .project-item > .menu-button { display: none; }
   main { grid-row: 3; }
   .inbox-view { padding: 22px 16px; }
-  .inbox-item { grid-template-columns: 1fr auto; }
-  .action-kind { grid-column: 1 / -1; }
 
   .form-grid,
   .form-pair,
