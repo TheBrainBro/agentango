@@ -396,6 +396,40 @@ mod tests {
         assert_eq!(main["dragDropEnabled"], false);
     }
 
+    /// The app creates the main window itself, to send new windows to the browser: Tauri must not
+    /// create a second one from the config.
+    #[test]
+    fn the_app_creates_the_main_window() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let main = config["app"]["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|window| window["label"] == "main")
+            .unwrap();
+        assert_eq!(main["create"], false);
+    }
+
+    /// Links with `target="_blank"` did nothing in the desktop app.
+    #[test]
+    fn web_and_email_links_open_in_the_browser() {
+        for url in [
+            "https://github.com/TheBrainBro/agentango/pull/1",
+            "http://127.0.0.1:8080/",
+            "mailto:someone@example.com",
+        ] {
+            assert!(opens_in_browser(&url.parse().unwrap()), "{url}");
+        }
+        for url in [
+            "file:///etc/hosts",
+            "javascript:alert(1)",
+            "tauri://localhost/index.html",
+        ] {
+            assert!(!opens_in_browser(&url.parse().unwrap()), "{url}");
+        }
+    }
+
     #[test]
     fn the_problem_goes_in_the_fragment() {
         let home: Url = "tauri://localhost/index.html".parse().unwrap();
