@@ -2,7 +2,6 @@
 
 An adapter registers itself with `register_provider`. See docs/adapters.md."""
 
-import shutil
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -13,6 +12,7 @@ from .base import SessionProvider
 from .claude_code import ClaudeCodeProvider
 from .codex_app_server import CodexAppServerProvider
 from .codex_cli import find_codex
+from .environment import find_executable
 from .model_catalog import claude_models, codex_models
 
 
@@ -84,7 +84,7 @@ def _catalog_entry(adapter):
 
 
 def _claude_code_models(availability):
-    executable = shutil.which("claude")
+    executable = find_executable("claude")
     return claude_models.models(executable, availability.version) if executable else []
 
 

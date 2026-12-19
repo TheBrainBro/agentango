@@ -5,6 +5,8 @@ import signal
 import subprocess
 from contextlib import suppress
 
+from agents.runtime.environment import find_executable
+
 TIMEOUT_SECONDS = 30
 
 # They would point Git to another repository than the one of the folder.
@@ -25,9 +27,12 @@ class GitError(Exception):
 
 def run_git(folder, *arguments, stdin=None, timeout=TIMEOUT_SECONDS, accept=(0,)):
     """Run Git in a folder and return what it prints, or raise GitError."""
+    executable = find_executable("git")
+    if executable is None:
+        raise GitError("Git is not installed.")
     try:
         process = subprocess.Popen(
-            ["git", *arguments],
+            [executable, *arguments],
             cwd=folder,
             env=_environment(),
             stdin=subprocess.DEVNULL if stdin is None else subprocess.PIPE,
@@ -40,8 +45,7 @@ def run_git(folder, *arguments, stdin=None, timeout=TIMEOUT_SECONDS, accept=(0,)
             start_new_session=True,
         )
     except OSError as error:
-        missing = isinstance(error, FileNotFoundError) and os.path.isdir(folder)
-        raise GitError("Git is not installed." if missing else str(error)) from error
+        raise GitError(str(error)) from error
     with process:
         try:
             output, errors = process.communicate(stdin, timeout=timeout)

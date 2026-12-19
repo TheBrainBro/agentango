@@ -7,13 +7,14 @@ seconds to answer."""
 import json
 import os
 import re
-import shutil
 import signal
 import subprocess
 import time
 from contextlib import suppress
 from dataclasses import dataclass
 from urllib.parse import quote
+
+from agents.runtime.environment import find_executable
 
 from .git import GitError, run_git
 
@@ -110,7 +111,7 @@ def run_gh(path, **fields):
 
 
 def _call_gh(path, method, fields, body):
-    executable = shutil.which("gh")
+    executable = find_executable("gh")
     if executable is None:
         raise GitHubError(
             "gh_missing", "Install the GitHub CLI (gh) and sign in to see GitHub here."

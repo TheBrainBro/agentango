@@ -1,6 +1,7 @@
 """The environment that the agents inherit from the backend."""
 
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -47,3 +48,15 @@ def release_environment():
             for path in paths
             if not os.path.isabs(path) or os.path.realpath(path) not in folders
         )
+
+
+def find_executable(name):
+    """The absolute path of a command, looked up only in the absolute folders of the PATH, or None.
+
+    Agentango runs commands inside the folders of the projects. A relative folder of the PATH, such
+    as `.venv/bin`, would then be inside the repository, and a repository could replace `git` or a
+    provider with a program of its own."""
+    folders = [
+        folder for folder in os.environ.get("PATH", "").split(os.pathsep) if os.path.isabs(folder)
+    ]
+    return shutil.which(name, path=os.pathsep.join(folders))
