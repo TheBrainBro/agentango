@@ -1,0 +1,36 @@
+version: 2
+# Python is checked by pip-audit in CI instead: Dependabot would update requirements.txt without
+# requirements.lock.
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    target-branch: develop
+    schedule:
+      interval: weekly
+    groups:
+      frontend:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /desktop
+    target-branch: develop
+    schedule:
+      interval: weekly
+    groups:
+      desktop:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /desktop/src-tauri
+    target-branch: develop
+    schedule:
+      interval: weekly
+    groups:
+      cargo:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

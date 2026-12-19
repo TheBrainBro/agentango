@@ -87,9 +87,12 @@ mock.
   `mock_codex_app_server.py`, and the Claude Code tests replace the SDK client. No test calls a
   real provider.
 - **Frontend:** Vitest and Testing Library, next to the file they test.
-- **Desktop app:** `cd desktop/src-tauri && cargo test`. It needs [Rust](https://rustup.rs), so
-  `make check` does not run it. Run it, and `make desktop`, when you change `desktop/`.
-- CI runs the same checks on every pull request.
+- **Desktop app:** `cd desktop/src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D
+  warnings && cargo test`. It needs [Rust](https://rustup.rs), so `make check` does not run it. Run
+  it, and `make desktop`, when you change `desktop/`.
+- CI runs these checks on every pull request, the desktop ones on macOS. It also scans the whole Git
+  history for secrets with Gitleaks and the Python packages for known vulnerabilities with
+  `pip-audit`. CodeQL analyzes the code once the repository is public.
 
 ## Database changes
 
@@ -103,4 +106,5 @@ backend is running, because that can lose data.
 
 Frontend versions are pinned in `package.json` and `package-lock.json`. The backend lists its
 direct dependencies in `requirements.txt` and `requirements-dev.txt`, and installs the complete
-pinned list in `requirements.lock`. Update both together.
+pinned list in `requirements.lock`. Update both together. Dependabot proposes updates of the npm and Cargo
+packages and of the GitHub Actions every week, against `develop`.
