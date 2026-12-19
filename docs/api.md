@@ -54,12 +54,12 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET projects/{id}/agents/{id}/changes/file/?path=` | The diff of one of those files: `path`, `patch`, `truncated` after 400,000 characters and `binary`. Any other path returns 422 |
 | `GET projects/{id}/agents/{id}/workspace/removal/` | Whether its worktree can be deleted: `available`, or the `reason` why not, the `ignoredFiles` that are only there and the `keptBranches` |
 | `POST projects/{id}/agents/{id}/workspace/restore/` | Create again the worktree of an agent whose folder was deleted. Returns the same as `workspace/` |
-| `GET, POST projects/{id}/sessions/` | List sessions, or start one with `agentId`, `instruction`, `commandId` and optional [images](#images). The ones of the list have `firstMessage`, the beginning of what the user asked first, or `Image` or `2 images` when it only had images. Filters: `agentId`, `status` |
+| `GET, POST projects/{id}/sessions/` | List sessions, or start one with `agentId`, `instruction`, `commandId` and optional [files](#files). The ones of the list have `firstMessage`, the beginning of what the user asked first, or `Image`, `2 images`, `File` or `2 files` when it only had files. Filters: `agentId`, `status` |
 | `GET projects/{id}/sessions/{id}/` | One session. Every session has `contextUsage`, its last [context reading](#context-usage), or `null` before the first one |
-| `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction`, `commandId` and optional [images](#images). Reconnects the session if its process ended, with the backend or after a failure. While the agent works, the message [waits for its turn](#queued-messages) |
+| `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction`, `commandId` and optional [files](#files). Reconnects the session if its process ended, with the backend or after a failure. While the agent works, the message [waits for its turn](#queued-messages) |
 | `POST projects/{id}/sessions/{id}/messages/{eventId}/withdraw/` | Take back a [queued message](#queued-messages), with `commandId`. `eventId` is its `message.created` event. Returns 422 once the agent received it |
-| `POST projects/{id}/sessions/{id}/resume/` | Reconnect a session, also one that ended, with `instruction`, `commandId` and optional [images](#images) |
-| `GET projects/{id}/attachments/{id}/` | The file of an image that the user sent |
+| `POST projects/{id}/sessions/{id}/resume/` | Reconnect a session, also one that ended, with `instruction`, `commandId` and optional [files](#files) |
+| `GET projects/{id}/attachments/{id}/` | A file that the user sent. Images are shown inline, other files download with their name |
 | `POST projects/{id}/sessions/{id}/reopen/` | Make a session that ended the current one of its agent, and close the one it had. Fails while the agent works. The session waits for the next instruction, which reconnects it |
 | `POST projects/{id}/sessions/{id}/stop/` | Stop what the agent is doing and keep the conversation. The [queued messages](#queued-messages) do not run |
 | `POST projects/{id}/sessions/{id}/cancel/` | End the conversation, with `commandId`. Once its provider closes, an agent with a worktree goes back to its base when nothing would be lost, and the project event `workspace.changed` says where it is |
@@ -124,16 +124,18 @@ deleted too, if it has no commits of its own. With changes that are not committe
 branch, it returns `422` and deletes nothing. When a session ends, is
 disconnected or finishes a turn, its unanswered approvals and questions become `cancelled`.
 
-### Images
+### Files
 
-A message can carry images. Send it as `multipart/form-data` instead of JSON, with the same fields
-and one `attachments` part for each image. Up to 10 PNG, JPEG, GIF or WebP images, of up to 5 MB each
-and 20 MB together. The type comes from the content of the file, not from its name. Anything else is
-rejected with `422` and the reason, and nothing is kept. A command (`/...`) cannot have images, and
-neither can a message that answers a pending question.
+A message can carry files. Send it as `multipart/form-data` instead of JSON, with the same fields
+and one `attachments` part for each file. Up to 10 files, of up to 5 MB each and 20 MB together:
+PNG, JPEG, GIF or WebP images, PDFs (`application/pdf`) and UTF-8 text files such as logs, source
+code, JSON or CSV (`text/plain`). The type comes from the content of the file, not from its name.
+Anything else is rejected with `422` and the reason, and nothing is kept. A command (`/...`) cannot
+have files, and neither can a message that answers a pending question.
 
-With images, `instruction` can be empty: the provider receives only the images. A message with neither
-text nor images is rejected with `400`.
+The provider receives images as images. PDFs and text files are appended to the text as a list of
+their paths, and the agent reads them with its own tools. With files, `instruction` can be empty. A
+message with neither text nor files is rejected with `400`.
 
 The files are kept in `AGENTANGO_ATTACHMENTS_DIR`, one folder per project, and are deleted with their
 agent or their project.
@@ -182,7 +184,7 @@ when it sent the event:
 | `session.resumed`, `session.completed`, `session.cancelled` | |
 | `session.status_changed` | `status` |
 | `session.failed` | `code`, `message`, `recoverable` |
-| `message.created` | `role`, `content`, `attachments` (`id`, `name`, `mediaType`, `size`) when the user sent images, `coordination` (`itemId`, `kind`, `senderName`, `requestedBy`, `senderRequest`, `senderResponse`) when another agent sent it, and `queued: true` when it waits for its turn |
+| `message.created` | `role`, `content`, `attachments` (`id`, `name`, `mediaType`, `size`) when the user sent files, `coordination` (`itemId`, `kind`, `senderName`, `requestedBy`, `senderRequest`, `senderResponse`) when another agent sent it, and `queued: true` when it waits for its turn |
 | `message.status_changed` | `messageEventId`, the `message.created` event of a queued message, `status` (`delivered`, `withdrawn` or `discarded`) and, when it is `discarded`, `reason` (`stopped`, `failed`, `cancelled` or `restarted`) |
 | `activity.reported` | `summary`, and `tool` and `callId` when the agent used one. The reasoning has `tool`, `output` and `truncated`. What the agent read about the [other agents](coordination.md#activity) has `tool`, `output`, `truncated`, `coordination: "activity"`, `protocolVersion` and `digest` |
 | `tool.completed` | `callId`, `status` (`completed`, `failed` or `rejected`), `output`, `truncated` |

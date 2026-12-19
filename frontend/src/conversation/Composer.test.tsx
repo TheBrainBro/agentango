@@ -1,4 +1,4 @@
-import { createEvent, fireEvent, render, screen } from '@testing-library/react';
+import { createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -67,7 +67,7 @@ describe('Composer', () => {
   });
 });
 
-describe('Composer with images', () => {
+describe('Composer with files', () => {
   const png = (name = 'screen.png') => new File(['png'], name, { type: 'image/png' });
 
   beforeEach(() => {
@@ -85,7 +85,7 @@ describe('Composer with images', () => {
     return { onSubmit, input: screen.getByRole('textbox'), form: container.querySelector('form')!, fileInput: container.querySelector<HTMLInputElement>('input[type=file]')! };
   }
 
-  it('attaches chosen, pasted and dropped images, and sends them with the text', () => {
+  it('attaches chosen, pasted and dropped images, and sends them with the text', async () => {
     const { input, form, fileInput, onSubmit } = renderWithImages();
     const chosen = png('chosen.png');
     const pasted = png('pasted.png');
@@ -95,60 +95,79 @@ describe('Composer with images', () => {
     fireEvent.paste(input, { clipboardData: { files: [pasted] } });
     fireEvent.drop(form, { dataTransfer: { files: [dropped], types: ['Files'] } });
 
-    expect(screen.getAllByRole('img').map((image) => image.getAttribute('alt'))).toEqual(['chosen.png', 'pasted.png', 'dropped.png']);
+    await waitFor(() => expect(screen.getAllByRole('img').map((image) => image.getAttribute('alt'))).toEqual(['chosen.png', 'pasted.png', 'dropped.png']));
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith('What is wrong here?', [chosen, pasted, dropped]);
   });
 
-  it('removes an image before sending', () => {
+  it('removes an image before sending', async () => {
     const { input, fileInput, onSubmit } = renderWithImages();
     const kept = png('kept.png');
     fireEvent.change(fileInput, { target: { files: [png('removed.png'), kept] } });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove removed.png' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove removed.png' }));
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith('What is wrong here?', [kept]);
   });
 
-  it('says why a file cannot go, and keeps the rest', () => {
+  it('says why a file cannot go, and keeps the rest', async () => {
     const { fileInput } = renderWithImages();
 
-    fireEvent.change(fileInput, { target: { files: [png(), new File(['text'], 'notes.txt', { type: 'text/plain' })] } });
+    fireEvent.change(fileInput, { target: { files: [png(), new File([new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 0])], 'tool')] } });
 
-    expect(screen.getByRole('alert')).toHaveTextContent('notes.txt is not a PNG, JPEG, GIF or WebP image.');
-    expect(screen.getAllByRole('img')).toHaveLength(1);
+    expect(await screen.findByRole('alert')).toHaveTextContent('tool is not an image, a PDF or a text file.');
+    expect(await screen.findAllByRole('img')).toHaveLength(1);
   });
 
-  it('sends images without text', () => {
+  it('attaches PDFs and text files whatever type the browser gives them, and shows their names', async () => {
+    const { input, fileInput, onSubmit } = renderWithImages();
+    const pdf = new File(['%PDF-1.7 content'], 'spec.pdf', { type: 'application/pdf' });
+    // Browsers often give code no type, or a wrong one.
+    const code = new File(['export const answer = 42;\n'], 'answer.ts', { type: 'video/mp2t' });
+    const log = new File(['error: café\n'], 'build.log');
+
+    fireEvent.change(fileInput, { target: { files: [pdf, code, log] } });
+
+    const attached = await screen.findByRole('list', { name: 'Attached files' });
+    await waitFor(() => expect(attached).toHaveTextContent('build.log'));
+    expect(attached).toHaveTextContent('spec.pdf');
+    expect(attached).toHaveTextContent('answer.ts');
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith('What is wrong here?', [pdf, code, log]);
+  });
+
+  it('sends images without text', async () => {
     const { input, fileInput, onSubmit } = renderWithImages({ draft: '  ' });
     const button = screen.getByRole('button', { name: 'Send' });
     expect(button).toBeDisabled();
     const image = png();
 
     fireEvent.change(fileInput, { target: { files: [image] } });
-    expect(button).toBeEnabled();
+    await waitFor(() => expect(button).toBeEnabled());
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith('', [image]);
   });
 
-  it('does not send a command with images', () => {
+  it('does not send a command with files', async () => {
     const { input, fileInput, onSubmit } = renderWithImages({ draft: '/compact' });
     fireEvent.change(fileInput, { target: { files: [png()] } });
+    await screen.findByRole('img');
 
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent('A command cannot have images.');
+    expect(screen.getByRole('alert')).toHaveTextContent('A command cannot have files.');
   });
 
   it('only takes text as the answer to a question', () => {
     const { input } = renderWithImages({ answersQuestion: true });
 
-    expect(screen.getByRole('button', { name: 'Attach images' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Attach files' })).toBeDisabled();
     fireEvent.paste(input, { clipboardData: { files: [png()] } });
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('Answer the question of the agent before you send images.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Answer the question of the agent before you send files.');
   });
 });

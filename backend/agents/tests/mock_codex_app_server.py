@@ -243,7 +243,8 @@ for raw_line in sys.stdin:
         elif instruction.startswith("report token usage"):
             report_token_usage(active_turn_id, instruction)
             complete_turn(active_turn_id)
-        elif instruction in ("say the input", ""):
+        # The paths of attached files may follow the instruction.
+        elif instruction == "" or instruction.startswith("say the input"):
             complete_turn(active_turn_id, json.dumps(params["input"]))
         elif instruction == "say the model":
             complete_turn(active_turn_id, f"Model: {params['model']}")

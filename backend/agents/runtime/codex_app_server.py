@@ -10,6 +10,7 @@ from django.utils import timezone
 from agents.mcp.connections import SERVER_NAME, Caller, connections
 from agents.models import Session, TurnOutcome
 from agents.services.activity import agent_instructions
+from agents.services.attachments import with_files
 from agents.services.brainbro import SERVER_NAME as MEMORY_SERVER
 from agents.services.brainbro import memory_instructions
 from agents.services.event_writer import EventInput
@@ -668,7 +669,13 @@ def _item_result(item):
 
 
 def _input(instruction, attachments):
-    """The text and then the images, which Codex reads from their files."""
-    images = [{"type": "localImage", "path": str(attachment.path)} for attachment in attachments]
+    """The text and then the images, which Codex reads from their files. The text ends with the
+    paths of the other files."""
+    instruction = with_files(instruction, attachments)
+    images = [
+        {"type": "localImage", "path": str(attachment.path)}
+        for attachment in attachments
+        if attachment.is_image
+    ]
     text = [{"type": "text", "text": instruction}] if instruction or not images else []
     return [*text, *images]

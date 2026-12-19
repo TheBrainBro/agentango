@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from asgiref.sync import async_to_sync
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client, TestCase, TransactionTestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
 from agents.models import (
@@ -25,7 +25,12 @@ from agents.runtime.claude_code import ClaudeCodeProvider
 from agents.runtime.codex_app_server import CodexAppServerProvider
 from agents.services import EventInput, append_events
 from agents.services.agent_lifecycle import delete_agent
-from agents.services.attachments import MAX_ATTACHMENT_BYTES, SentAttachment, save_attachments
+from agents.services.attachments import (
+    MAX_ATTACHMENT_BYTES,
+    SentAttachment,
+    message_summary,
+    save_attachments,
+)
 from agents.services.attachments import Upload as AttachmentUpload
 from agents.services.project_lifecycle import delete_project
 
@@ -34,10 +39,20 @@ from .test_claude_code import FakeClaudeClient
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 32
+PDF = b"%PDF-1.7\n" + b"\x00\x01" * 16
+LOG = "error: the build failed at café\n".encode()
 
 
 def image(name="screen.png", content=PNG, content_type="image/png"):
     return SimpleUploadedFile(name, content, content_type=content_type)
+
+
+def log(name="build.log"):
+    return SimpleUploadedFile(name, LOG, content_type="text/x-log")
+
+
+def log_upload():
+    return AttachmentUpload(name="build.log", media_type="text/plain", content=LOG)
 
 
 class ClientWithImages(FakeClaudeClient):
@@ -110,6 +125,35 @@ class AttachmentApiTests(AttachmentFolderMixin, TestCase):
         self.assertEqual(served["X-Content-Type-Options"], "nosniff")
         self.assertEqual(b"".join(served.streaming_content), PNG)
 
+    def test_a_message_can_carry_a_pdf_and_a_text_file(self):
+        response = self.send("Read these", image("spec.pdf", PDF, "application/pdf"), log())
+
+        self.assertEqual(response.status_code, 202, response.content)
+        message = Event.objects.get(session=self.session, type="message.created")
+        self.assertEqual(
+            [(item["name"], item["mediaType"]) for item in message.payload["attachments"]],
+            [("spec.pdf", "application/pdf"), ("build.log", "text/plain")],
+        )
+        self.assertEqual(sorted(Path(name).suffix for name in self.files()), [".log", ".pdf"])
+
+    def test_a_text_file_without_a_usual_extension_is_kept_as_text(self):
+        self.send("Read", log("notes.my weird ext"))
+
+        self.assertEqual([Path(name).suffix for name in self.files()], [".txt"])
+
+    def test_a_file_that_is_not_an_image_downloads_with_its_name(self):
+        self.send("Read", log())
+        saved = Attachment.objects.get()
+
+        served = self.client.get(
+            f"/api/v1/projects/{self.project.id}/attachments/{saved.id}/", HTTP_ORIGIN=self.origin
+        )
+
+        self.assertEqual(served.status_code, 200)
+        self.assertEqual(served["Content-Type"], "text/plain")
+        self.assertIn('attachment; filename="build.log"', served["Content-Disposition"])
+        self.assertEqual(b"".join(served.streaming_content), LOG)
+
     def test_a_message_without_images_has_no_attachments(self):
         response = self.send("Only text")
 
@@ -174,7 +218,7 @@ class AttachmentApiTests(AttachmentFolderMixin, TestCase):
                 self.assertEqual(response.status_code, 400, response.content)
                 self.assertEqual(
                     response.json()["error"]["fields"]["instruction"],
-                    ["Write a message or attach an image."],
+                    ["Write a message or attach a file."],
                 )
         self.assertFalse(Event.objects.filter(type="message.created").exists())
 
@@ -197,9 +241,10 @@ class AttachmentApiTests(AttachmentFolderMixin, TestCase):
     def test_rejects_what_cannot_be_sent_and_keeps_nothing(self):
         too_large = b"\x89PNG\r\n\x1a\n" + b"\x00" * MAX_ATTACHMENT_BYTES
         cases = [
-            ([image("notes.txt", b"plain text", "image/png")], "notes.txt is not a PNG"),
+            ([image("tool.bin", b"\x7fELF\x00", "image/png")], "tool.bin is not an image, a PDF"),
+            ([image("old.txt", b"caf\xe9", "text/plain")], "old.txt is not an image, a PDF"),
             ([image("big.png", too_large)], "big.png is larger than 5 MB."),
-            ([image() for _ in range(11)], "A message can have up to 10 images."),
+            ([image() for _ in range(11)], "A message can have up to 10 files."),
         ]
         for files, reason in cases:
             with self.subTest(reason=reason):
@@ -215,7 +260,7 @@ class AttachmentApiTests(AttachmentFolderMixin, TestCase):
         response = self.send("/compact", image())
 
         self.assertEqual(response.status_code, 422)
-        self.assertEqual(response.json()["error"]["message"], "A command cannot have images.")
+        self.assertEqual(response.json()["error"]["message"], "A command cannot have files.")
         self.assertFalse(Attachment.objects.exists())
 
     def test_a_session_that_does_not_accept_the_message_keeps_no_images(self):
@@ -317,7 +362,7 @@ class ProviderAttachmentTests(AttachmentFolderMixin, TransactionTestCase):
             project=self.project, name="agentango", local_path=str(Path(__file__).parents[3])
         )
 
-    def session_of(self, provider):
+    def session_of(self, provider, *more):
         agent = Agent.objects.create(
             project=self.project, repository=self.repository, name=provider, provider=provider
         )
@@ -331,7 +376,10 @@ class ProviderAttachmentTests(AttachmentFolderMixin, TransactionTestCase):
         attachments = save_attachments(
             project_id=self.project.id,
             agent_id=agent.id,
-            uploads=[AttachmentUpload(name="screen.png", media_type="image/png", content=PNG)],
+            uploads=[
+                AttachmentUpload(name="screen.png", media_type="image/png", content=PNG),
+                *more,
+            ],
         )
         return agent, session, attachments
 
@@ -413,6 +461,56 @@ class ProviderAttachmentTests(AttachmentFolderMixin, TransactionTestCase):
         )
         self.assert_recorded(session, attachments)
 
+    def test_claude_code_receives_the_path_of_a_file_and_can_read_its_folder(self):
+        agent, session, attachments = self.session_of("Claude Code", log_upload())
+        client = patch("agents.runtime.claude_code.ClaudeSDKClient", ClientWithImages)
+        client.start()
+        self.addCleanup(client.stop)
+        provider = ClaudeCodeProvider(
+            session.id, self.project.id, agent.id, self.repository.local_path
+        )
+
+        async_to_sync(provider.start)("Why?", "command-1", attachments=attachments)
+
+        image, text = provider.client.contents[-1]
+        self.assertEqual(image["type"], "image")
+        self.assertEqual(
+            text["text"],
+            "Why?\n\nThe user attached these files. Read them from their paths:\n"
+            f"- build.log: {attachments[1].path}",
+        )
+        self.assertEqual(provider.client.options.add_dirs, [self.folder / str(self.project.id)])
+        self.assert_recorded(session, attachments)
+
+    def test_codex_receives_the_path_of_a_file_in_the_text(self):
+        agent, session, attachments = self.session_of("Codex", log_upload())
+        provider = CodexAppServerProvider(
+            session.id,
+            self.project.id,
+            agent.id,
+            self.repository.local_path,
+            executable=str(Path(__file__).with_name("mock_codex_app_server.py")),
+        )
+
+        async_to_sync(provider.start)("say the input", "command-1", attachments=attachments)
+
+        reply = Event.objects.get(
+            session=session, type="message.created", payload__role="assistant"
+        )
+        self.assertEqual(
+            json.loads(reply.payload["content"]),
+            [
+                {
+                    "type": "text",
+                    "text": "say the input\n\n"
+                    "The user attached these files. Read them from their paths:\n"
+                    f"- build.log: {attachments[1].path}",
+                },
+                {"type": "localImage", "path": str(attachments[0].path)},
+            ],
+        )
+        self.assert_recorded(session, attachments)
+
     def assert_recorded(self, session, attachments):
         message = Event.objects.get(session=session, type="message.created", payload__role="user")
         self.assertEqual(
@@ -420,3 +518,19 @@ class ProviderAttachmentTests(AttachmentFolderMixin, TransactionTestCase):
         )
         self.assertIsInstance(attachments[0], SentAttachment)
         self.assertTrue(attachments[0].path.is_file())
+
+
+class MessageSummaryTests(SimpleTestCase):
+    def test_a_message_without_text_says_how_many_files_it_has(self):
+        png = {"mediaType": "image/png"}
+        pdf = {"mediaType": "application/pdf"}
+        cases = [
+            ([png], "Image"),
+            ([png, png], "2 images"),
+            ([pdf], "File"),
+            ([png, pdf], "2 files"),
+        ]
+        for attachments, summary in cases:
+            with self.subTest(summary):
+                self.assertEqual(message_summary("", attachments), summary)
+        self.assertEqual(message_summary("Look", [pdf]), "Look")

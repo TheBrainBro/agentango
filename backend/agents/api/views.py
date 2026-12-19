@@ -82,7 +82,7 @@ from agents.services.agent_lifecycle import (
     delete_agent,
     delete_agent_worktree,
 )
-from agents.services.attachments import attachment_path, received_attachments
+from agents.services.attachments import IMAGE_TYPES, attachment_path, received_attachments
 from agents.services.brainbro import (
     BrainBroError,
     account,
@@ -207,7 +207,7 @@ class CommandSerializer(serializers.Serializer):
 
 
 class InstructionSerializer(CommandSerializer):
-    # Empty when the message only has images, which come apart in a multipart request.
+    # Empty when the message only has files, which come apart in a multipart request.
     instruction = serializers.CharField(allow_blank=True)
 
 
@@ -758,10 +758,10 @@ class SessionResumeView(APIView):
 
 
 def _attachments(request, project_id, agent_id, serializer):
-    """The images sent with the instruction, in a multipart request. They go if it fails."""
+    """The files sent with the instruction, in a multipart request. They go if it fails."""
     files = request.FILES.getlist("attachments")
     if not serializer.validated_data["instruction"] and not files:
-        raise serializers.ValidationError({"instruction": ["Write a message or attach an image."]})
+        raise serializers.ValidationError({"instruction": ["Write a message or attach a file."]})
     return received_attachments(
         files,
         project_id=project_id,
@@ -771,15 +771,20 @@ def _attachments(request, project_id, agent_id, serializer):
 
 
 class AttachmentDetailView(APIView):
-    """The file of an image that the user sent."""
+    """A file that the user sent. Images show in the page, other files download."""
 
     def get(self, request, project_id, attachment_id):
         attachment = get_object_or_404(Attachment.objects.for_project(project_id), id=attachment_id)
         try:
             file = attachment_path(attachment).open("rb")
         except FileNotFoundError:
-            raise Http404("The file of this image is gone.") from None
-        response = FileResponse(file, content_type=attachment.media_type)
+            raise Http404("This file is gone.") from None
+        response = FileResponse(
+            file,
+            content_type=attachment.media_type,
+            as_attachment=attachment.media_type not in IMAGE_TYPES,
+            filename=attachment.name,
+        )
         response["X-Content-Type-Options"] = "nosniff"
         # It never changes.
         response["Cache-Control"] = "private, max-age=31536000, immutable"

@@ -548,7 +548,7 @@ def resolve_question(
 def _answer_with_message(session, instruction, command_id, attachments=()):
     """Answer the oldest pending question with a message. Returns False when there is none.
 
-    An answer is only text, so a message with images cannot be one."""
+    An answer is only text, so a message with files cannot be one."""
     pending = (
         Question.objects.select_for_update()
         .select_related("session", "requested_event")
@@ -563,7 +563,7 @@ def _answer_with_message(session, instruction, command_id, attachments=()):
         raise ValidationError({"instruction": "Answer the secret question in its card."})
     if attachments:
         raise ValidationError(
-            {"attachments": "Answer the question of the agent before you send images."}
+            {"attachments": "Answer the question of the agent before you send files."}
         )
     message = EventInput(
         type="message.created",

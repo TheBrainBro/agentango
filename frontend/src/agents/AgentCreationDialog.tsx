@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { FolderPlus, Sparkles, X } from 'lucide-react';
 import type { ApiProvider, RepositoryWorktrees } from '../api/contracts';
-import { AttachedImages, AttachImagesButton, useImageAttachments } from '../conversation/ImageAttachments';
+import { ATTACH_TITLE, AttachedFiles, AttachFilesButton, useAttachments } from '../conversation/FileAttachments';
 import { useEscape } from '../menu/useEscape';
 import { PreferencePicker } from '../preferences/PreferencePicker';
 import { WorkspaceField } from '../workspace/WorkspaceField';
@@ -57,7 +57,7 @@ export function AgentCreationDialog({
   const instructionRef = useRef<HTMLTextAreaElement>(null);
 
   useEscape(onCancel);
-  const images = useImageAttachments({
+  const files = useAttachments({
     attachments: draft.attachments,
     onChange: (attachments) => onChange({ ...draft, attachments }),
   });
@@ -134,26 +134,26 @@ export function AgentCreationDialog({
           {errors.provider && !providerReady && <span className="field-error" role="alert">{errors.provider}</span>}
           <div className="form-field">
             <label htmlFor="agent-instruction">First task <span className="field-optional">(optional)</span></label>
-            <div className={`task-box${images.dragging ? ' is-dropping' : ''}`} {...images.dropTarget}>
-              <AttachedImages files={draft.attachments} onRemove={images.remove} />
+            <div className={`task-box${files.dragging ? ' is-dropping' : ''}`} {...files.dropTarget}>
+              <AttachedFiles files={draft.attachments} onRemove={files.remove} />
               <textarea
                 ref={instructionRef}
                 id="agent-instruction"
                 value={draft.instruction}
                 onChange={(event) => update('instruction', event.target.value)}
                 onKeyDown={submitWithKeys}
-                onPaste={images.paste}
+                onPaste={files.paste}
                 aria-invalid={Boolean(errors.instruction)}
                 aria-describedby={errors.instruction ? 'agent-instruction-error' : 'agent-instruction-effect'}
                 autoFocus
                 placeholder="Review the open issues and propose what to do next"
               />
               <div className="composer-tools">
-                <AttachImagesButton title="Attach images. You can also paste or drop them." onAttach={images.attach} />
+                <AttachFilesButton title={ATTACH_TITLE} onAttach={files.attach} />
                 <PreferencePicker preferences={draft} models={selectedProvider?.configuration.models ?? []} onChange={({ model, reasoningEffort, approvalMode }) => onChange({ ...draft, model, reasoningEffort, approvalMode })} />
               </div>
             </div>
-            {images.rejected && <p className="composer-rejected" role="alert">{images.rejected}</p>}
+            {files.rejected && <p className="composer-rejected" role="alert">{files.rejected}</p>}
             {errors.instruction ? (
               <span id="agent-instruction-error" className="field-error" role="alert">
                 {errors.instruction}

@@ -47,7 +47,7 @@ export type TimelineEntry = {
   /** Another agent sent this message, not the user. */
   received?: ReceivedItem;
   /** The images that the user sent with this message. */
-  attachments?: SentImage[];
+  attachments?: SentAttachment[];
   /** A message of the user that the agent has not received: it waits for its turn, or it never will. */
   queue?: QueuedState;
   /** A message of the user that the backend has not confirmed yet. The real one replaces it. */
@@ -59,7 +59,7 @@ export type SendingState = { commandId: string; status: 'sending' | 'unconfirmed
 
 export type QueuedState = { status: 'queued' } | { status: 'discarded'; reason: DiscardReason };
 
-export type SentImage = { id: string; name: string; url: string };
+export type SentAttachment = { id: string; name: string; url: string; mediaType: string; size: number };
 
 export type AgentAction = {
   id: string;

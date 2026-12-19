@@ -34,7 +34,7 @@ describe('Timeline item', () => {
   });
 
   it('shows the images that the user sent with a message', () => {
-    render(<ol><TimelineItem entry={{ id: '1', type: 'user', content: 'Look at this', attachments: [{ id: 'image-1', name: 'screen.png', url: '/api/v1/projects/p/attachments/image-1/' }] }} /></ol>);
+    render(<ol><TimelineItem entry={{ id: '1', type: 'user', content: 'Look at this', attachments: [{ id: 'image-1', name: 'screen.png', url: '/api/v1/projects/p/attachments/image-1/', mediaType: 'image/png', size: 3 }] }} /></ol>);
 
     expect(screen.getByRole('img', { name: 'screen.png' })).toHaveAttribute('src', '/api/v1/projects/p/attachments/image-1/');
     expect(screen.getByRole('link')).toHaveAttribute('href', '/api/v1/projects/p/attachments/image-1/');
@@ -42,10 +42,20 @@ describe('Timeline item', () => {
   });
 
   it('shows only the images of a message without text', () => {
-    const { container } = render(<ol><TimelineItem entry={{ id: '1', type: 'user', content: '', attachments: [{ id: 'image-1', name: 'screen.png', url: '/image-1' }] }} /></ol>);
+    const { container } = render(<ol><TimelineItem entry={{ id: '1', type: 'user', content: '', attachments: [{ id: 'image-1', name: 'screen.png', url: '/image-1', mediaType: 'image/png', size: 3 }] }} /></ol>);
 
     expect(screen.getByRole('img', { name: 'screen.png' })).toBeInTheDocument();
     expect(container.querySelector('p')).toBeNull();
+  });
+
+  it('shows a file that is not an image by its name and size, to download', () => {
+    render(<ol><TimelineItem entry={{ id: '1', type: 'user', content: 'Read it', attachments: [{ id: 'file-1', name: 'build.log', url: '/file-1', mediaType: 'text/plain', size: 2048 }] }} /></ol>);
+
+    const link = screen.getByRole('link', { name: /build\.log/ });
+    expect(link).toHaveAttribute('href', '/file-1');
+    expect(link).toHaveAttribute('download', 'build.log');
+    expect(link).toHaveTextContent('2 KB');
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
   it('says which agent sent a message, so that it does not look like one of the user', () => {
