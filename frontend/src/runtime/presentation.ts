@@ -1,4 +1,5 @@
 import type { AgentData, TimelineEntry, ToolCall, ToolKind } from '../types/canvas';
+import { isImage } from '../conversation/attachments';
 import { needsNewSession } from './session';
 
 const internalSteps = /^(hook started|hook response|init|task (started|progress|updated|notification)|thinking tokens|commands changed|permission check status|vcs state changed|code change published|reasoning about the next step)$/i;
@@ -15,10 +16,12 @@ export function currentEntries({ events, sessionStatus }: Pick<AgentData, 'event
   return sessionStatus === 'cancelled' ? [] : events.filter(isVisibleEntry);
 }
 
-/** What a message says, or how many images it has when it has no text. */
-export function messageSummary(content: string, attachments: readonly unknown[] = []): string {
+/** What a message says, or how many files it has when it has no text. */
+export function messageSummary(content: string, attachments: readonly ({ type: string } | { mediaType: string })[] = []): string {
   if (content || attachments.length === 0) return content;
-  return attachments.length === 1 ? 'Image' : `${attachments.length} images`;
+  const count = attachments.length;
+  if (attachments.every(isImage)) return count === 1 ? 'Image' : `${count} images`;
+  return count === 1 ? 'File' : `${count} files`;
 }
 
 /** The task of the open session, or null when the agent can take a new one. */

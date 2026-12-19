@@ -31,6 +31,7 @@ from agents.mcp.claude_code import TOOL_NAMES, TOOL_PREFIX, tools_server
 from agents.mcp.connections import SERVER_NAME, Caller, connections
 from agents.models import Event, Session, TurnOutcome
 from agents.services.activity import agent_instructions
+from agents.services.attachments import project_folder, with_files
 from agents.services.brainbro import SERVER_NAME as MEMORY_SERVER
 from agents.services.brainbro import TOKEN_VARIABLE as MEMORY_TOKEN_VARIABLE
 from agents.services.event_writer import EventInput
@@ -139,6 +140,8 @@ class ClaudeCodeProvider(SessionProvider):
         self.client = ClaudeSDKClient(
             options=ClaudeAgentOptions(
                 cwd=self.cwd,
+                # The files that the user attaches, which the agent reads from their paths.
+                add_dirs=[await asyncio.to_thread(_attachments_folder, self.project_id)],
                 model=self.preferences.model,
                 effort=self.preferences.reasoning_effort,
                 permission_mode=_permission_mode(self.preferences),
@@ -490,11 +493,14 @@ class ClaudeCodeProvider(SessionProvider):
 
 
 async def _content(instruction, attachments):
-    """The text alone, or the images and then the text, as content blocks."""
-    if not attachments:
+    """The text alone, or the images and then the text, as content blocks. The text ends with the
+    paths of the other files."""
+    instruction = with_files(instruction, attachments)
+    images = [attachment for attachment in attachments if attachment.is_image]
+    if not images:
         return instruction
     blocks = []
-    for attachment in attachments:
+    for attachment in images:
         content = await asyncio.to_thread(attachment.path.read_bytes)
         source = {
             "type": "base64",
@@ -503,6 +509,13 @@ async def _content(instruction, attachments):
         }
         blocks.append({"type": "image", "source": source})
     return [*blocks, *([{"type": "text", "text": instruction}] if instruction else [])]
+
+
+def _attachments_folder(project_id):
+    """Claude Code needs the folder to exist before it can read from it."""
+    folder = project_folder(project_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
 
 
 async def _prompt(content, prompt_id):

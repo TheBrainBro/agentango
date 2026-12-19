@@ -66,7 +66,7 @@ function applyEvent(current: AgentData, event: RuntimeEvent): AgentData {
   // A conversation that another agent began has its task here, because nobody wrote it in this browser.
   if (event.type === 'message.created' && event.role === 'user' && !data.historyMissing && !data.events.some((entry) => entry.type === 'user')) data.task = messageSummary(event.content, event.attachments);
   if (event.type === 'message.created') {
-    const attachments = event.attachments?.map(({ id, name }) => ({ id, name, url: attachmentUrl(event.projectId, id) }));
+    const attachments = event.attachments?.map(({ id, name, mediaType, size }) => ({ id, name, mediaType, size, url: attachmentUrl(event.projectId, id) }));
     appendEntry(data, {
       id: event.eventId,
       type: event.role === 'user' ? 'user' : 'assistant',
@@ -163,9 +163,9 @@ export function applyHistory(data: AgentData, sessionId: string, events: Runtime
 
 /** Shows a message of the user at once, until the backend writes it. */
 export function addSendingMessage(data: AgentData, commandId: string, content: string, attachments: File[] = []): AgentData {
-  // The images are only named here: the real message brings them.
+  // The files are only named here: the real message brings them.
   const names = attachments.map((file) => file.name).join(', ');
-  const text = [content, names && `Images: ${names}`].filter(Boolean).join('\n');
+  const text = [content, names && `Files: ${names}`].filter(Boolean).join('\n');
   return { ...data, events: [...data.events, { id: `sending:${commandId}`, type: 'user', content: text, sending: { commandId, status: 'sending' } }] };
 }
 

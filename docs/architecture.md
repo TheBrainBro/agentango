@@ -251,9 +251,12 @@ failures and cancellation.
   and the BrainBro collection of the project, is appended at the end.
 - **Codex** runs through its App Server, with JSON-RPC over stdio.
 
-The images that the user sends with a message (`services/attachments.py`) are saved before the
-provider gets the message, and the message records which ones it has. Claude Code receives them as
-image blocks in the message, and Codex as `localImage` inputs with the path of each file.
+The files that the user sends with a message (`services/attachments.py`) are saved before the
+provider gets the message, and the message records which ones it has. Claude Code receives images as
+image blocks in the message, and Codex as `localImage` inputs with the path of each file. PDFs and
+text files reach both as a note at the end of the text with the path of each file, and the agent
+reads them with its own tools. Claude Code opens with the attachments folder of the project as an
+extra directory (`add_dirs`), so it can read them without asking; Codex can read any path.
 
 Both get the tools of the [coordination protocol](coordination.md#tools) when they open.
 
@@ -505,10 +508,12 @@ agent in the same conversation. They apply from the next message, except the app
 Code, which change at once. Codex takes them with each turn. Claude Code cannot change the effort of
 an open process, so another one resumes the conversation.
 
-Images can be chosen, pasted or dropped in the composer and in the first instruction of a new agent,
-which share `conversation/ImageAttachments.tsx` and the limits of `conversation/attachments.ts`. A
-message can be only images. If the agent is created but its first session is rejected, the reason is
-shown and the instruction and its images wait in the composer of the agent, to be sent again.
+Images, PDFs and text files can be chosen, pasted or dropped in the composer and in the first
+instruction of a new agent, which share `conversation/FileAttachments.tsx` and the rules of
+`conversation/attachments.ts`. A file that is not an image is read before it is added, because
+browsers often give code and logs no type. Images show as previews, other files by name and size. A
+message can be only files. If the agent is created but its first session is rejected, the reason is
+shown and the instruction and its files wait in the composer of the agent, to be sent again.
 
 `runtime/model_catalog.py` asks each installed provider for its models, starting it without sending
 any message, and remembers them for an hour or until its version changes. The interface only offers
