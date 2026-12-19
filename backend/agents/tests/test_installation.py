@@ -146,11 +146,13 @@ class DatabaseImportTests(SimpleTestCase):
                 copied = import_development_database(source, destination)
 
             self.assertTrue(copied)
-            self.assertEqual(read_database(destination), ["first", "in the wal"])
-            self.assertEqual(read_database(source), ["first", "in the wal"])
+            # Before reading it: closing a connection to a database in WAL mode can leave its
+            # -wal and -shm files, depending on the version of SQLite.
             self.assertEqual(
                 [path.name for path in destination.parent.iterdir()], [destination.name]
             )
+            self.assertEqual(read_database(destination), ["first", "in the wal"])
+            self.assertEqual(read_database(source), ["first", "in the wal"])
 
     def test_it_never_replaces_the_data_of_the_installed_app(self):
         with TemporaryDirectory() as folder:
