@@ -99,7 +99,7 @@ class ReconnectTests(RecoveryTestCase):
         self.supervisor = HeldSupervisor()
         for target, replacement in (
             ("agents.runtime.service.supervisor", self.supervisor),
-            ("agents.runtime.codex_cli.shutil.which", lambda _name: MOCK_CODEX),
+            ("agents.runtime.codex_cli.find_executable", lambda _name: MOCK_CODEX),
         ):
             patcher = patch(target, replacement)
             patcher.start()
@@ -180,7 +180,7 @@ class ReconnectTests(RecoveryTestCase):
         self.assertEqual(self.status(), RuntimeStatus.WAITING_FOR_INPUT)
 
     def test_reconnection_without_codex_says_that_it_is_not_installed(self):
-        with patch("agents.runtime.codex_cli.shutil.which", return_value=None):
+        with patch("agents.runtime.codex_cli.find_executable", return_value=None):
             self.send("Continue")
             self.supervisor.run()
 

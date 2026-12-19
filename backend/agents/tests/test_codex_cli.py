@@ -24,7 +24,8 @@ class CodexCliTests(SimpleTestCase):
         self.installed = {}
         for patcher in (
             patch(
-                "agents.runtime.codex_cli.shutil.which", lambda command: self.installed.get(command)
+                "agents.runtime.environment.shutil.which",
+                lambda command, path=None: self.installed.get(command),
             ),
             patch.dict(os.environ, HOME="/Users/some one"),
         ):

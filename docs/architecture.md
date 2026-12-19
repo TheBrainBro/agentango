@@ -273,6 +273,12 @@ other that is active, its settings (`DJANGO_SETTINGS_MODULE` and the variables i
 variables of `make`. Otherwise an agent that installs the packages of its project could install them
 in the virtual environment of Agentango.
 
+Agentango finds the commands that it runs itself, `git`, `gh`, `claude` and `codex`, with
+`find_executable` in `runtime/environment.py`, which looks only in the absolute folders of the
+`PATH`. Those commands run inside the folders of the projects, where a relative folder such as
+`.venv/bin` would let a repository replace them with a program of its own. The agents still get the
+whole `PATH`.
+
 Provider processes end with the backend, after a failure or when the agent is idle, but the providers keep the conversations on disk and
 `Session.provider_session_id` points to them. An instruction for a session without a process
 reopens its conversation, and `supervisor.connect` makes sure that two requests share one process.

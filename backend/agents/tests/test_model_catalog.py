@@ -98,7 +98,7 @@ class ModelCatalogTests(SimpleTestCase):
 
     @patch("agents.runtime.registry.codex_models")
     @patch("agents.runtime.registry.claude_models")
-    @patch("agents.runtime.registry.shutil.which", return_value="/bin/provider")
+    @patch("agents.runtime.registry.find_executable", return_value="/bin/provider")
     def test_does_not_ask_a_provider_that_cannot_be_used(self, _which, claude, codex):
         def availability(name, authenticated):
             return lambda: ProviderAvailability(name, name, True, authenticated, "1", None, {})

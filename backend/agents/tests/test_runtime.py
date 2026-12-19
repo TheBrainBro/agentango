@@ -39,7 +39,7 @@ from .factories import create_domain, end_session, replaced_provider
 
 
 class ClaudeCodeAvailabilityTests(SimpleTestCase):
-    @patch("agents.runtime.availability.shutil.which", return_value=None)
+    @patch("agents.runtime.availability.find_executable", return_value=None)
     def test_reports_missing_cli_without_reading_credentials(self, _which):
         availability = claude_code_availability()
 
@@ -47,7 +47,7 @@ class ClaudeCodeAvailabilityTests(SimpleTestCase):
         self.assertFalse(availability.authenticated)
         self.assertEqual(availability.reason, "Claude Code is not installed.")
 
-    @patch("agents.runtime.availability.shutil.which", return_value="/usr/bin/claude")
+    @patch("agents.runtime.availability.find_executable", return_value="/usr/bin/claude")
     @patch("agents.runtime.availability.subprocess.run")
     def test_uses_official_auth_status(self, run, _which):
         run.side_effect = [
@@ -106,7 +106,7 @@ class ClaudeCodeAvailabilityTests(SimpleTestCase):
 
 
 class CodexAvailabilityTests(SimpleTestCase):
-    @patch("agents.runtime.codex_cli.shutil.which", return_value=None)
+    @patch("agents.runtime.codex_cli.find_executable", return_value=None)
     def test_reports_missing_cli_without_reading_credentials(self, _which):
         availability = codex_availability()
 
@@ -114,7 +114,7 @@ class CodexAvailabilityTests(SimpleTestCase):
         self.assertFalse(availability.authenticated)
         self.assertEqual(availability.reason, "Codex is not installed.")
 
-    @patch("agents.runtime.codex_cli.shutil.which", return_value="/usr/bin/codex")
+    @patch("agents.runtime.codex_cli.find_executable", return_value="/usr/bin/codex")
     @patch("agents.runtime.availability.subprocess.run")
     def test_uses_official_login_status(self, run, _which):
         run.side_effect = [
