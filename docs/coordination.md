@@ -159,10 +159,11 @@ The conversation shows it folded, as **Other agents**, so the user sees what the
 an `activity.reported` event of that conversation, with `coordination: "activity"`, the text in
 `output` and a `digest` to know when it changed.
 
-Claude Code also gets the rules at the end of its system prompt, next to the
-[memory](memory.md) instructions. Codex gets them as developer instructions only when the project
-uses a BrainBro collection, because they take the place of the `developer_instructions` of its
-configuration.
+Both providers also get the rules with their instructions, next to the [memory](memory.md) ones:
+Claude Code at the end of its system prompt, and Codex as developer instructions. Codex takes those
+in place of the `developer_instructions` of its configuration, so Agentango reads them first with
+`config/read` and sends them before its own. If the configuration cannot be read, Codex gets only the
+memory instructions, when the project has a collection, and the user keeps theirs otherwise.
 
 ## Tools
 

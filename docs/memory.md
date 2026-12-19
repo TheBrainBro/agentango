@@ -62,8 +62,8 @@ so you see where before it happens. For a hard limit, use a token limited to som
 BrainBro: it limits every project.
 
 The instruction is appended to the system prompt of Claude Code and goes to Codex as developer instructions.
-For Codex, it takes the place of `developer_instructions` in your Codex configuration, for these
-conversations only.
+Codex takes those in place of the `developer_instructions` of your Codex configuration, so Agentango
+reads yours and sends them first, followed by its own.
 
 A new collection reaches the next conversation of each agent: conversations that are already open
 keep the one they were told. Turning BrainBro off for a project, or disconnecting it, stops it in

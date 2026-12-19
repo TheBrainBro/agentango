@@ -387,7 +387,8 @@ chooses whether it uses it and in which collection (`ProjectMemory`). `services/
 decides what a project gets, and `runtime/service.py` gives it to the provider of each new
 conversation. Both providers add it as the MCP server `brainbro` at `/api/v1/brainbro/mcp/` of the
 backend (`mcp/brainbro_proxy.py`), with the token of their connection to Agentango, and tell the
-agent its collection: Claude Code as its system prompt and Codex as `developerInstructions`. The
+agent its collection: Claude Code as its system prompt and Codex as `developerInstructions`, after
+the `developer_instructions` of the user's Codex configuration. The
 proxy sends each request on to BrainBro with the token of BrainBro, so the providers never hold it,
 and it checks every time that BrainBro is still connected and the project still uses it.
 

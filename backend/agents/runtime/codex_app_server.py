@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import os
 import uuid
 
@@ -17,6 +18,8 @@ from .base import SessionProvider, closed_while_working, conversation_gone
 from .codex_cli import NOT_INSTALLED, find_codex
 from .questions import question
 from .tools import content_text, tool_call
+
+logger = logging.getLogger(__name__)
 
 APPROVAL_METHODS = {
     "item/commandExecution/requestApproval": "command",
@@ -129,11 +132,8 @@ class CodexAppServerProvider(SessionProvider):
             "model": self.preferences.model,
             "config": _tools_config(self.memory),
         }
-        if memory_instructions(self.memory):
-            # A message of its own, next to the instructions of Codex. It takes the place of the
-            # `developer_instructions` of its configuration, so only when the project needs it:
-            # the <agentango-activity> block carries the rules of coordination anyway.
-            params["developerInstructions"] = agent_instructions(self.memory)
+        if (instructions := await self._developer_instructions()) is not None:
+            params["developerInstructions"] = instructions
         if resume_id:
             try:
                 result = await self._request("thread/resume", {"threadId": resume_id, **params})
@@ -191,6 +191,24 @@ class CodexAppServerProvider(SessionProvider):
         if interrupted:
             return
         await self._report_rate_limits()
+
+    async def _developer_instructions(self):
+        """What Agentango tells the agent, after the `developer_instructions` of the user.
+
+        Codex takes these in place of the ones of its configuration, so they carry both. If the
+        configuration cannot be read, nothing is sent and the user keeps theirs: the
+        <agentango-activity> block carries the rules of coordination anyway. The collection of the
+        project still goes, as before."""
+        ours = agent_instructions(self.memory)
+        try:
+            result = await self._request(
+                "config/read", {"cwd": str(self.cwd), "includeLayers": False}
+            )
+        except JsonRpcError:
+            logger.warning("Could not read the configuration of Codex", exc_info=True)
+            return ours if memory_instructions(self.memory) else None
+        own = (result.get("config") or {}).get("developer_instructions")
+        return "\n\n".join(part for part in (own, ours) if part)
 
     async def _change_preferences(self, preferences):
         # The reviewer goes with each turn, from the preferences.
