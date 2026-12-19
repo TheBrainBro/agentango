@@ -21,26 +21,23 @@ In the interface:
 ## Provider logos
 
 Claude Code and Codex are products of Anthropic and OpenAI, and their names and logos are their
-trademarks. Agentango is not made, endorsed or sponsored by either of them. Their logos appear only
-to say which product runs an agent: on the agent card and in the provider picker
-(`frontend/src/agents/ProviderLogo.tsx`).
+trademarks. Agentango is not made, endorsed or sponsored by either of them.
 
-Rules for every provider logo:
+The interface does not show their logos. Every provider gets a generic terminal icon next to its
+name, and the Simulator a flask (`frontend/src/agents/ProviderLogo.tsx`). Checked on 2026-12-19:
 
-- **Only to identify the provider**, next to its name or an agent it runs. Never in the Agentango
-  logo, the app icon, the menu bar icon, marketing images or anything that suggests a partnership.
-- **As published.** Do not change the shape, combine it with other marks or animate it. Use one
-  color: the provider's brand color or the current text color.
-- **Small and secondary.** The provider logo is never larger or more visible than the Agentango
-  brand on the same screen.
-- **Known provenance.** Take the drawing from a source whose license allows redistribution, and
-  write the source, its version and its license in a comment next to it. The current logos come
-  from [Simple Icons](https://simpleicons.org), which is CC0-1.0: Claude from 16.41.0, and OpenAI
-  from 15.0.0, because version 16 no longer has it. A free drawing license does not remove the
-  trademark: these rules still apply.
-- **Follow the owner's terms.** Read the provider's brand or trademark guidelines before adding its
-  logo. When they forbid this use, or there are none and no source with a clear license, use the
-  generic icon.
+- [Anthropic's trademark guidelines](https://www.anthropic.com/legal/trademark-guidelines) allow
+  its trademarks, logos included, only "as specifically permitted by us and only in materials we
+  approve beforehand".
+- [OpenAI's brand guidelines](https://openai.com/brand/) say "Don't use the logo without permission
+  or outside OpenAI's terms", and ask apps to describe their use of OpenAI "in words rather than
+  OpenAI logos".
+
+The names are used only to say which product runs an agent, in plain text and without suggesting a
+partnership. A provider logo comes back only with the written permission of its owner, kept by the
+maintainer. Then it appears only next to the provider name, as published, small, in one color and
+never more visible than the Agentango brand, with the source of the drawing and its license in a
+comment.
 
 ## BrainBro
 
@@ -60,6 +57,4 @@ service that page sets up.
 
 ## Adding a provider
 
-A new [adapter](adapters.md) gets the generic icon. To give it its logo, add the drawing to
-`ProviderLogo.tsx` with its provenance comment, and say in the pull request which brand guidelines
-you checked.
+A new [adapter](adapters.md) gets the generic icon, like the others.

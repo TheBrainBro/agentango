@@ -126,7 +126,6 @@
 .agent-provider { display: flex; min-width: 0; align-items: center; gap: 5px; color: #8b8198; }
 .agent-provider small { overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .provider-logo { width: 14px; height: 14px; flex: none; }
-.provider-logo.provider-claude-code { color: #d97757; }
 
 /* The arrow follows the work: it leaves by the button on the right and arrives on the left. */
 .canvas-agent .react-flow__handle {

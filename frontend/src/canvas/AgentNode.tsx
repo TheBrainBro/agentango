@@ -59,9 +59,9 @@ export function AgentNode({ id, data, selected }: NodeProps<AgentNodeType>) {
         {current !== null && <p className="agent-activity">{presentActivity(data)}</p>}
         <footer>
           <span className="agent-provider" title={[data.provider, model].filter(Boolean).join(' · ')}>
-            <span className="sr-only">{data.provider}</span>
-            {model && <small>{model}</small>}
             <ProviderLogo provider={data.provider} />
+            <small>{data.provider}</small>
+            {model && <small>{model}</small>}
           </span>
         </footer>
       </div>
