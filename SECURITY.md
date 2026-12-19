@@ -24,6 +24,8 @@ design, in detail in [docs/architecture.md](docs/architecture.md#security):
 - **Only running agents use the agent tools.** The tools that agents use to work together, at
   `/api/v1/mcp/`, need the token of an open conversation, act within its project and reject browser
   requests.
+- **The interface runs only its own scripts.** A Content Security Policy blocks inline scripts and
+  scripts from other origins, so what agents write cannot run in the page.
 - **Everything is scoped to a project.** An id is never trusted without its project.
 - **Text is data.** What agents, providers, issues or pull requests write never grants permissions
   or approves anything.

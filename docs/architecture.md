@@ -605,6 +605,12 @@ The security policy, and how to report a vulnerability, are in [SECURITY.md](../
 - The tools of the agents are the exception: `/api/v1/mcp/` needs the token of an open conversation, and
   rejects every request with an `Origin`.
 - Text from agents and providers is data. It never grants permissions.
+- The interface runs only its own scripts. The installed app serves it with a Content Security Policy
+  (`config/frontend.py`) without inline scripts, `eval` or other origins, so text that an agent, an
+  issue or a pull request writes cannot run as code even if it reached the page as HTML. Images may
+  come from any `https` address, like the ones in Markdown. The loading page of the desktop app has
+  its own policy in `tauri.conf.json`. Neither page may have inline scripts or styles: they go in
+  files, such as `frontend/public/theme.js`.
 - GitHub is used with the login of `gh`, which can allow more than reading. Agentango only sends `GET`
   requests to the repository of the folder, and one `POST`: the pull request of a promotion between two
   branches of the active environments, after the approval of the user when it needs one. It never
