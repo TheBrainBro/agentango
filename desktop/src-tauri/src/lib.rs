@@ -58,7 +58,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_notification::init())
         .manage(Backend::default())
-        .invoke_handler(tauri::generate_handler![retry])
+        .invoke_handler(tauri::generate_handler![retry, page_shown])
         .setup(|app| {
             if let Some(window) = main_window(app.handle()) {
                 *app.state::<Backend>().home.lock().unwrap() = window.url().ok();
@@ -117,6 +117,21 @@ fn show(app: &AppHandle) {
 #[tauri::command]
 fn retry(app: AppHandle) {
     start_in_background(app);
+}
+
+/// The page of the app shows while the backend starts, or with a problem. When it shows at any
+/// other time, for example after going back in history, the backend is already answering: the
+/// interface opens again, instead of the page waiting for a start that never comes.
+#[tauri::command]
+fn page_shown(app: AppHandle) {
+    thread::spawn(move || {
+        if *app.state::<Backend>().starting.lock().unwrap() {
+            return;
+        }
+        if backend::probe(backend::PORT) == Port::Agentango {
+            open_interface(&app);
+        }
+    });
 }
 
 fn start_in_background(app: AppHandle) {

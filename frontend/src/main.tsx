@@ -35,6 +35,7 @@ import {
   type RelationshipDraft,
 } from './canvas/relationship';
 import { CoordinationDialog } from './coordination/CoordinationDialog';
+import { keepBackspaceFromGoingBack } from './keyboard/backspace';
 import { applyItemEvent, involves, itemEdges, itemsOfRelationship, mergeItem, parseArtifacts, relationshipEdges, showItemAction, takeBackItemAction } from './coordination/items';
 import type { CoordinationItem, ItemAction, Relationship } from './types/coordination';
 import { Dancer } from './brand/Dancer';
@@ -1315,6 +1316,8 @@ function App() {
 
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('Agentango root element was not found.');
+
+keepBackspaceFromGoingBack();
 
 createRoot(rootElement).render(
   <ReactFlowProvider>
