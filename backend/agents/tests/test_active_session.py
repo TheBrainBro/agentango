@@ -15,7 +15,7 @@ from agents.models.session import TERMINAL_RUNTIME_STATUSES
 from agents.runtime.recovery import recover_interrupted_sessions
 from agents.runtime.service import start_session
 
-from .factories import create_domain, end_session, use_database_file
+from .factories import create_domain, end_session, separate_codebase, use_database_file
 
 REJECTED = "already has an open conversation"
 
@@ -65,13 +65,15 @@ class ActiveSessionTests(TestCase):
         others = [
             Agent.objects.create(
                 project=self.project,
-                repository=self.repository,
+                repository=separate_codebase(self, self.project, provider),
                 name=provider,
                 provider=provider,
             )
             for provider in ("Simulator", "Codex", "Claude Code")
         ]
-        Repository.objects.update(local_path=str(Path(__file__).parent))
+        Repository.objects.filter(id=self.repository.id).update(
+            local_path=str(Path(__file__).parent)
+        )
         with (
             patch("agents.runtime.service._require_available_provider"),
             patch("agents.runtime.service.supervisor") as supervisor,

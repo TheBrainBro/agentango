@@ -23,7 +23,7 @@ from agents.runtime.recovery import RecoverBeforeFirstRequest
 from agents.runtime.service import deliver_work
 from agents.services.coordination import change_item, claim_issue, create_item, deliver
 
-from .factories import create_domain, end_session
+from .factories import create_domain, end_session, separate_codebase
 from .test_claude_code import FakeClaudeClient
 from .test_recovery import HeldSupervisor
 
@@ -34,7 +34,7 @@ class DeliveryTestCase(TransactionTestCase):
         Repository.objects.update(local_path=str(Path(__file__).parent))
         self.recipient = Agent.objects.create(
             project=self.project,
-            repository=self.repository,
+            repository=separate_codebase(self, self.project, "frontend"),
             name="Frontend",
             provider="Claude Code",
         )

@@ -34,6 +34,14 @@ def create_domain(name="Alpha"):
     return project, repository, agent, session
 
 
+def separate_codebase(test, project, name):
+    """A codebase in a folder of its own, for an agent that works in the folder of a project, which
+    only one agent can do."""
+    folder = TemporaryDirectory()
+    test.addCleanup(folder.cleanup)
+    return Repository.objects.create(project=project, name=name, local_path=folder.name)
+
+
 def end_session(session):
     Session.objects.filter(id=session.id).update(status="cancelled", ended_at=timezone.now())
 

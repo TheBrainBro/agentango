@@ -1181,3 +1181,67 @@ class WorkspaceApiTests(WorkspaceTestCase):
         Repository.objects.update(local_path=str(plain))
         data = self.client.get(url).json()
         self.assertEqual((data["branch"], data["problem"]), (None, None))
+
+
+class OneAgentPerFolderTests(WorkspaceTestCase):
+    """Two agents in the folder of a project at the same time overwrite each other's files."""
+
+    url = WorkspaceApiTests.url
+    send = WorkspaceApiTests.send
+    create = WorkspaceApiTests.create
+
+    def setUp(self):
+        super().setUp()
+        Agent.objects.filter(id=self.agent.id).update(workspace_mode="folder")
+
+    def test_a_second_agent_cannot_work_in_the_folder(self):
+        response = self.create(workspaceMode="folder")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Dev already works in this folder", str(response.json()))
+        self.assertFalse(Agent.objects.filter(name="New").exists())
+        self.assertEqual(self.create(workspaceMode="worktree").status_code, 201)
+
+    def test_an_archived_agent_leaves_the_folder(self):
+        Agent.objects.filter(id=self.agent.id).update(status="archived", archived_at=timezone.now())
+
+        self.assertEqual(self.create(workspaceMode="folder").status_code, 201)
+
+    def test_an_agent_of_another_project_in_the_same_folder_counts(self):
+        project, _ = self.create_agent("Other", self.code, workspace_mode="worktree")
+
+        response = self.client.post(
+            self.url("agents/", project),
+            {
+                "name": "New",
+                "provider": "Codex",
+                "repositoryId": str(project.repositories.get().id),
+            },
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("An agent of another project already works", str(response.json()))
+
+    def test_an_agent_cannot_move_to_a_folder_that_another_uses(self):
+        other_code = self.create_repository("other")
+        other = Repository.objects.create(project=self.project, name="other", local_path=other_code)
+        moved = self.send(
+            "post", "agents/", {"name": "New", "provider": "Codex", "repositoryId": str(other.id)}
+        ).json()
+
+        response = self.send(
+            "patch", f"agents/{moved['id']}/", {"repositoryId": str(self.agent.repository_id)}
+        )
+
+        self.assertEqual(response.status_code, 400)
+        renamed = self.send("patch", f"agents/{moved['id']}/", {"name": "B"})
+        self.assertEqual(renamed.status_code, 200)
+
+    def test_of_two_agents_already_in_the_folder_only_the_first_one_works(self):
+        _, second = self.create_agent(
+            "Shop", self.code, name="Second", project=self.project, workspace_mode="folder"
+        )
+
+        self.assertEqual(self.open(), self.code)
+        self.assert_rejected("Dev already works in this folder", second)
