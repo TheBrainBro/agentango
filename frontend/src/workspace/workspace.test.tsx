@@ -27,9 +27,10 @@ describe('workspace of an agent', () => {
     const onRestore = vi.fn();
     const missing = { ...workspace, uncommittedChanges: null, problem: 'The folder does not exist.' };
     const { rerender } = render(<WorkspaceInfo workspace={missing} onRestore={onRestore} />);
-    expect(screen.getByRole('alert')).toHaveTextContent('The folder does not exist.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Its folder cannot be usedThe folder does not exist.');
     expect(screen.queryByRole('button', { name: /again/ })).not.toBeInTheDocument();
     rerender(<WorkspaceInfo workspace={{ ...missing, canRestore: true }} onRestore={onRestore} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Its folder is missing');
     fireEvent.click(screen.getByRole('button', { name: 'Create the folder again' }));
     expect(onRestore).toHaveBeenCalledOnce();
     rerender(<WorkspaceInfo workspace={{ ...workspace, path: null, branch: null, uncommittedChanges: null }} onRestore={vi.fn()} />);
