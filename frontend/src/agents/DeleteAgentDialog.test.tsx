@@ -9,9 +9,9 @@ import { DeleteAgentDialog } from './DeleteAgentDialog';
 const workspace: AgentWorkspace = { mode: 'worktree', path: '/worktrees/dev', branch: 'agentango/dev', uncommittedChanges: 0, problem: null, canRestore: false };
 const clean: WorktreeRemoval = { available: true, reason: null, ignoredFiles: [], keptBranches: [] };
 
-function renderDialog(removal: WorktreeRemoval, mode: AgentWorkspace['mode'] = 'worktree', onDelete = vi.fn((_deleteWorktree: boolean) => undefined)) {
+function renderDialog(removal: WorktreeRemoval, mode: AgentWorkspace['mode'] = 'worktree', onDelete = vi.fn((_deleteWorktree: boolean) => undefined), canRestore = false) {
   const api = { worktreeRemoval: vi.fn(async () => removal) };
-  const agent = { ...fixtureAgents[1], data: { ...fixtureAgents[1].data, name: 'Dev', workspace: { ...workspace, mode } } };
+  const agent = { ...fixtureAgents[1], data: { ...fixtureAgents[1].data, name: 'Dev', workspace: { ...workspace, mode, canRestore } } };
   render(<DeleteAgentDialog agent={agent} api={api} onCancel={vi.fn()} onDelete={onDelete} />);
   return { api, onDelete };
 }
@@ -40,6 +40,15 @@ describe('deleting an agent', () => {
     renderDialog({ ...clean, available: false, reason: 'It has changes that are not committed.' });
     expect(await screen.findByText(/Nothing is deleted from your computer. It has changes that are not committed/)).toBeInTheDocument();
     expect(screen.getByRole('checkbox')).toBeDisabled();
+  });
+
+  it('does not offer to delete a folder that is already gone', () => {
+    const { api, onDelete } = renderDialog({ ...clean, available: false }, 'worktree', undefined, true);
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.getByText(/Its folder is already gone/)).toHaveTextContent('Branch agentango/dev stays in your repository.');
+    expect(api.worktreeRemoval).not.toHaveBeenCalled();
+    confirm();
+    expect(onDelete).toHaveBeenCalledWith(false);
   });
 
   it('does not mention a folder when the agent works in the one of the project', () => {
