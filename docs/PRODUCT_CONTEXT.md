@@ -9,7 +9,7 @@ This document describes the target, so parts of it are not built yet.
 
 ## Product vision
 
-Agentango is a visual, local-first command center for independent, collaborative software-development agents. It is part of the BrainBro ecosystem, with optional BrainBro integration. It is intended to become open source under Apache-2.0, but the repository is currently private. The name was selected after rejecting AgentOS, AgentDeck, AgentHub and other overlapping names. Do not rename the product without maintainer approval. The idea of tango conveys coordination and movement.
+Agentango is a visual, local-first command center for independent, collaborative software-development agents. It is part of the BrainBro ecosystem, with optional BrainBro integration. It is open source under Apache-2.0. The name was selected after rejecting AgentOS, AgentDeck, AgentHub and other overlapping names. Do not rename the product without maintainer approval. The idea of tango conveys coordination and movement.
 
 The initial user runs several concurrent VS Code instances and Claude Code sessions, frequently switches repositories, monitors issues, opens/reviews PRs, coordinates frontend handoffs and promotes changes through environments. The problem is cognitive load and operational friction, not simply code generation. Agentango must enable more parallel agents, not merely monitor them. A source workflow analysis identified product decisions, frontend coordination, large promotions and repeated permission prompts as bottlenecks. Do not embed customer data, repository-specific rules, private workflow documents or sample customer names into a public product. Keep personal demo configurations separate from distributable defaults.
 
