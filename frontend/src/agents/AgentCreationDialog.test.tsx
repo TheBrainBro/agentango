@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -69,7 +69,7 @@ describe('agent creation', () => {
     });
     afterEach(() => vi.unstubAllGlobals());
 
-    it('attaches chosen, pasted and dropped images, and creates the agent with them', () => {
+    it('attaches chosen, pasted and dropped images, and creates the agent with them', async () => {
       const { onCreate } = renderDialog({ name: 'Dev' });
       const task = screen.getByLabelText('First task (optional)');
       const chosen = png('chosen.png');
@@ -80,25 +80,25 @@ describe('agent creation', () => {
       fireEvent.paste(task, { clipboardData: { files: [pasted] } });
       fireEvent.drop(task.closest('.task-box')!, { dataTransfer: { files: [dropped], types: ['Files'] } });
 
-      expect(screen.getAllByRole('img').map((image) => image.getAttribute('alt'))).toEqual(['chosen.png', 'pasted.png', 'dropped.png']);
+      await waitFor(() => expect(screen.getAllByRole('img').map((image) => image.getAttribute('alt'))).toEqual(['chosen.png', 'pasted.png', 'dropped.png']));
       fireEvent.click(screen.getByRole('button', { name: 'Create and start' }));
       expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ instruction: '', attachments: [chosen, pasted, dropped] }));
     });
 
-    it('removes an image, and says why a file cannot go', () => {
+    it('removes an image, and says why a file cannot go', async () => {
       const { onCreate } = renderDialog({ name: 'Dev' });
       const kept = png('kept.png');
       const tooMany = Array.from({ length: 11 }, (_, index) => png(`${index}.png`));
 
-      fireEvent.change(document.querySelector<HTMLInputElement>('input[type=file]')!, { target: { files: [png('removed.png'), kept, new File(['text'], 'notes.txt', { type: 'text/plain' })] } });
-      expect(screen.getByRole('alert')).toHaveTextContent('notes.txt is not a PNG, JPEG, GIF or WebP image.');
+      fireEvent.change(document.querySelector<HTMLInputElement>('input[type=file]')!, { target: { files: [png('removed.png'), kept, new File([new Uint8Array([0, 1, 2])], 'tool.bin')] } });
+      expect(await screen.findByRole('alert')).toHaveTextContent('tool.bin is not an image, a PDF or a text file.');
       fireEvent.click(screen.getByRole('button', { name: 'Remove removed.png' }));
       fireEvent.click(screen.getByRole('button', { name: 'Create and start' }));
       expect(onCreate).toHaveBeenLastCalledWith(expect.objectContaining({ attachments: [kept] }));
 
       fireEvent.change(document.querySelector<HTMLInputElement>('input[type=file]')!, { target: { files: tooMany } });
-      expect(screen.getByRole('alert')).toHaveTextContent('A message can have up to 10 images.');
-      expect(screen.getAllByRole('img')).toHaveLength(10);
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('A message can have up to 10 files.'));
+      await waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(10));
     });
   });
 

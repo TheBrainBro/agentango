@@ -183,7 +183,7 @@ describe('runtime projections', () => {
     it('shows where the images of a message are', () => {
       const withImage = { ...message('session-1', 1, 'Look'), attachments: [{ id: 'image-1', name: 'screen.png', mediaType: 'image/png', size: 3 }] } as RuntimeEvent;
 
-      expect(currentEntries(agentAfter(withImage))[0].attachments).toEqual([{ id: 'image-1', name: 'screen.png', url: '/api/v1/projects/Project Alpha/attachments/image-1/' }]);
+      expect(currentEntries(agentAfter(withImage))[0].attachments).toEqual([{ id: 'image-1', name: 'screen.png', mediaType: 'image/png', size: 3, url: '/api/v1/projects/Project Alpha/attachments/image-1/' }]);
       expect(currentEntries(agentAfter(message('session-1', 1, 'Text')))[0]).not.toHaveProperty('attachments');
     });
 
@@ -305,7 +305,7 @@ describe('actions shown before the backend confirms them', () => {
 
   it('names the images of a message that is being sent', () => {
     const image = new File(['x'], 'screen.png', { type: 'image/png' });
-    expect(addSendingMessage(data, 'command-1', '', [image]).events[0].content).toBe('Images: screen.png');
+    expect(addSendingMessage(data, 'command-1', '', [image]).events[0].content).toBe('Files: screen.png');
   });
 
   it('does not repeat a message that arrives with the history', () => {

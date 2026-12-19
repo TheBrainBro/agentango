@@ -50,10 +50,14 @@ describe('progress', () => {
 });
 
 describe('message summary', () => {
-  it('is the text, or how many images a message without text has', () => {
-    expect(messageSummary('Look at this', [{}])).toBe('Look at this');
-    expect(messageSummary('', [{}])).toBe('Image');
-    expect(messageSummary('', [{}, {}])).toBe('2 images');
+  it('is the text, or how many files a message without text has', () => {
+    const png = { mediaType: 'image/png' };
+    const pdf = { mediaType: 'application/pdf' };
+    expect(messageSummary('Look at this', [png])).toBe('Look at this');
+    expect(messageSummary('', [png])).toBe('Image');
+    expect(messageSummary('', [png, { type: 'image/jpeg' }])).toBe('2 images');
+    expect(messageSummary('', [pdf])).toBe('File');
+    expect(messageSummary('', [png, pdf])).toBe('2 files');
     expect(messageSummary('')).toBe('');
   });
 });
