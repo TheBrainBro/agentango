@@ -43,6 +43,10 @@ class OwnSessionClient(FakeClaudeClient):
 class RelationshipTestCase(DeliveryTestCase):
     def setUp(self):
         super().setUp()
+        # The fake agent answers with all it reads: these tests compare its answers.
+        quiet = patch("agents.runtime.base.activity_text", return_value=None)
+        quiet.start()
+        self.addCleanup(quiet.stop)
         end_session(Session.objects.get(agent=self.sender))
         Agent.objects.filter(id=self.sender.id).update(provider="Claude Code")
         self.turns = []

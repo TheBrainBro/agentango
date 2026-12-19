@@ -171,7 +171,7 @@ class ItemTests(CoordinationTestCase):
         event = Event.objects.get()
         self.assertEqual((event.session, event.session_sequence), (None, None))
         self.assertEqual((event.agent, event.project_sequence), (self.sender, 1))
-        self.assertEqual(event.payload["protocolVersion"], 1)
+        self.assertEqual(event.payload["protocolVersion"], 2)
         self.session.refresh_from_db()
         self.assertEqual(self.session.next_event_sequence, 1)
         for session_id, event_type in (
