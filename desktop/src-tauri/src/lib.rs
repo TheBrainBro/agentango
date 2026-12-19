@@ -6,6 +6,9 @@
 //!
 //! While the interface is open, the app watches the backend. If it stops, the window goes back to
 //! its own page, which says what happened and offers to start it again.
+//!
+//! Links that ask for a new window, such as `target="_blank"`, open in the default browser: the
+//! webview would otherwise ignore them.
 
 mod backend;
 
@@ -19,8 +22,10 @@ use backend::{Port, Start};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Manager, RunEvent, Url, WebviewWindow, WindowEvent};
+use tauri::webview::NewWindowResponse;
+use tauri::{AppHandle, Manager, RunEvent, Url, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_opener::OpenerExt;
 
 /// The backend this app started, if it started one.
 #[derive(Default)]
@@ -57,12 +62,12 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(Backend::default())
         .invoke_handler(tauri::generate_handler![retry, page_shown])
         .setup(|app| {
-            if let Some(window) = main_window(app.handle()) {
-                *app.state::<Backend>().home.lock().unwrap() = window.url().ok();
-            }
+            let window = create_main_window(app.handle())?;
+            *app.state::<Backend>().home.lock().unwrap() = window.url().ok();
             menu_bar_icon(app.handle())?;
             start_in_background(app.handle().clone());
             Ok(())
@@ -100,6 +105,34 @@ fn menu_bar_icon(app: &AppHandle) -> tauri::Result<()> {
         })
         .build(app)?;
     Ok(())
+}
+
+/// The window of `tauri.conf.json`, created here to hand links that ask for a new window to the
+/// default browser.
+fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == "main")
+        .expect("tauri.conf.json has no main window")
+        .clone();
+    let opener = app.clone();
+    WebviewWindowBuilder::from_config(app, &config)?
+        .on_new_window(move |url, _| {
+            if opens_in_browser(&url) {
+                let _ = opener.opener().open_url(url.as_str(), None::<&str>);
+            }
+            NewWindowResponse::Deny
+        })
+        .build()
+}
+
+/// Only web and email links leave the app; anything else, such as `file:` or `javascript:`, is
+/// ignored.
+fn opens_in_browser(url: &Url) -> bool {
+    matches!(url.scheme(), "http" | "https" | "mailto")
 }
 
 fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
@@ -361,6 +394,40 @@ mod tests {
             .find(|window| window["label"] == "main")
             .unwrap();
         assert_eq!(main["dragDropEnabled"], false);
+    }
+
+    /// The app creates the main window itself, to send new windows to the browser: Tauri must not
+    /// create a second one from the config.
+    #[test]
+    fn the_app_creates_the_main_window() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let main = config["app"]["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|window| window["label"] == "main")
+            .unwrap();
+        assert_eq!(main["create"], false);
+    }
+
+    /// Links with `target="_blank"` did nothing in the desktop app.
+    #[test]
+    fn web_and_email_links_open_in_the_browser() {
+        for url in [
+            "https://github.com/TheBrainBro/agentango/pull/1",
+            "http://127.0.0.1:8080/",
+            "mailto:someone@example.com",
+        ] {
+            assert!(opens_in_browser(&url.parse().unwrap()), "{url}");
+        }
+        for url in [
+            "file:///etc/hosts",
+            "javascript:alert(1)",
+            "tauri://localhost/index.html",
+        ] {
+            assert!(!opens_in_browser(&url.parse().unwrap()), "{url}");
+        }
     }
 
     #[test]

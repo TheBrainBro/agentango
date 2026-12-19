@@ -10,6 +10,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Agentango",
         "url": "index.html",
         "width": 1440,
