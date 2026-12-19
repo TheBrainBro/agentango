@@ -34,6 +34,8 @@ from .views import (
     EnvironmentGraphSuggestionsView,
     EventListView,
     GitHubAccountView,
+    KnowledgeDetailView,
+    KnowledgeListView,
     MessageListView,
     ProjectBootstrapView,
     ProjectDetailView,
@@ -194,6 +196,11 @@ urlpatterns = [
     path(
         "projects/<uuid:project_id>/coordination/<uuid:item_id>/",
         CoordinationItemView.as_view(),
+    ),
+    path("projects/<uuid:project_id>/knowledge/", KnowledgeListView.as_view()),
+    path(
+        "projects/<uuid:project_id>/knowledge/<uuid:entry_id>/",
+        KnowledgeDetailView.as_view(),
     ),
     path("projects/<uuid:project_id>/relationships/", RelationshipListView.as_view()),
     path(

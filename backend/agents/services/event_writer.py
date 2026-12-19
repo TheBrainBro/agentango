@@ -26,6 +26,7 @@ from agents.models.session import TERMINAL_RUNTIME_STATUSES, RuntimeStatus
 
 from .coordination_projection import COORDINATION_EVENTS, apply_coordination_event
 from .github_projection import GITHUB_EVENTS, apply_github_event
+from .knowledge_projection import KNOWLEDGE_EVENTS, apply_knowledge_event
 from .promotion_projection import PROMOTION_EVENTS, apply_promotion_event
 from .workspace_projection import WORKSPACE_EVENTS, apply_workspace_event
 
@@ -35,6 +36,7 @@ PROJECT_EVENTS = (
     | GITHUB_EVENTS.keys()
     | PROMOTION_EVENTS.keys()
     | WORKSPACE_EVENTS.keys()
+    | KNOWLEDGE_EVENTS.keys()
 )
 
 WITHOUT_PENDING_ANSWERS = {
@@ -82,16 +84,23 @@ class EventInput:
 
 @transaction.atomic
 def append_events(
-    *, project_id: UUID, agent_id: UUID, session_id: UUID | None, events: list[EventInput]
+    *,
+    project_id: UUID,
+    agent_id: UUID | None,
+    session_id: UUID | None,
+    events: list[EventInput],
 ):
     """Store the events and update what is derived from them.
 
-    Without a session they belong to the coordination between agents, not to a conversation."""
+    Without a session they belong to the coordination between agents, not to a conversation.
+    Without an agent, they are knowledge that the user wrote."""
     if not events:
         return []
     for item in events:
         if (session_id is None) != (item.type in PROJECT_EVENTS):
             raise ValidationError({"type": f"{item.type} does not belong here."})
+        if agent_id is None and item.type not in KNOWLEDGE_EVENTS:
+            raise ValidationError({"agent": f"{item.type} needs an agent."})
 
     session = None
     if session_id is not None:
@@ -147,6 +156,9 @@ def _apply_projection(event: Event):
         return
     if event.type in WORKSPACE_EVENTS:
         apply_workspace_event(event)
+        return
+    if event.type in KNOWLEDGE_EVENTS:
+        apply_knowledge_event(event)
         return
     payload = event.payload
     if event.type == "session.status_changed":

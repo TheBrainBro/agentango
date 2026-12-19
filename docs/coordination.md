@@ -1,6 +1,6 @@
 # Coordination protocol
 
-How the agents of a project work together. Version 2.
+How the agents of a project work together. Version 3.
 
 Agents share short summaries and references, never their conversations. Everything belongs to a
 project, and an agent cannot see or reach the ones of another project.
@@ -165,6 +165,31 @@ in place of the `developer_instructions` of its configuration, so Agentango read
 `config/read` and sends them before its own. If the configuration cannot be read, Codex gets only the
 memory instructions, when the project has a collection, and the user keeps theirs otherwise.
 
+## Knowledge
+
+Each project keeps knowledge that all of its agents share: short entries that would otherwise stay
+inside one conversation. It belongs to Agentango, so it works without [BrainBro](memory.md), which stays
+an optional memory of the user.
+
+- **What goes in.** Each entry has a kind, a title of up to 120 characters and a content of up to 2000:
+  a `decision` of the user, a `finding` about the code or a system, a `convention` of the project or a
+  `pitfall` to avoid. One fact per entry, not conversations or summaries of a turn. A project has 500
+  entries at most: past that, saving fails until some are merged or deleted.
+- **Who writes.** Any agent of the project writes, corrects and deletes entries with its tools, at
+  once, without waiting for the user. The user does the same in the interface, from the menu of the
+  project, *Knowledge*. An archived agent cannot write.
+- **Authorship.** Each entry says who wrote it and who changed it last: the user or an agent, and
+  when. The entry keeps the name of the agent, so it stays when the agent is deleted.
+- **History.** Every change is an event. Deleting an entry removes it from the list and from the
+  searches, and what it said stays in its events.
+- **Context.** Nothing is loaded into every turn. The rules tell the agents that the knowledge exists,
+  to search it before they investigate or decide something, and to save what the others should know.
+- **Search.** `search_knowledge` finds the entries that have the most words of the query, those in the
+  title first, and the latest among the same. Without a query, the latest ones. Up to 20.
+- Entries do not expire: the agents and the user correct or delete the ones that are no longer true.
+
+`services/knowledge.py` has the rules, and `services/knowledge_projection.py` applies the events.
+
 ## Tools
 
 Agents use the protocol with the tools of an MCP server called `agentango`. `mcp/tools.py` has them
@@ -182,6 +207,9 @@ all, and they are the same for every provider.
 | `report_blocker` | Tell the user what blocks the agent |
 | `get_handoff` | Read an item that the agent sent or received |
 | `respond_handoff` | Accept, reject or complete a handoff or a review |
+| `search_knowledge` | Search the [knowledge](#knowledge) of the project, by words and kind |
+| `save_knowledge` | Write an entry of the knowledge, or correct one with its `id` |
+| `delete_knowledge` | Delete an entry that is no longer true |
 | `request_promotion` | Ask to [promote](architecture.md#promotions) one environment to the next for the codebase of the agent, by key or branch. It waits for the user when the promotion needs approval. No tool approves or merges |
 
 A handoff and a review carry the branch of the sender on their own. If its folder has uncommitted
@@ -207,12 +235,16 @@ configured without approval: it opens its pull request on GitHub at once.
 | `task.claimed` | An issue is reserved, with `title` and `url` (empty when GitHub was not asked) and `by` (`agent` or `user`) |
 | `task.released` | An issue is released |
 | `agent.focus_changed` | An agent says its focus, with `focus` and `conversationId`, the conversation where it counts (null when it is empty) |
+| `knowledge.created`, `knowledge.updated` | An entry of the knowledge is written or changed, with `entryId`, `kind`, `title`, `content`, `by` (`agent` or `user`) and `authorName` |
+| `knowledge.deleted` | An entry is deleted, with `entryId`, `by` and `authorName` |
 
 Their payload has `protocolVersion`. They are of the project and not of a conversation, so `sessionId`
 and `sequence` are null, and `agentId` is the agent that sent the item, also when its status changes.
+The knowledge events are the only ones without an agent: `agentId` is null when the user wrote them, and
+when the agent that wrote them was deleted.
 
 A change that breaks these rules or fields needs another version. Version 2 added the activity, the
-focus and `agent.focus_changed`.
+focus and `agent.focus_changed`. Version 3 added the knowledge and its events.
 
 ## Other protocols
 

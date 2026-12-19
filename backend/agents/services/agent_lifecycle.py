@@ -59,6 +59,10 @@ def delete_agent(*, project_id, agent_id):
     Question.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     Message.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     TurnUsage.objects.filter(project_id=project_id, agent_id=agent_id).delete()
+    # The knowledge that it wrote belongs to the project, so its history stays, with its name.
+    Event.objects.filter(
+        project_id=project_id, agent_id=agent_id, type__startswith="knowledge."
+    ).update(agent=None)
     Event.objects.filter(project_id=project_id, agent_id=agent_id).delete()
     delete_agent_attachments(project_id=project_id, agent_id=agent_id)
     Session.objects.filter(project_id=project_id, agent_id=agent_id).delete()

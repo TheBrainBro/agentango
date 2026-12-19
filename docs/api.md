@@ -73,6 +73,10 @@ Paths after `projects/{id}/` only return data of that project.
 | `POST projects/{id}/claims/{id}/release/` | Release an issue that an agent claimed |
 | `POST projects/{id}/promotions/{id}/approve/`, `reject/` | Approve or reject a promotion that waits, with an optional `note`. Approving opens its pull request. Returns the `promotion` and a `problem` or `null`. 422 when it does not wait |
 | `POST projects/{id}/promotions/{id}/open/` | Try again to open the pull request of an approved promotion. Returns the `promotion` and a `problem` or `null` |
+| `GET projects/{id}/knowledge/` | The [knowledge](coordination.md#knowledge) of the project, the latest first, in `results`. `query` searches its words and `kind` filters it. Each entry has `id`, `projectId`, `kind`, `title`, `content`, `createdBy` and `updatedBy` (`kind`, `user` or `agent`, `agentId`, null for the user or a deleted agent, and `name`), `createdAt` and `updatedAt` |
+| `POST projects/{id}/knowledge/` | The user writes an entry: `kind` (`decision`, `finding`, `convention` or `pitfall`), `title` and `content`. Returns 201 |
+| `PATCH projects/{id}/knowledge/{id}/` | The user changes any entry, also one of an agent: any of `kind`, `title` and `content` |
+| `DELETE projects/{id}/knowledge/{id}/` | The user deletes an entry. Its events keep what it said |
 | `POST projects/{id}/relationships/` | Create a [relationship that lasts](coordination.md#relationships): `kind` (`message`, `handoff` or `review`), `sourceId`, `targetId` and `instructions`. A `review` turns on `newConversationPerTask` for its target |
 | `PATCH projects/{id}/relationships/{id}/` | Change its `instructions`, or pause it and resume it with `paused` |
 | `DELETE projects/{id}/relationships/{id}/` | Delete it. What it already sent goes on |
@@ -192,7 +196,8 @@ when it sent the event:
 
 The [events of the coordination](coordination.md#events) between agents, the [GitHub
 events](architecture.md#github) and the [promotion events](architecture.md#promotions) also arrive here. They belong to no conversation, so their `sessionId`
-and `sequence` are `null`.
+and `sequence` are `null`. The [knowledge events](coordination.md#events) are the only ones whose
+`agentId` can be `null`: the user wrote them.
 
 `tool` has `kind` (`command`, `read`, `edit`, `search`, `web`, `agent`, `reasoning` or `tool`),
 `name`, `detail` (the command, file, URL, name of a skill, or pattern and folder of a search) and

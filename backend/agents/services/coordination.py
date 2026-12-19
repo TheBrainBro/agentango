@@ -31,7 +31,7 @@ from .coordination_projection import is_open
 from .event_writer import EventInput, append_events
 from .workspace import workspace_status
 
-PROTOCOL_VERSION = 2
+PROTOCOL_VERSION = 3
 
 # A summary and references, never a whole conversation.
 MAX_CONTENT_LENGTH = 8000

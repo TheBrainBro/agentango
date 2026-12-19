@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Ellipsis, Folder, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, Ellipsis, Folder, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState, type DragEvent, type KeyboardEvent } from 'react';
 
 import type { ApiProject } from '../api/contracts';
@@ -16,12 +16,14 @@ type ProjectListProps = {
   onSelect: (projectId: string) => void;
   onCreate: () => void;
   onEdit: (projectId: string) => void;
+  /** Opens what the agents of the project share. */
+  onKnowledge: (projectId: string) => void;
   onDelete: (projectId: string) => void;
   onReorder: (projectIds: string[]) => void;
 };
 
 /** The order changes by dragging a project, with Alt and the arrows, or from its menu. */
-export function ProjectList({ projects, selected, busyProjects, onSelect, onCreate, onEdit, onDelete, onReorder }: ProjectListProps) {
+export function ProjectList({ projects, selected, busyProjects, onSelect, onCreate, onEdit, onKnowledge, onDelete, onReorder }: ProjectListProps) {
   const [dragged, setDragged] = useState<string | null>(null);
   const [target, setTarget] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
@@ -110,6 +112,7 @@ export function ProjectList({ projects, selected, busyProjects, onSelect, onCrea
               iconOnly
               items={[
                 { label: 'Edit', icon: Pencil, onSelect: () => onEdit(project.id) },
+                { label: 'Knowledge', icon: BookOpen, onSelect: () => onKnowledge(project.id) },
                 ...(index > 0 ? [{ label: 'Move up', icon: ArrowUp, onSelect: () => move(project, index - 1) }] : []),
                 ...(index < projects.length - 1 ? [{ label: 'Move down', icon: ArrowDown, onSelect: () => move(project, index + 1) }] : []),
                 { label: 'Delete', icon: Trash2, danger: true, disabledReason: busyProjects.has(project.id) ? 'Stop its agents first' : undefined, onSelect: () => onDelete(project.id) },

@@ -45,8 +45,8 @@ a worktree of Agentango uses its own database.
 ## Domain
 
 Everything belongs to a project: repositories, agents, sessions, events, messages, approvals,
-questions, coordination items, artifacts, claims, the last pull request seen of each agent, the usage
-of each turn and environment graphs. Ids are UUIDs, and references between projects are rejected.
+questions, coordination items, artifacts, claims, the [knowledge](coordination.md#knowledge) of the
+project, the last pull request seen of each agent, the usage of each turn and environment graphs. Ids are UUIDs, and references between projects are rejected.
 
 An **agent** is a reusable identity: a name, a provider, a codebase and its preferences. A
 **session** is one run of that agent. When a session ends (`completed`, `cancelled` or `failed`),
@@ -132,12 +132,16 @@ change runtime state. In one transaction it:
    usage of each turn.
 
 `project_sequence` never repeats within a project, so a client can always ask for what comes after
-the last one it saw. Deleting an agent deletes its events, so there can be gaps.
+the last one it saw. Deleting an agent deletes its events, so there can be gaps. Its knowledge events
+stay, without the agent: the knowledge belongs to the project.
 
 The events of the coordination between agents belong to no conversation, so they have no session and
 no `session_sequence`. `services/coordination.py` creates them, and
 `services/coordination_projection.py` applies them and has the rules of [the
-protocol](coordination.md).
+protocol](coordination.md). The [knowledge](coordination.md#knowledge) has its own,
+`services/knowledge.py` and `services/knowledge_projection.py`, and its events are the only ones
+that can have no agent: the ones of the user. A constraint in the database requires an agent for every
+other event.
 
 `runtime/service.py` gives each agent what it has waiting ([delivery](coordination.md#delivery)): after
 the user allows or sends an item, at the end of a turn and when the backend starts. `deliver` marks the
@@ -556,6 +560,10 @@ started starts it again. That item lives in the menu of the button at the top ri
 (`settings/AppMenu.tsx`), with Settings and About (`about/AboutDialog.tsx`, the version from
 `package.json` and the address the app runs at). Finishing or skipping it stores `agentango.tour.seen`. A step whose element is not on
 screen, like New before the first project, is skipped.
+
+`knowledge/KnowledgeDialog.tsx` shows the [knowledge](coordination.md#knowledge) of a project, from
+*Knowledge* in its menu: the user searches it, filters it by kind, and adds, edits and deletes entries.
+It loads again with every knowledge event, so what the agents write appears while it is open.
 
 `projects/ProjectDialog.tsx` creates and edits projects. The folder of a project only changes when
 none of its conversations is open, because the providers keep each conversation with the folder where
