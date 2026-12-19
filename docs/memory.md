@@ -61,7 +61,8 @@ can choose instead:
   The list comes from BrainBro.
 
 A collection is an instruction to the agent, not a limit: BrainBro limits a token, not a project,
-so an agent could still read or write elsewhere. Anything that writes still waits for your approval,
+so an agent could still read or write elsewhere. Agentango cannot enforce it either: agents run as
+your user and could read the token from the data folder. Anything that writes still waits for your approval,
 so you see where before it happens. For a hard limit, use a token limited to some collections in
 BrainBro: it limits every project.
 

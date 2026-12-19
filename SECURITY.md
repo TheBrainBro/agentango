@@ -43,6 +43,9 @@ design, in detail in [docs/architecture.md](docs/architecture.md#security):
   (`~/.agentango`, or `backend/db.sqlite3` in development): the conversations, the history and the
   BrainBro token, which is stored there without encryption. Programs you run can also call the
   local API.
+- **BrainBro collections.** The collection of a project is an instruction to its agents, not a
+  limit: they can reach everything the BrainBro token reaches, and they could read the token from
+  the data folder. To limit them, use a BrainBro token limited to some collections.
 - **Shared resources between worktrees.** Agents with the same `.env` use the same ports and
   databases.
 
