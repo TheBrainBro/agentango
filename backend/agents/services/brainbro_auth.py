@@ -44,6 +44,7 @@ from .brainbro import (
     clean_url,
     delete_account,
     is_safe,
+    open_url,
     save_account,
     save_signed_in_account,
 )
@@ -422,7 +423,8 @@ def _headers():
 def _send(request, answer_needed=True):
     host = urlsplit(request.full_url).netloc
     try:
-        with urllib.request.urlopen(request, timeout=CHECK_TIMEOUT_SECONDS) as response:
+        # Its discovery can move to another host, and these requests carry no token in headers.
+        with open_url(request, CHECK_TIMEOUT_SECONDS, same_origin=False) as response:
             answer = _json(response.read())
     except urllib.error.HTTPError as error:
         answer = _json(error.read())

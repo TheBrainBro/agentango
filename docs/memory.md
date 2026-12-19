@@ -105,7 +105,10 @@ token before it expires, or when BrainBro refuses it, so conversations that last
 working. It renews one at a time, because BrainBro replaces both tokens every time.
 
 The address must use `https`, because the token travels with every request. Plain `http` is only
-accepted for a BrainBro on this computer (`localhost` or `127.0.0.1`). After signing in, BrainBro
+accepted for a BrainBro on this computer (`localhost` or `127.0.0.1`). A redirect from the address of
+BrainBro is followed only within the same scheme, host and port, so the token never goes to
+another address: when BrainBro moved, enter its new address. The requests of the sign-in, which
+do not carry the token, follow redirects to any `https` address. After signing in, BrainBro
 sends the browser back to `http://127.0.0.1:<port>/api/v1/settings/brainbro/sign-in/callback/`,
 the backend on this computer.
 

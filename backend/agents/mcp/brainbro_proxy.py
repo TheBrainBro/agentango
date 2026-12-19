@@ -17,7 +17,13 @@ from asgiref.sync import sync_to_async
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
-from agents.services.brainbro import USER_AGENT, BrainBroError, Unauthorized, memory_for
+from agents.services.brainbro import (
+    USER_AGENT,
+    BrainBroError,
+    Unauthorized,
+    memory_for,
+    open_url,
+)
 from agents.services.brainbro_auth import call_with_credentials, credentials
 
 from .connections import connections
@@ -75,7 +81,7 @@ def _send(url, token, method, body, headers):
         method=method,
     )
     try:
-        with urllib.request.urlopen(request, timeout=FORWARD_TIMEOUT_SECONDS) as response:
+        with open_url(request, FORWARD_TIMEOUT_SECONDS) as response:
             return response.status, response.headers, response.read()
     except urllib.error.HTTPError as error:
         if error.code == 401:

@@ -211,6 +211,45 @@ def is_safe(url):
     return parts.scheme == "https" or (parts.scheme == "http" and _is_local(parts.hostname or ""))
 
 
+class _Redirects(urllib.request.HTTPRedirectHandler):
+    """Follows a redirect only where secrets may go. urllib sends the headers of a request, the
+    token included, to any address that a redirect names, and it would also follow one to plain
+    http."""
+
+    def __init__(self, same_origin):
+        super().__init__()
+        self.same_origin = same_origin
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if self.same_origin and _origin(newurl) != _origin(req.full_url):
+            fp.close()
+            raise BrainBroError(
+                f"BrainBro redirected to another address, {urlsplit(newurl).netloc}, so it is not "
+                "followed. Use the address of BrainBro itself in Settings, BrainBro memory."
+            )
+        if not is_safe(newurl):
+            fp.close()
+            raise BrainBroError(f"BrainBro redirected to an address without https: {newurl}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_SAME_ORIGIN = urllib.request.build_opener(_Redirects(same_origin=True))
+_SAFE = urllib.request.build_opener(_Redirects(same_origin=False))
+
+
+def open_url(request, timeout, same_origin=True):
+    """`urllib.request.urlopen` for BrainBro. With `same_origin`, for requests with the token, it
+    follows redirects only within the same scheme, host and port; without it, to any https
+    address. Otherwise it raises `BrainBroError`."""
+    return (_SAME_ORIGIN if same_origin else _SAFE).open(request, timeout=timeout)
+
+
+def _origin(url):
+    parts = urlsplit(url)
+    default = {"http": 80, "https": 443}.get(parts.scheme)
+    return parts.scheme, (parts.hostname or "").lower(), parts.port or default
+
+
 def check_connection(url, token):
     """Ask BrainBro for its tools, as an agent would. Return the names of the tools, and of those
     that only read. Raise `BrainBroError` with what went wrong.
@@ -330,7 +369,7 @@ class _McpSession:
             self.url, data=json.dumps(message).encode(), headers=headers, method="POST"
         )
         try:
-            with urllib.request.urlopen(request, timeout=CHECK_TIMEOUT_SECONDS) as response:
+            with open_url(request, CHECK_TIMEOUT_SECONDS) as response:
                 self.session_id = response.headers.get("Mcp-Session-Id") or self.session_id
                 return response.read().decode("utf-8", "replace"), response.headers.get(
                     "Content-Type", ""
