@@ -24,7 +24,7 @@ import { AboutDialog } from './about/AboutDialog';
 import { AgentCanvas, type CanvasContextMenu as ContextMenu } from './canvas/AgentCanvas';
 import { LastingRelationshipDetails } from './canvas/LastingRelationshipDetails';
 import { RelationshipDetails } from './canvas/RelationshipDetails';
-import { defaultViewport, loadLocalCanvas, saveLocalCanvas } from './canvas/localStorage';
+import { loadLocalCanvas, saveLocalCanvas, type CanvasViewports } from './canvas/localStorage';
 import { RelationshipDialog } from './canvas/RelationshipDialog';
 import {
   afterRelationshipCreated,
@@ -112,7 +112,7 @@ function App() {
   const [items, setItems] = useState<CoordinationItem[]>([]);
   const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [relationships, setRelationships] = useState<Relationship[]>([]);
-  const [viewport, setViewport] = useState(defaultViewport);
+  const [viewports, setViewports] = useState<CanvasViewports>({});
   const [selected, setSelected] = useState<string | null>(initialNavigation.selectedAgentId);
   const [selectedAction, setSelectedAction] = useState<string | null>(initialNavigation.selectedActionId);
   const [view, setView] = useState<View>(initialNavigation.view);
@@ -253,7 +253,7 @@ function App() {
       setItems(bootstraps.flatMap((bootstrap) => bootstrap.coordination));
       setPromotions(bootstraps.flatMap((bootstrap) => bootstrap.promotions ?? []));
       setRelationships(bootstraps.flatMap((bootstrap) => bootstrap.relationships ?? []));
-      setViewport(localCanvas.viewport);
+      setViewports(localCanvas.viewports);
       setLocalLoaded(true);
       setProject((current) => current === ALL_PROJECTS || availableProjects.some((item) => item.id === current) ? current : ALL_PROJECTS);
       for (const bootstrap of bootstraps) {
@@ -300,8 +300,8 @@ function App() {
   }, [closings, projectSubscriptionKey, runtime]);
 
   useEffect(() => {
-    if (localLoaded) saveLocalCanvas(nodes, edges, viewport);
-  }, [edges, localLoaded, nodes, viewport]);
+    if (localLoaded) saveLocalCanvas(nodes, edges, viewports);
+  }, [edges, localLoaded, nodes, viewports]);
 
   useEffect(() => {
     savePreferences(notifications);
@@ -1080,13 +1080,13 @@ function App() {
           <Onboarding api={api} onComplete={completeOnboarding} />
         ) : view === 'Canvas' ? (
           <AgentCanvas
-            // XYFlow reads defaultViewport only when it mounts, and the stored one arrives later.
-            key={localLoaded ? 'loaded' : 'loading'}
+            // XYFlow reads the viewport only when it mounts: the stored one arrives later, and each project has its own.
+            key={localLoaded ? `loaded:${project}` : 'loading'}
             agents={canvasNodes}
             projectIcons={projectIcons}
             edges={filteredEdges}
             theme={theme}
-            defaultViewport={viewport ?? defaultViewport}
+            initialViewport={viewports[project]}
             onAgentPositionsChange={(positions) => {
               setNodes((current) =>
                 current.map((node) =>
@@ -1101,7 +1101,7 @@ function App() {
             onEdgeClick={setEdgeInfo}
             onPaneClick={() => setMenu(null)}
             onPaneContextMenu={(contextMenu) => setMenu(contextMenu)}
-            onViewportChange={setViewport}
+            onViewportChange={(viewport) => setViewports((current) => ({ ...current, [project]: viewport }))}
           >
             {localLoaded && filteredNodes.length === 0 && (
               <div className="canvas-empty">

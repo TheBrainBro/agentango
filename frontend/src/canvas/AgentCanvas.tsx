@@ -44,7 +44,8 @@ type AgentCanvasProps = {
   projectIcons?: ReadonlyMap<string, string | null | undefined>;
   edges: AgentEdge[];
   theme: 'dark' | 'light';
-  defaultViewport: Viewport;
+  /** Where the camera starts. Without one, the canvas fits its agents. */
+  initialViewport?: Viewport;
   onAgentPositionsChange: (positions: Record<string, XYPosition>) => void;
   onEdgesChange: (changes: EdgeChangeset<AgentEdge>) => void;
   onConnect: (connection: Connection) => void;
@@ -57,6 +58,9 @@ type AgentCanvasProps = {
   onViewportChange: (viewport: Viewport) => void;
   children?: ReactNode;
 };
+
+// Fitting one agent does not zoom in past its real size.
+const fitViewOptions = { padding: 0.2, maxZoom: 1 };
 
 const nodeTypes = {
   agent: AgentNode,
@@ -75,7 +79,7 @@ export function AgentCanvas({
   projectIcons,
   edges,
   theme,
-  defaultViewport,
+  initialViewport,
   onAgentPositionsChange,
   onEdgesChange,
   onConnect,
@@ -121,7 +125,9 @@ export function AgentCanvas({
       edges={directedEdges}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
-      defaultViewport={defaultViewport}
+      defaultViewport={initialViewport}
+      fitView={!initialViewport}
+      fitViewOptions={fitViewOptions}
       minZoom={0.2}
       maxZoom={1.8}
       onNodesChange={onCanvasNodesChange}
