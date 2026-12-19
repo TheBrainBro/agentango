@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -674,8 +675,7 @@ class CodexMemoryTests(TransactionTestCase):
         self.assertEqual(server["default_tools_approval_mode"], "writes")
         self.assertIsNone(token)
         self.assertNotIn("brainbro_secret", json.dumps(config))
-        # The developer instructions of its configuration stay.
-        self.assertIsNone(instructions)
+        self.assertEqual(instructions, INSTRUCTIONS)
 
     def test_tells_the_agent_the_collection_of_its_project(self):
         async_to_sync(self.provider(IN_COLLECTION).start)("say the memory", "command-1")
@@ -689,7 +689,34 @@ class CodexMemoryTests(TransactionTestCase):
         config, token, instructions = json.loads(self.reply())
         self.assertNotIn("brainbro", (config or {}).get("mcp_servers", {}))
         self.assertIsNone(token)
+        self.assertEqual(instructions, INSTRUCTIONS)
+
+    def test_keeps_the_developer_instructions_of_the_user_first(self):
+        with patch.dict(os.environ, {"MOCK_CODEX_DEVELOPER_INSTRUCTIONS": "Answer in Spanish."}):
+            async_to_sync(self.provider(IN_COLLECTION).start)("say the memory", "command-1")
+
+        _config, _token, instructions = json.loads(self.reply())
+        self.assertEqual(instructions, f"Answer in Spanish.\n\n{agent_instructions(IN_COLLECTION)}")
+
+    def test_without_its_configuration_it_does_not_replace_the_one_of_the_user(self):
+        with (
+            patch.dict(os.environ, {"MOCK_CODEX_CONFIG_FAILS": "1"}),
+            self.assertLogs("agents.runtime.codex_app_server", "WARNING"),
+        ):
+            async_to_sync(self.provider(memory=None).start)("say the memory", "command-1")
+
+        _config, _token, instructions = json.loads(self.reply())
         self.assertIsNone(instructions)
+
+    def test_without_its_configuration_the_collection_still_goes(self):
+        with (
+            patch.dict(os.environ, {"MOCK_CODEX_CONFIG_FAILS": "1"}),
+            self.assertLogs("agents.runtime.codex_app_server", "WARNING"),
+        ):
+            async_to_sync(self.provider(IN_COLLECTION).start)("say the memory", "command-1")
+
+        _config, _token, instructions = json.loads(self.reply())
+        self.assertEqual(instructions, agent_instructions(IN_COLLECTION))
 
     def answer_tool_approval(self, resolution):
         async def scenario():
