@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import re
 import socket
 import sqlite3
 import stat
@@ -292,6 +293,27 @@ class FrontendTests(SimpleTestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(self.content(response), b"<html>app</html>")
                 self.assertEqual(response["Cache-Control"], "no-cache")
+
+    def test_the_app_runs_only_its_own_scripts(self):
+        for address in ("/", "/assets/index-1a2b.js"):
+            with self.subTest(address):
+                policy = dict(
+                    rule.split(" ", 1)
+                    for rule in self.client.get(address)["Content-Security-Policy"].split("; ")
+                )
+
+                self.assertEqual(policy["script-src"], "'self'")
+                self.assertEqual(policy["object-src"], "'none'")
+                self.assertEqual(policy["frame-ancestors"], "'none'")
+
+    def test_the_pages_have_no_inline_scripts_or_styles(self):
+        # The Content Security Policy of the app and of the desktop app would block them.
+        for page in ("frontend/index.html", "desktop/loading/index.html"):
+            with self.subTest(page):
+                html = (BACKEND.parent / page).read_text()
+
+                self.assertEqual(re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", html), [])
+                self.assertNotIn("<style", html)
 
     def test_files_of_the_build(self):
         script = self.client.get("/assets/index-1a2b.js")
