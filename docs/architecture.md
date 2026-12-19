@@ -241,8 +241,8 @@ failures and cancellation.
 - **Claude Code** runs through Anthropic's official Python Agent SDK, with one client per session.
   It keeps Claude Code's own system prompt, as `claude` in a terminal: Agentango asks the SDK for
   the `claude_code` preset, because without one the SDK sends an empty prompt that replaces it.
-  What Agentango tells the agent, such as the BrainBro collection of the project, is appended at
-  the end.
+  What Agentango tells the agent, how to [work with the other agents](coordination.md#activity)
+  and the BrainBro collection of the project, is appended at the end.
 - **Codex** runs through its App Server, with JSON-RPC over stdio.
 
 The images that the user sends with a message (`services/attachments.py`) are saved before the
@@ -387,7 +387,8 @@ chooses whether it uses it and in which collection (`ProjectMemory`). `services/
 decides what a project gets, and `runtime/service.py` gives it to the provider of each new
 conversation. Both providers add it as the MCP server `brainbro` at `/api/v1/brainbro/mcp/` of the
 backend (`mcp/brainbro_proxy.py`), with the token of their connection to Agentango, and tell the
-agent its collection: Claude Code as its system prompt and Codex as `developerInstructions`. The
+agent its collection: Claude Code as its system prompt and Codex as `developerInstructions`, after
+the `developer_instructions` of the user's Codex configuration. The
 proxy sends each request on to BrainBro with the token of BrainBro, so the providers never hold it,
 and it checks every time that BrainBro is still connected and the project still uses it.
 

@@ -586,6 +586,6 @@ class QueueTests(TransactionTestCase):
         with patch("agents.runtime.claude_code.ClaudeSDKClient", FakeClaudeClient):
             prompts = async_to_sync(scenario)()
 
-        self.assertEqual(prompts[0], "wait")
+        self.assertTrue(prompts[0].endswith("\n\nwait"))
         self.assertIn("Review it.", prompts[1])
         self.assertFalse(Event.objects.filter(type="session.failed").exists())

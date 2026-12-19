@@ -52,6 +52,11 @@ class Agent(models.Model):
     # Only the event `workspace.changed` changes them.
     kept_branch = models.CharField(max_length=255, blank=True)
     kept_reason = models.CharField(max_length=500, blank=True)
+    # What the agent said it does, for the other agents, and the conversation where it said it. It
+    # counts only in that conversation: a new one is new work. Only `agent.focus_changed` changes
+    # them.
+    focus = models.CharField(max_length=200, blank=True)
+    focus_session_id = models.UUIDField(null=True, blank=True)
     status = models.CharField(max_length=16, choices=AgentStatus, default=AgentStatus.IDLE)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

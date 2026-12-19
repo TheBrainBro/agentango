@@ -20,6 +20,19 @@ describe('Timeline item', () => {
     expect(screen.queryByText(/Too long/)).not.toBeInTheDocument();
   });
 
+  it('folds what Agentango told the agent about the others until the user opens it', () => {
+    const tool = { kind: 'tool' as const, name: 'Other agents', detail: 'Agentango told this agent what the other agents do', description: '' };
+    const output = '<agentango-activity>\n- Backend (Codex): working\n</agentango-activity>';
+    render(<ol><TimelineItem entry={{ id: '1', type: 'activity', content: 'What the other agents do', tool, result: { status: 'completed', output, truncated: false } }} /></ol>);
+
+    expect(screen.getByText('Other agents')).toBeInTheDocument();
+    expect(screen.getByText(/Backend \(Codex\): working/)).not.toBeVisible();
+
+    fireEvent.click(screen.getByText(tool.detail));
+
+    expect(screen.getByText(/Backend \(Codex\): working/)).toBeVisible();
+  });
+
   it('shows the images that the user sent with a message', () => {
     render(<ol><TimelineItem entry={{ id: '1', type: 'user', content: 'Look at this', attachments: [{ id: 'image-1', name: 'screen.png', url: '/api/v1/projects/p/attachments/image-1/' }] }} /></ol>);
 

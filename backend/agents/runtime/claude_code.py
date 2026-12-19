@@ -30,9 +30,9 @@ from django.utils import timezone
 from agents.mcp.claude_code import TOOL_NAMES, TOOL_PREFIX, tools_server
 from agents.mcp.connections import SERVER_NAME, Caller, connections
 from agents.models import Event, Session, TurnOutcome
+from agents.services.activity import agent_instructions
 from agents.services.brainbro import SERVER_NAME as MEMORY_SERVER
 from agents.services.brainbro import TOKEN_VARIABLE as MEMORY_TOKEN_VARIABLE
-from agents.services.brainbro import memory_instructions
 from agents.services.event_writer import EventInput
 
 from .base import SessionProvider, closed_while_working, conversation_gone
@@ -592,15 +592,12 @@ def _tool_call(tool_name, input_data):
 
 
 def _system_prompt(memory):
-    """The default prompt of Claude Code, with the collection of the project at the end.
+    """The default prompt of Claude Code, with how to work with the other agents and the
+    collection of the project at the end.
 
     Without a system prompt, the SDK sends an empty one, which replaces the instructions of Claude
     Code."""
-    prompt = {"type": "preset", "preset": "claude_code"}
-    instructions = memory_instructions(memory)
-    if instructions:
-        prompt["append"] = instructions
-    return prompt
+    return {"type": "preset", "preset": "claude_code", "append": agent_instructions(memory)}
 
 
 def _memory_server(token):

@@ -8,21 +8,9 @@ from typing import Any
 import jsonschema
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db.models import Q
-from django.utils.text import Truncator
 
-from agents.models import (
-    Agent,
-    AgentStatus,
-    ArtifactKind,
-    CoordinationActor,
-    CoordinationItem,
-    CoordinationKind,
-    Message,
-    RuntimeStatus,
-    Session,
-    TaskClaim,
-)
-from agents.models.session import TERMINAL_RUNTIME_STATUSES
+from agents.models import ArtifactKind, CoordinationActor, CoordinationItem, CoordinationKind
+from agents.services.activity import MAX_FOCUS_LENGTH, project_activity, set_focus
 from agents.services.coordination import (
     MAX_ARTIFACTS,
     MAX_CONTENT_LENGTH,
@@ -37,16 +25,6 @@ from agents.services.github_sync import reserve_issue
 from agents.services.promotions import MAX_SUMMARY_LENGTH, find_transition, request_promotion
 
 logger = logging.getLogger(__name__)
-
-# Enough to know what another agent does. The rest of its conversation is its own.
-TASK_LENGTH = 200
-
-NEEDS_USER = {
-    RuntimeStatus.WAITING_FOR_APPROVAL,
-    RuntimeStatus.FAILED,
-    RuntimeStatus.DISCONNECTED,
-}
-IDLE = {RuntimeStatus.WAITING_FOR_INPUT, RuntimeStatus.CANCELLED, RuntimeStatus.COMPLETED}
 
 AGENT_ID = {"type": "string", "format": "uuid", "description": "The id that list_agents gives."}
 ARTIFACT_IDS = {
@@ -109,35 +87,12 @@ def call_tool(caller, name, arguments):
 
 
 def _list_agents(caller):
-    agents = Agent.objects.for_project(caller.project_id).exclude(status=AgentStatus.ARCHIVED)
-    return {"agents": [_describe_agent(agent, caller) for agent in agents]}
+    return {"agents": project_activity(caller.project_id, caller.agent_id)}
 
 
-def _describe_agent(agent, caller):
-    session = Session.objects.filter(agent=agent).order_by("-started_at", "id").first()
-    claims = TaskClaim.objects.filter(agent=agent, released_at__isnull=True)
-    working = session is not None and session.status not in TERMINAL_RUNTIME_STATUSES
-    task = None
-    if working:
-        messages = Message.objects.filter(session=session, role="user")
-        first = messages.order_by("event__session_sequence").first()
-        task = Truncator(first.content).chars(TASK_LENGTH) if first else None
-    return {
-        "id": str(agent.id),
-        "name": agent.name,
-        "you": agent.id == caller.agent_id,
-        "provider": agent.provider,
-        "state": _state(session),
-        "task": task,
-        "branch": agent.branch or None,
-        "issues": list(claims.values_list("issue", flat=True)),
-    }
-
-
-def _state(session):
-    if session is None or session.status in IDLE:
-        return "idle"
-    return "waiting for the user" if session.status in NEEDS_USER else "working"
+def _set_focus(caller, focus):
+    focus = set_focus(project_id=caller.project_id, agent_id=caller.agent_id, focus=focus)
+    return {"focus": focus or None}
 
 
 def _claim_issue(caller, issue):
@@ -270,10 +225,19 @@ TOOLS = {
     for tool in (
         Tool(
             "list_agents",
-            "List the other agents of this project: what each one does, its branch and its issues.",
+            "List the agents of this project and what each one does now: its state, branch, "
+            "focus, claimed issues, what it was asked and the files it changed.",
             {},
             (),
             _list_agents,
+        ),
+        Tool(
+            "set_focus",
+            "Say in one line what you work on now, so the other agents know it. Change it when "
+            "your work changes, and send it empty when you finish. A new conversation clears it.",
+            {"focus": {"type": "string", "maxLength": MAX_FOCUS_LENGTH}},
+            ("focus",),
+            _set_focus,
         ),
         Tool(
             "claim_issue",

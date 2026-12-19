@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,6 +30,7 @@ from agents.models import (
 from agents.runtime.claude_code import ClaudeCodeProvider
 from agents.runtime.codex_app_server import CodexAppServerProvider
 from agents.runtime.service import start_session
+from agents.services.activity import INSTRUCTIONS, agent_instructions
 from agents.services.brainbro import (
     BrainBroError,
     Memory,
@@ -511,8 +513,8 @@ class ClaudeCodeMemoryTests(TransactionTestCase):
         self.assertNotIn("brainbro_secret", json.dumps(options.env))
         self.assertEqual(connections.caller(token).project_id, self.session.project_id)
         self.assertIn("agentango", options.mcp_servers)
-        # All of BrainBro: nothing is added to the prompt.
-        self.assertEqual(options.system_prompt, DEFAULT_PROMPT)
+        # All of BrainBro: only how to work with the other agents is added to the prompt.
+        self.assertEqual(options.system_prompt, {**DEFAULT_PROMPT, "append": INSTRUCTIONS})
 
         async_to_sync(provider._close)()
 
@@ -526,7 +528,7 @@ class ClaudeCodeMemoryTests(TransactionTestCase):
 
         self.assertEqual(
             provider.client.options.system_prompt,
-            {**DEFAULT_PROMPT, "append": memory_instructions(IN_COLLECTION)},
+            {**DEFAULT_PROMPT, "append": agent_instructions(IN_COLLECTION)},
         )
         command = cli_command(provider.client.options)
         self.assertNotIn("--system-prompt", " ".join(command))
@@ -539,7 +541,9 @@ class ClaudeCodeMemoryTests(TransactionTestCase):
 
         self.assertNotIn("brainbro", provider.client.options.mcp_servers)
         self.assertEqual(provider.client.options.env, {})
-        self.assertEqual(provider.client.options.system_prompt, DEFAULT_PROMPT)
+        self.assertEqual(
+            provider.client.options.system_prompt, {**DEFAULT_PROMPT, "append": INSTRUCTIONS}
+        )
 
     def test_keeps_the_default_prompt_of_claude_code(self):
         provider = ClaudeCodeProvider(*self.scope)
@@ -549,7 +553,7 @@ class ClaudeCodeMemoryTests(TransactionTestCase):
         # An empty --system-prompt would replace the instructions of Claude Code.
         command = " ".join(cli_command(provider.client.options))
         self.assertNotIn("--system-prompt", command)
-        self.assertNotIn("--append-system-prompt", command)
+        self.assertIn("--append-system-prompt", command)
 
     def ask(self, provider, *tools, status=None):
         """Use each tool during a turn, approving the ones that ask."""
@@ -671,13 +675,13 @@ class CodexMemoryTests(TransactionTestCase):
         self.assertEqual(server["default_tools_approval_mode"], "writes")
         self.assertIsNone(token)
         self.assertNotIn("brainbro_secret", json.dumps(config))
-        self.assertIsNone(instructions)
+        self.assertEqual(instructions, INSTRUCTIONS)
 
     def test_tells_the_agent_the_collection_of_its_project(self):
         async_to_sync(self.provider(IN_COLLECTION).start)("say the memory", "command-1")
 
         _config, _token, instructions = json.loads(self.reply())
-        self.assertEqual(instructions, memory_instructions(IN_COLLECTION))
+        self.assertEqual(instructions, agent_instructions(IN_COLLECTION))
 
     def test_without_brainbro_nothing_changes(self):
         async_to_sync(self.provider(memory=None).start)("say the memory", "command-1")
@@ -685,7 +689,34 @@ class CodexMemoryTests(TransactionTestCase):
         config, token, instructions = json.loads(self.reply())
         self.assertNotIn("brainbro", (config or {}).get("mcp_servers", {}))
         self.assertIsNone(token)
+        self.assertEqual(instructions, INSTRUCTIONS)
+
+    def test_keeps_the_developer_instructions_of_the_user_first(self):
+        with patch.dict(os.environ, {"MOCK_CODEX_DEVELOPER_INSTRUCTIONS": "Answer in Spanish."}):
+            async_to_sync(self.provider(IN_COLLECTION).start)("say the memory", "command-1")
+
+        _config, _token, instructions = json.loads(self.reply())
+        self.assertEqual(instructions, f"Answer in Spanish.\n\n{agent_instructions(IN_COLLECTION)}")
+
+    def test_without_its_configuration_it_does_not_replace_the_one_of_the_user(self):
+        with (
+            patch.dict(os.environ, {"MOCK_CODEX_CONFIG_FAILS": "1"}),
+            self.assertLogs("agents.runtime.codex_app_server", "WARNING"),
+        ):
+            async_to_sync(self.provider(memory=None).start)("say the memory", "command-1")
+
+        _config, _token, instructions = json.loads(self.reply())
         self.assertIsNone(instructions)
+
+    def test_without_its_configuration_the_collection_still_goes(self):
+        with (
+            patch.dict(os.environ, {"MOCK_CODEX_CONFIG_FAILS": "1"}),
+            self.assertLogs("agents.runtime.codex_app_server", "WARNING"),
+        ):
+            async_to_sync(self.provider(IN_COLLECTION).start)("say the memory", "command-1")
+
+        _config, _token, instructions = json.loads(self.reply())
+        self.assertEqual(instructions, agent_instructions(IN_COLLECTION))
 
     def answer_tool_approval(self, resolution):
         async def scenario():

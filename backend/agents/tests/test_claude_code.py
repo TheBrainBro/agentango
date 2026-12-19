@@ -103,7 +103,8 @@ class FakeClaudeClient:
 
     async def receive_response(self):
         prompt = self.prompts[-1]
-        if prompt == "wait":
+        # What the other agents do can come before the instruction.
+        if prompt.rsplit("\n\n", 1)[-1] == "wait":
             await self.waiting_ends.wait()
             if self.interrupted.is_set():
                 yield result(is_error=True)
