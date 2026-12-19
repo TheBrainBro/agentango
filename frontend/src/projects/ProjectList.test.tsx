@@ -6,7 +6,7 @@ import { ProjectList } from './ProjectList';
 const projects = ['Alpha', 'Beta', 'Gamma'].map((name) => ({ id: name.toLowerCase(), name, slug: name.toLowerCase(), status: 'active' as const }));
 
 function renderList(busy: string[] = []) {
-  const handlers = { onSelect: vi.fn(), onCreate: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onReorder: vi.fn() };
+  const handlers = { onSelect: vi.fn(), onCreate: vi.fn(), onEdit: vi.fn(), onKnowledge: vi.fn(), onDelete: vi.fn(), onReorder: vi.fn() };
   render(<ProjectList projects={projects} selected="beta" busyProjects={new Set(busy)} {...handlers} />);
   return handlers;
 }
@@ -49,6 +49,13 @@ describe('project list', () => {
     fireEvent.keyDown(screen.getByRole('button', { name: 'Alpha' }), { key: 'ArrowUp', altKey: true });
     fireEvent.keyDown(screen.getByRole('button', { name: 'Beta' }), { key: 'ArrowUp' });
     expect(onReorder).not.toHaveBeenCalled();
+  });
+
+  it('opens the knowledge of a project from its menu', () => {
+    const { onKnowledge } = renderList();
+    fireEvent.click(screen.getByRole('button', { name: 'Actions of Alpha' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Knowledge' }));
+    expect(onKnowledge).toHaveBeenCalledWith('alpha');
   });
 
   it('edits and deletes from the menu, but not while an agent works', () => {
