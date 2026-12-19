@@ -333,6 +333,21 @@ fn log_path() -> PathBuf {
 mod tests {
     use super::*;
 
+    /// Tauri handles file drops itself by default, and on macOS the page never gets them: the
+    /// composer could not take dropped images.
+    #[test]
+    fn the_page_receives_dropped_files() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let main = config["app"]["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|window| window["label"] == "main")
+            .unwrap();
+        assert_eq!(main["dragDropEnabled"], false);
+    }
+
     #[test]
     fn the_problem_goes_in_the_fragment() {
         let home: Url = "tauri://localhost/index.html".parse().unwrap();
