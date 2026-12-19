@@ -148,7 +148,6 @@ function App() {
   const [message, setMessage] = useState<string | null>(null);
   const [deletingAgent, setDeletingAgent] = useState<string | null>(null);
   const [deletingProject, setDeletingProject] = useState<{ id: string; kept: string[] } | null>(null);
-  const [restoring, setRestoring] = useState<{ agentId: string; busy: boolean; error: string | null } | null>(null);
   const [creationError, setCreationError] = useState<string | null>(null);
   const [submittingAgent, setSubmittingAgent] = useState(false);
   const [providersError, setProvidersError] = useState<string | null>(null);
@@ -186,7 +185,6 @@ function App() {
   const tour = useTour(localLoaded && !onboarding);
 
   const agentToDelete = nodes.find((node) => node.id === deletingAgent);
-  const agentToRestore = nodes.find((node) => node.id === restoring?.agentId);
   const selectedAgent = nodes.find((node) => node.id === selected);
   const agent = inspectorOpen ? selectedAgent : undefined;
   const inspectorSession = agent
@@ -948,23 +946,16 @@ function App() {
     removeAgent(agentId, (projectId) => api.deleteAgent(projectId, agentId, deleteWorktree), () => undefined);
   };
 
-  const askRestoreWorkspace = (agentId: string) => setRestoring({ agentId, busy: false, error: null });
-  const closeRestoreWorkspace = useCallback(() => setRestoring((current) => current?.busy ? current : null), []);
-
-  const restoreWorkspace = (agentId: string) => {
+  const restoreWorkspace = async (agentId: string) => {
     const target = nodes.find((node) => node.id === agentId);
     if (!target) return;
-    setRestoring({ agentId, busy: true, error: null });
-    void api.restoreWorkspace(target.data.project, agentId)
-      .then((workspace) => {
-        showWorkspace(agentId, workspace);
-        setRestoring(null);
-      })
-      .catch((error: unknown) => {
-        // The folder can be back even when its ignored files could not be copied.
-        setWorkspaceRevision((current) => current + 1);
-        setRestoring({ agentId, busy: false, error: runtimeErrorMessage(error) });
-      });
+    try {
+      showWorkspace(agentId, await api.restoreWorkspace(target.data.project, agentId));
+    } catch (error) {
+      // The folder can be back even when its ignored files could not be copied.
+      setWorkspaceRevision((current) => current + 1);
+      throw new Error(runtimeErrorMessage(error));
+    }
   };
 
   /** An approval or question goes away as soon as it is answered. A refusal shows it again. A lost
@@ -1137,7 +1128,7 @@ function App() {
             onContinueConversation={continueConversation}
             onArchive={archiveAgent}
             onDelete={setDeletingAgent}
-            onRestoreWorkspace={askRestoreWorkspace}
+            onRestoreWorkspace={restoreWorkspace}
             onResolveApproval={resolveApproval}
             onQueuedMessage={changeQueuedMessage}
             onResolveQuestion={resolveQuestion}
@@ -1213,7 +1204,7 @@ function App() {
           onContinueConversation={continueConversation}
           onArchive={archiveAgent}
           onDelete={setDeletingAgent}
-          onRestoreWorkspace={askRestoreWorkspace}
+          onRestoreWorkspace={restoreWorkspace}
           onResolveApproval={resolveApproval}
           onQueuedMessage={changeQueuedMessage}
           onResolveQuestion={resolveQuestion}
@@ -1241,22 +1232,6 @@ function App() {
           onCreate={addAgent}
           onAddFolder={() => setEditingProject(projects.find((item) => item.name === creationDraft.project)?.id ?? null)}
         />
-      )}
-      {agentToRestore && restoring && (
-        <ConfirmDialog
-          title={`Create the folder of ${agentToRestore.data.name} again?`}
-          summary="It comes back with the commits of its branch. What was not committed in it does not come back."
-          confirmLabel="Create folder"
-          busyLabel="Creating…"
-          icon={FolderPlus}
-          tone="primary"
-          busy={restoring.busy}
-          error={restoring.error}
-          onCancel={closeRestoreWorkspace}
-          onConfirm={() => restoreWorkspace(agentToRestore.id)}
-        >
-          {agentToRestore.data.workspace?.path && <p className="confirm-detail">If you moved the folder, move it back instead: <span className="delete-path">{agentToRestore.data.workspace.path}</span></p>}
-        </ConfirmDialog>
       )}
       {deletingProject && (
         <ConfirmDialog
