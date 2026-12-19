@@ -41,8 +41,16 @@ export function WorkspaceInfo({ workspace, onRestore }: { workspace?: AgentWorks
       </span>
       {uncommittedChanges !== null && uncommittedChanges > 0 && <span><PencilLine size={14} aria-hidden="true" /> {countChanges(uncommittedChanges)}</span>}
       {kept && <span><Info size={14} aria-hidden="true" /> {kept}</span>}
-      {problem && <span className="workspace-problem" role="alert"><TriangleAlert size={14} aria-hidden="true" /> {problem}</span>}
-      {canRestore && <button type="button" className="workspace-restore" onClick={onRestore}><FolderPlus size={14} aria-hidden="true" /> Create the folder again</button>}
+      {problem && (
+        <div className="workspace-problem" role="alert">
+          <TriangleAlert size={16} aria-hidden="true" />
+          <div>
+            <strong>{canRestore ? 'Its folder is missing' : 'Its folder cannot be used'}</strong>
+            <p>{problem}</p>
+            {canRestore && <button type="button" className="workspace-restore" onClick={onRestore}><FolderPlus size={14} aria-hidden="true" /> Create the folder again</button>}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

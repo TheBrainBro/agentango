@@ -163,7 +163,8 @@ html[data-theme='dark'] .field-notice { border-color: #5a3238; color: #f2868a; }
   width: min(540px, 94vw);
 }
 
-.creation-dialog header > span small {
+.creation-dialog header > span small,
+.confirm-dialog header > span small {
   display: block;
   margin-top: 4px;
 }
@@ -886,13 +887,21 @@ html[data-theme='dark'] .timeline-icon {
 .workspace-info b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .workspace-info svg { flex: none; }
 .workspace-info button { display: inline-flex; border: 0; padding: 3px; background: transparent; color: inherit; }
-.workspace-info .workspace-problem { align-items: flex-start; color: #b63e3e; overflow-wrap: anywhere; }
-html[data-theme='dark'] .workspace-info .workspace-problem { color: #f2868a; }
+.workspace-info .workspace-problem { display: flex; flex-basis: 100%; align-items: flex-start; gap: 10px; margin-top: 4px; border: 1px solid #f0c4c4; border-radius: 10px; background: #fdf3f3; padding: 10px 12px; color: #b63e3e; }
+.workspace-problem > svg { margin-top: 1px; }
+.workspace-problem > div { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; }
+.workspace-problem strong { font-size: 13px; font-weight: 600; }
+.workspace-problem p { margin: 0; color: #8f4a4f; line-height: 1.5; overflow-wrap: anywhere; }
+html[data-theme='dark'] .workspace-info .workspace-problem { border-color: #5a3238; background: rgb(201 63 72 / 0.1); color: #f2868a; }
+html[data-theme='dark'] .workspace-problem p { color: #d9a7ab; }
 .focus-identity .workspace-info { margin-top: 4px; }
 .inspector-activity .workspace-info { flex: none; border-bottom: 1px solid #eee9f5; padding: 8px 22px; }
 html[data-theme='dark'] .inspector-activity .workspace-info { border-color: #372d44; }
 
-.workspace-info .workspace-restore { align-items: center; gap: 6px; border: 1px solid currentColor; border-radius: 8px; padding: 5px 9px; }
+.workspace-info .workspace-restore { align-items: center; gap: 6px; margin-top: 6px; border-radius: 8px; background: #c93f48; padding: 6px 11px; color: #fff; font-weight: 600; }
+.workspace-info .workspace-restore:hover { background: #b5343d; }
+.confirm-detail { margin: 0 !important; color: #70677d; font-size: 12px; line-height: 1.5 !important; }
+html[data-theme='dark'] .confirm-detail { color: #a59cb3; }
 .delete-path { overflow-wrap: anywhere; }
 .dialog-actions .danger { display: inline-flex; align-items: center; gap: 7px; background: #c93f48; color: #fff; }
 .dialog-actions .danger:hover { background: #b5343d; }
