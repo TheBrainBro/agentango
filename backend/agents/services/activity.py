@@ -49,7 +49,11 @@ INSTRUCTIONS = (
     "piece of work, read it, or call list_agents, and leave alone what another agent claimed or "
     "works on: tell the user instead. When you start on an issue, claim it with claim_issue, and "
     "release it with release_issue when it is done or dropped. When what you do changes, say it in "
-    "one line with set_focus, so the others know it too."
+    "one line with set_focus, so the others know it too. The project keeps knowledge that every "
+    "agent shares: decisions of the user, findings about the code, conventions and pitfalls. "
+    "Search it with search_knowledge before you investigate or decide something. When you learn "
+    "something that the other agents should know, save it with save_knowledge, one short fact "
+    "per entry, and correct or delete the entries that are no longer true."
 )
 
 

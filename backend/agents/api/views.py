@@ -25,6 +25,7 @@ from agents.api.serializers import (
     CoordinationItemSerializer,
     EnvironmentGraphSerializer,
     EventSerializer,
+    KnowledgeEntrySerializer,
     MessageSerializer,
     ProjectSerializer,
     PromotionSerializer,
@@ -46,6 +47,8 @@ from agents.models import (
     CoordinationStatus,
     EnvironmentGraph,
     Event,
+    KnowledgeEntry,
+    KnowledgeKind,
     Message,
     Project,
     ProjectEventCursor,
@@ -115,6 +118,8 @@ from agents.services.environment_graphs import (
 from agents.services.event_stream import stream_events
 from agents.services.github import github_account
 from agents.services.github_sync import agent_github, reserve_issue
+from agents.services.knowledge import MAX_ENTRIES as MAX_KNOWLEDGE_ENTRIES
+from agents.services.knowledge import delete_entry, save_entry, search_entries
 from agents.services.project_icons import (
     detect_icon,
     detect_missing_icons,
@@ -981,6 +986,59 @@ class RelationshipDetailView(APIView):
     def delete(self, request, project_id, relationship_id):
         get_object_or_404(Relationship.objects.for_project(project_id), id=relationship_id)
         delete_relationship(project_id=project_id, relationship_id=relationship_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class KnowledgeEntryInputSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=KnowledgeKind.choices)
+    # The rules and their messages are in `services/knowledge.py`.
+    title = serializers.CharField(allow_blank=True, trim_whitespace=False)
+    content = serializers.CharField(allow_blank=True, trim_whitespace=False)
+
+
+class KnowledgeListView(APIView):
+    """The knowledge of the project, the latest first. With `query`, what has its words."""
+
+    def get(self, request, project_id):
+        project_or_404(project_id)
+        kind = request.query_params.get("kind") or None
+        if kind and kind not in KnowledgeKind.values:
+            raise ValidationError({"kind": "Choose decision, finding, convention or pitfall."})
+        entries = search_entries(
+            project_id=project_id,
+            query=request.query_params.get("query", ""),
+            kind=kind,
+            limit=MAX_KNOWLEDGE_ENTRIES,
+        )
+        return Response({"results": KnowledgeEntrySerializer(entries, many=True).data})
+
+    def post(self, request, project_id):
+        project_or_404(project_id)
+        serializer = KnowledgeEntryInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        entry = save_entry(project_id=project_id, **serializer.validated_data)
+        return Response(KnowledgeEntrySerializer(entry).data, status=status.HTTP_201_CREATED)
+
+
+class KnowledgeDetailView(APIView):
+    """The user edits or deletes any entry, also what an agent wrote."""
+
+    def patch(self, request, project_id, entry_id):
+        entry = get_object_or_404(KnowledgeEntry.objects.for_project(project_id), id=entry_id)
+        serializer = KnowledgeEntryInputSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        fields = {
+            "kind": entry.kind,
+            "title": entry.title,
+            "content": entry.content,
+            **serializer.validated_data,
+        }
+        entry = save_entry(project_id=project_id, entry_id=entry.id, **fields)
+        return Response(KnowledgeEntrySerializer(entry).data)
+
+    def delete(self, request, project_id, entry_id):
+        entry = get_object_or_404(KnowledgeEntry.objects.for_project(project_id), id=entry_id)
+        delete_entry(project_id=project_id, entry_id=entry.id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

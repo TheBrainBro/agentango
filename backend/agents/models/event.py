@@ -26,7 +26,10 @@ class Event(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     schema_version = models.PositiveSmallIntegerField(default=1)
     project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="events")
-    agent = models.ForeignKey(Agent, on_delete=models.PROTECT, related_name="events")
+    # Only the project knowledge has events without an agent: the ones of the user.
+    agent = models.ForeignKey(
+        Agent, on_delete=models.PROTECT, related_name="events", null=True, blank=True
+    )
     # The coordination between agents is not part of any conversation, so it has neither.
     session = models.ForeignKey(
         Session, on_delete=models.PROTECT, related_name="events", null=True, blank=True
@@ -59,6 +62,10 @@ class Event(models.Model):
                     | Q(session__isnull=False, session_sequence__isnull=False)
                 ),
                 name="event_sequence_with_session",
+            ),
+            models.CheckConstraint(
+                condition=Q(agent__isnull=False) | Q(type__startswith="knowledge."),
+                name="event_agent_unless_knowledge",
             ),
             models.UniqueConstraint(
                 fields=["session", "session_sequence"], name="event_unique_session_sequence"

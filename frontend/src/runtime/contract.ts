@@ -1,4 +1,4 @@
-import type { PromotionStatus, TokenCounts, TurnOutcome } from '../api/contracts';
+import type { KnowledgeDraft, PromotionStatus, TokenCounts, TurnOutcome } from '../api/contracts';
 import type { AgentQuestion, ToolCall, ToolResult } from '../types/canvas';
 import type { CoordinationItem, CoordinationKind, CoordinationStatus } from '../types/coordination';
 
@@ -111,7 +111,14 @@ export type CoordinationEvent =
   | (CoordinationEventBase & { type: 'promotion.requested'; promotionId: string; repositoryId: string; transitionId: string; sourceBranch: string; targetBranch: string; sourceName: string; targetName: string; requiresApproval: boolean; requestedBy: 'user' | 'agent'; summary: string; status: PromotionStatus })
   | (CoordinationEventBase & { type: 'promotion.status_changed'; promotionId: string; sourceBranch: string; targetBranch: string; previousStatus: PromotionStatus; status: PromotionStatus; by: 'user' | 'system'; note: string; pullRequest: { number: number; url: string } | null });
 
-export type StreamEvent = RuntimeEvent | CoordinationEvent;
+/** The knowledge of the project. Without `agentId`, the user wrote it. */
+type KnowledgeEventBase = Omit<CoordinationEventBase, 'agentId'> & { agentId: string | null; entryId: string; by: 'user' | 'agent'; authorName: string };
+
+export type KnowledgeEvent =
+  | (KnowledgeEventBase & { type: 'knowledge.created' | 'knowledge.updated' } & KnowledgeDraft)
+  | (KnowledgeEventBase & { type: 'knowledge.deleted' });
+
+export type StreamEvent = RuntimeEvent | CoordinationEvent | KnowledgeEvent;
 
 export type StartSessionInput = {
   projectId: string;

@@ -10,6 +10,7 @@ from agents.models import (
     EnvironmentGraph,
     EnvironmentTransition,
     Event,
+    KnowledgeEntry,
     Message,
     Project,
     Promotion,
@@ -354,6 +355,43 @@ class RelationshipSerializer(serializers.ModelSerializer):
             "paused",
             "createdAt",
         )
+
+
+class KnowledgeEntrySerializer(serializers.ModelSerializer):
+    projectId = serializers.UUIDField(source="project_id")
+    createdBy = serializers.SerializerMethodField()
+    updatedBy = serializers.SerializerMethodField()
+    createdAt = serializers.DateTimeField(source="created_at")
+    updatedAt = serializers.DateTimeField(source="updated_at")
+
+    class Meta:
+        model = KnowledgeEntry
+        fields = (
+            "id",
+            "projectId",
+            "kind",
+            "title",
+            "content",
+            "createdBy",
+            "updatedBy",
+            "createdAt",
+            "updatedAt",
+        )
+
+    def get_createdBy(self, entry):
+        return _knowledge_author(entry.created_by, entry.created_by_agent, entry.created_by_name)
+
+    def get_updatedBy(self, entry):
+        return _knowledge_author(entry.updated_by, entry.updated_by_agent, entry.updated_by_name)
+
+
+def _knowledge_author(by, agent, name):
+    """The agent by its name of now. A deleted one keeps the name it had when it wrote."""
+    return {
+        "kind": by,
+        "agentId": str(agent.id) if agent else None,
+        "name": agent.name if agent else name,
+    }
 
 
 class TaskClaimSerializer(serializers.ModelSerializer):

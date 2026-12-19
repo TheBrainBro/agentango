@@ -14,6 +14,7 @@ from agents.models import (
     EnvironmentGraph,
     EnvironmentTransition,
     Event,
+    KnowledgeEntry,
     Message,
     Project,
     ProjectEventCursor,
@@ -73,6 +74,7 @@ def delete_project(*, project_id):
     # In this order because the rows protect what they point to.
     for model in (
         CoordinationItem,
+        KnowledgeEntry,
         Relationship,
         Artifact,
         TaskClaim,

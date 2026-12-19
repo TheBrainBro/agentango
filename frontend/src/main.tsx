@@ -70,6 +70,7 @@ import { useDesktopNotifications } from './notifications/useDesktopNotifications
 import { loadStoredValue } from './storage';
 import { loadNavigationState, saveNavigationState } from './navigation/storage';
 import { MenuButton, type MenuItem } from './menu/Menu';
+import { KnowledgeDialog } from './knowledge/KnowledgeDialog';
 import { ProjectDialog, ProjectEditDialog, type ProjectDraft } from './projects/ProjectDialog';
 import { ALL_PROJECTS, ProjectList } from './projects/ProjectList';
 import { loadProjectOrder, saveProjectOrder, sortProjects } from './projects/order';
@@ -128,6 +129,8 @@ function App() {
   const [creating, setCreating] = useState(false);
   const [creatingProject, setCreatingProject] = useState(false);
   const [editingProject, setEditingProject] = useState<string | null>(null);
+  const [knowledgeProject, setKnowledgeProject] = useState<string | null>(null);
+  const [knowledgeRevision, setKnowledgeRevision] = useState(0);
   const [projectOrder, setProjectOrder] = useState(loadProjectOrder);
   const [creationDraft, setCreationDraft] = useState<AgentDraft>(emptyAgentDraft);
   const [creationPosition, setCreationPosition] = useState<XYPosition | null>(null);
@@ -296,6 +299,7 @@ function App() {
       setPromotions((current) => applyPromotionEvent(current, event));
       if (event.type === 'usage.reported' || event.type === 'rate_limit.reported') setUsageRevision((value) => value + 1);
       if (event.type === 'workspace.changed') setWorkspaceRevision((value) => value + 1);
+      if (event.type.startsWith('knowledge.')) setKnowledgeRevision((value) => value + 1);
     });
   }, [closings, projectSubscriptionKey, runtime]);
 
@@ -442,6 +446,8 @@ function App() {
   };
 
   const closeProjectEdition = useCallback(() => setEditingProject(null), []);
+  const closeKnowledge = useCallback(() => setKnowledgeProject(null), []);
+  const knowledgeOf = projects.find((item) => item.id === knowledgeProject);
 
   const saveProject = async (projectId: string, draft: ProjectDraft) => {
     const { localPath, ...names } = draft;
@@ -1069,6 +1075,7 @@ function App() {
         }}
         onCreate={() => setCreatingProject(true)}
         onEdit={setEditingProject}
+        onKnowledge={setKnowledgeProject}
         onDelete={(projectId) => void askProjectDeletion(projectId)}
         onReorder={reorderProjects}
       />
@@ -1290,6 +1297,7 @@ function App() {
         ) : null;
       })()}
       {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
+      {knowledgeOf && <KnowledgeDialog api={api} projectId={knowledgeOf.id} projectName={knowledgeOf.name} revision={knowledgeRevision} onClose={closeKnowledge} />}
       {settings && <SettingsDialog api={api} page={settings} theme={theme} notifications={notifications} onThemeChange={setTheme} onNotificationsChange={setNotifications} onClose={() => setSettings(null)} />}
       {edgeInfo?.data?.itemId && <CoordinationDialog item={items.find((item) => item.id === edgeInfo.data?.itemId)} agents={agentSummaries} onAction={(itemId, action) => { closeRelationship(); changeItem(itemId, action); }} onClose={closeRelationship} />}
       {edgeInfo?.data?.relationshipId && (() => {

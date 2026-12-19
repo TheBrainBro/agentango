@@ -4,6 +4,10 @@ Agentango can give its agents a [BrainBro](https://github.com/TheBrainBro/brainb
 search the notes there and save what they learn. It is optional and off until you connect one.
 Without it, Agentango works the same, and nobody needs a BrainBro account.
 
+BrainBro is the personal memory of the user. What the agents of one project share with each other is
+the [knowledge](coordination.md#knowledge) of the project, which lives in Agentango and does not need
+BrainBro.
+
 ## Connect BrainBro
 
 You connect it once, for every project.

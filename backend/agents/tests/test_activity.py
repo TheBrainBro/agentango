@@ -158,7 +158,7 @@ class FocusTests(ActivityTestCase):
         self.assertEqual(self.agents()["Alpha agent"]["focus"], "Fixing the importer of #140")
         event = Event.objects.get(type="agent.focus_changed")
         self.assertIsNone(event.session_id)
-        self.assertEqual(event.payload["protocolVersion"], 2)
+        self.assertEqual(event.payload["protocolVersion"], 3)
         self.assertEqual(event.payload["conversationId"], str(self.session.id))
         # The interface sees an event of the project, not one of that conversation.
         self.assertIsNone(EventSerializer(event).data["sessionId"])

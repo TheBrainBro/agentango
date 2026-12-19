@@ -9,7 +9,13 @@ import jsonschema
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db.models import Q
 
-from agents.models import ArtifactKind, CoordinationActor, CoordinationItem, CoordinationKind
+from agents.models import (
+    ArtifactKind,
+    CoordinationActor,
+    CoordinationItem,
+    CoordinationKind,
+    KnowledgeKind,
+)
 from agents.services.activity import MAX_FOCUS_LENGTH, project_activity, set_focus
 from agents.services.coordination import (
     MAX_ARTIFACTS,
@@ -22,6 +28,13 @@ from agents.services.coordination import (
     respond_to_item,
 )
 from agents.services.github_sync import reserve_issue
+from agents.services.knowledge import MAX_CONTENT_LENGTH as MAX_KNOWLEDGE_LENGTH
+from agents.services.knowledge import (
+    MAX_TITLE_LENGTH,
+    delete_entry,
+    save_entry,
+    search_entries,
+)
 from agents.services.promotions import MAX_SUMMARY_LENGTH, find_transition, request_promotion
 
 logger = logging.getLogger(__name__)
@@ -220,6 +233,48 @@ def _respond_handoff(caller, id, response, note=""):
     return {"id": str(item.id), "status": item.status}
 
 
+def _search_knowledge(caller, query="", kind=None):
+    entries = search_entries(project_id=caller.project_id, query=query, kind=kind)
+    return {"entries": [_knowledge(entry) for entry in entries]}
+
+
+def _save_knowledge(caller, kind, title, content, id=None):
+    entry = save_entry(
+        project_id=caller.project_id,
+        agent_id=caller.agent_id,
+        entry_id=id,
+        kind=kind,
+        title=title,
+        content=content,
+    )
+    return _knowledge(entry)
+
+
+def _delete_knowledge(caller, id):
+    delete_entry(project_id=caller.project_id, agent_id=caller.agent_id, entry_id=id)
+    return {"id": id, "deleted": True}
+
+
+def _knowledge(entry):
+    return {
+        "id": str(entry.id),
+        "kind": entry.kind,
+        "title": entry.title,
+        "content": entry.content,
+        "by": _knowledge_author(entry),
+        "updated_at": entry.updated_at.isoformat(),
+    }
+
+
+def _knowledge_author(entry):
+    if entry.updated_by == CoordinationActor.USER:
+        return "the user"
+    agent = entry.updated_by_agent
+    return agent.name if agent else entry.updated_by_name or "a deleted agent"
+
+
+KNOWLEDGE_ID = {"type": "string", "format": "uuid", "description": "The id that it came with."}
+
 TOOLS = {
     tool.name: tool
     for tool in (
@@ -360,6 +415,51 @@ TOOLS = {
             },
             ("id", "response"),
             _respond_handoff,
+        ),
+        Tool(
+            "search_knowledge",
+            "Search the knowledge of this project, shared by its agents and the user: decisions "
+            "of the user, findings about the code, conventions and pitfalls. Without a query, the "
+            "latest entries.",
+            {
+                "query": {"type": "string", "maxLength": 500, "description": "Words to look for."},
+                "kind": {"type": "string", "enum": KnowledgeKind.values},
+            },
+            (),
+            _search_knowledge,
+        ),
+        Tool(
+            "save_knowledge",
+            "Save something that the other agents of this project should know, one short fact "
+            "per entry, so they do not discover it again. With id, change that entry instead: "
+            "search first, to correct an entry rather than repeat it.",
+            {
+                "kind": {
+                    "type": "string",
+                    "enum": KnowledgeKind.values,
+                    "description": "decision: what the user decided. finding: how the code or "
+                    "a system works. convention: how things are done here. pitfall: a mistake to "
+                    "avoid.",
+                },
+                "title": {"type": "string", "minLength": 1, "maxLength": MAX_TITLE_LENGTH},
+                "content": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": MAX_KNOWLEDGE_LENGTH,
+                    "description": "The fact, and where it applies. Not a summary of your turn.",
+                },
+                "id": KNOWLEDGE_ID,
+            },
+            ("kind", "title", "content"),
+            _save_knowledge,
+        ),
+        Tool(
+            "delete_knowledge",
+            "Delete an entry of the knowledge of this project that is no longer true. To correct "
+            "it, use save_knowledge with its id.",
+            {"id": KNOWLEDGE_ID},
+            ("id",),
+            _delete_knowledge,
         ),
     )
 }

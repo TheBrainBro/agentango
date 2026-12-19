@@ -146,4 +146,9 @@ export type BrainBroCheck = { tools: string[]; readOnlyTools: string[] };
 /** A collection of BrainBro. `parent` is the id of the collection it is in. */
 export type BrainBroCollection = { id: string; name: string; kind: string; parent: string | null };
 /** Whether the agents of a project use BrainBro, and in which collection. `connected` says whether BrainBro is. */
+export type KnowledgeKind = 'decision' | 'finding' | 'convention' | 'pitfall';
+/** The user, or an agent by its name. A deleted agent keeps the name it had, without its id. */
+export type KnowledgeAuthor = { kind: 'user' | 'agent'; agentId: string | null; name: string };
+export type KnowledgeEntry = { id: string; projectId: string; kind: KnowledgeKind; title: string; content: string; createdBy: KnowledgeAuthor; updatedBy: KnowledgeAuthor; createdAt: string; updatedAt: string };
+export type KnowledgeDraft = Pick<KnowledgeEntry, 'kind' | 'title' | 'content'>;
 export type ProjectMemory = { enabled: boolean; collectionId: string | null; collectionName: string | null; connected: boolean };

@@ -1,4 +1,4 @@
-import type { ActiveEnvironmentGraph, AgentChanges, BrainBroCheck, BrainBroCollection, BrainBroConnection, BrainBroDisconnection, GitHubAccount, ProjectMemory, AgentGitHub, EnvironmentGraphDraft, EnvironmentGraphSuggestion, ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, ProjectBootstrap, FileDiff, PromotionResult, PromotionReview, ProjectUsage, RepositoryWorktrees, WorktreeRemoval } from './contracts';
+import type { ActiveEnvironmentGraph, AgentChanges, BrainBroCheck, BrainBroCollection, BrainBroConnection, BrainBroDisconnection, GitHubAccount, KnowledgeDraft, KnowledgeEntry, KnowledgeKind, ProjectMemory, AgentGitHub, EnvironmentGraphDraft, EnvironmentGraphSuggestion, ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, ProjectBootstrap, FileDiff, PromotionResult, PromotionReview, ProjectUsage, RepositoryWorktrees, WorktreeRemoval } from './contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { RuntimeEvent } from '../runtime/contract';
 import type { AgentWorkspace, WorkspaceMode } from '../types/canvas';
@@ -112,6 +112,16 @@ export class AgentangoApi {
   /** With what is given, or with what is saved. */
   checkBrainbro(input: { url?: string; token?: string }): Promise<BrainBroCheck> { return this.mutate('/settings/brainbro/check/', input); }
   async brainbroCollections(): Promise<BrainBroCollection[]> { return (await this.request<{ results: BrainBroCollection[] }>('/settings/brainbro/collections/')).results; }
+  async knowledge(projectId: string, filter: { query?: string; kind?: KnowledgeKind | null } = {}): Promise<KnowledgeEntry[]> {
+    const params = new URLSearchParams();
+    if (filter.query?.trim()) params.set('query', filter.query.trim());
+    if (filter.kind) params.set('kind', filter.kind);
+    const search = params.size ? `?${params}` : '';
+    return (await this.request<{ results: KnowledgeEntry[] }>(`/projects/${projectId}/knowledge/${search}`)).results;
+  }
+  createKnowledge(projectId: string, draft: KnowledgeDraft): Promise<KnowledgeEntry> { return this.mutate(`/projects/${projectId}/knowledge/`, draft); }
+  updateKnowledge(projectId: string, entryId: string, draft: KnowledgeDraft): Promise<KnowledgeEntry> { return this.mutate(`/projects/${projectId}/knowledge/${entryId}/`, draft, 'PATCH'); }
+  deleteKnowledge(projectId: string, entryId: string): Promise<void> { return this.mutate(`/projects/${projectId}/knowledge/${entryId}/`, undefined, 'DELETE'); }
   projectMemory(projectId: string): Promise<ProjectMemory> { return this.request(`/projects/${projectId}/memory/`); }
   saveProjectMemory(projectId: string, input: { enabled: boolean; collectionId?: string; collectionName?: string }): Promise<ProjectMemory> { return this.mutate(`/projects/${projectId}/memory/`, input, 'PUT'); }
   reportTiming(samples: TimingSample[]): Promise<void> { return this.mutate('/timing/', { samples }); }
