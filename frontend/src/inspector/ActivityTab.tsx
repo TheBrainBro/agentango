@@ -14,7 +14,7 @@ type ActivityTabProps = {
   attachments: File[];
   answerDrafts: Record<string, AnswerDraft[]>;
   models: ModelOption[];
-  onRestoreWorkspace: () => void;
+  onRestoreWorkspace: () => Promise<void>;
   onDraftChange: (value: string) => void;
   onAttachmentsChange: (attachments: File[]) => void;
   onPreferencesChange: (preferences: AgentPreferences) => void;

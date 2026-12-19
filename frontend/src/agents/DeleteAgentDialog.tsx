@@ -23,17 +23,19 @@ export function DeleteAgentDialog({ agent, api, onCancel, onDelete }: DeleteAgen
   const [deleteWorktree, setDeleteWorktree] = useState(false);
   const { name, project, workspace } = agent.data;
   const path = workspace?.mode === 'worktree' ? workspace.path : null;
+  // Its folder is gone already, so there is nothing to choose.
+  const missing = Boolean(path && workspace?.canRestore);
 
   useEscape(onCancel);
 
   useEffect(() => {
-    if (!path) return;
+    if (!path || missing) return;
     let active = true;
     api.worktreeRemoval(project, agent.id)
       .then((value) => { if (active) setRemoval(value); })
       .catch(() => { if (active) setRemoval({ available: false, reason: 'Its folder could not be checked.', ignoredFiles: [], keptBranches: [] }); });
     return () => { active = false; };
-  }, [agent.id, api, path, project]);
+  }, [agent.id, api, missing, path, project]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -48,7 +50,10 @@ export function DeleteAgentDialog({ agent, api, onCancel, onDelete }: DeleteAgen
           <button type="button" aria-label="Close" onClick={onCancel}><X size={18} /></button>
         </header>
         <form className="body creation-form" onSubmit={submit}>
-          {path && (
+          {missing && (
+            <p className="confirm-detail">Its folder is already gone. {workspace?.branch ? <>Branch <b>{workspace.branch}</b> stays in your repository.</> : 'Its commits stay in your repository.'}</p>
+          )}
+          {path && !missing && (
             <div className="workspace-field">
               <label className="workspace-toggle">
                 <input type="checkbox" checked={deleteWorktree} disabled={!removal?.available} aria-describedby="delete-folder-help" onChange={(event) => setDeleteWorktree(event.target.checked)} />
