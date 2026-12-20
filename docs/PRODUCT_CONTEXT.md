@@ -66,4 +66,4 @@ Each project can define multiple repositories, environments and directed transit
 - Sample data belongs in tests and documentation, never in the running application. Simulated
   events are always marked as simulated.
 - Worktrees (#19) come before enabling concurrent writes to the same repository.
-- The license is Apache-2.0, with a DCO sign-off for outside contributions. The maintainer decides any change to it and every operation on protected branches.
+- The license is Apache-2.0; contributions are licensed under it by its section 5, without a DCO or CLA. The maintainer decides any change to it and every operation on protected branches.
