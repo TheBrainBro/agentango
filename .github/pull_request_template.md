@@ -11,3 +11,4 @@ Ref #
 - [ ] `make check` passes.
 - [ ] For a bug fix, a test that fails without it.
 - [ ] Docs updated when behavior, commands or the API change.
+- [ ] Every commit is signed.
