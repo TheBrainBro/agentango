@@ -1,0 +1,47 @@
+name: Bug report
+description: Something in Agentango does not work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Create a project with...
+        2. Start an agent...
+    validations:
+      required: true
+  - type: dropdown
+    id: app
+    attributes:
+      label: Where it happens
+      options:
+        - Desktop app (macOS)
+        - make start, in the browser
+        - make dev
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: The release you installed, or the commit you run (`git rev-parse --short HEAD`).
+    validations:
+      required: true
+  - type: input
+    id: providers
+    attributes:
+      label: Providers and their versions
+      description: For example Claude Code 2.1.0 or Codex 0.50.0, if the bug involves an agent.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Remove tokens, private paths and anything about your clients before you paste.
