@@ -1,0 +1,8 @@
+name: Agentango CodeQL config
+
+# Generated migrations, and tests, whose mocks and assertions read as real code to CodeQL.
+paths-ignore:
+  - backend/agents/migrations
+  - backend/agents/tests
+  - "**/*.test.ts"
+  - "**/*.test.tsx"

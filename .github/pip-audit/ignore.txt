@@ -1,0 +1,2 @@
+# Advisories that pip-audit skips, one per line: the id, then "# " and why it does not affect
+# Agentango. Remove the line when the package is updated.
