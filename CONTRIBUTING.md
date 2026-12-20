@@ -55,6 +55,19 @@ ref #123
 - One line, then the related issues. Use `ref`, not `closes`: issues are closed by hand when the
   change reaches `main`.
 - Tests go in their own commit, such as `test(runtime): added tests`.
+- Sign every commit. `main` and `develop` only accept verified signatures, so a pull request
+  with an unsigned commit cannot be merged. To sign with the SSH key you already use on GitHub,
+  add it as a signing key in your GitHub settings and run:
+
+  ```sh
+  git config --global gpg.format ssh
+  git config --global user.signingkey ~/.ssh/id_ed25519.pub
+  git config --global commit.gpgsign true
+  ```
+
+  For commits already pushed unsigned: `git rebase --exec 'git commit --amend --no-edit -S'
+  origin/develop`, then `git push --force-with-lease`. See
+  [GitHub's guide](https://docs.github.com/en/authentication/managing-commit-signature-verification).
 
 Code copied from elsewhere needs a license compatible with Apache-2.0, and the pull request says
 where it comes from. Logos follow [docs/branding.md](docs/branding.md).

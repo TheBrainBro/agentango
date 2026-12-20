@@ -184,7 +184,8 @@ pub fn tail(log: &Path, lines: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::net::TcpListener;
+    use std::net::{Ipv4Addr, TcpListener};
+    use std::os::fd::{FromRawFd, OwnedFd};
     use std::sync::{Mutex, MutexGuard};
     use std::thread;
 
@@ -210,18 +211,36 @@ mod tests {
         port
     }
 
-    fn free_port() -> u16 {
-        TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port()
+    /// A port bound without listening, so connecting to it is refused. Holding it matters: once
+    /// released, another program can take it, or the probe can get it as its own source port and
+    /// connect to itself, and then it reads its own request back.
+    fn closed_port() -> (OwnedFd, u16) {
+        let size = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
+        // SAFETY: plain socket calls on a new descriptor, owned by `socket` from the start.
+        unsafe {
+            let fd = libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0);
+            assert!(fd >= 0);
+            let socket = OwnedFd::from_raw_fd(fd);
+            let mut address: libc::sockaddr_in = std::mem::zeroed();
+            #[cfg(target_os = "macos")]
+            {
+                address.sin_len = size as u8;
+            }
+            address.sin_family = libc::AF_INET as libc::sa_family_t;
+            address.sin_addr.s_addr = u32::from(Ipv4Addr::LOCALHOST).to_be();
+            let pointer = &mut address as *mut libc::sockaddr_in as *mut libc::sockaddr;
+            assert_eq!(libc::bind(fd, pointer, size), 0);
+            let mut length = size;
+            assert_eq!(libc::getsockname(fd, pointer, &mut length), 0);
+            (socket, u16::from_be(address.sin_port))
+        }
     }
 
     #[test]
     fn a_free_port() {
         let _ports = ports();
-        assert_eq!(probe(free_port()), Port::Free);
+        let (_socket, port) = closed_port();
+        assert_eq!(probe(port), Port::Free);
     }
 
     #[test]
@@ -266,10 +285,11 @@ mod tests {
     #[test]
     fn a_process_that_ends_before_answering() {
         let _ports = ports();
+        let (_socket, port) = closed_port();
         let mut child = Command::new("sh").args(["-c", "exit 2"]).spawn().unwrap();
         let exited = || has_exited(&mut child);
         assert_eq!(
-            wait_until_ready(exited, free_port(), Duration::from_secs(5)),
+            wait_until_ready(exited, port, Duration::from_secs(5)),
             Start::Exited
         );
     }
@@ -277,6 +297,7 @@ mod tests {
     #[test]
     fn a_process_that_never_answers() {
         let _ports = ports();
+        let (_socket, port) = closed_port();
         let mut child = Command::new("sleep")
             .arg("5")
             .process_group(0)
@@ -284,7 +305,7 @@ mod tests {
             .unwrap();
         let exited = || has_exited(&mut child);
         assert_eq!(
-            wait_until_ready(exited, free_port(), Duration::from_millis(500)),
+            wait_until_ready(exited, port, Duration::from_millis(500)),
             Start::TimedOut
         );
         stop_within(&mut child, Duration::from_secs(2));
