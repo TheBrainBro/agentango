@@ -202,4 +202,5 @@ make format     # format the backend
 
 [Apache-2.0](LICENSE). The Agentango name and logo are not covered by it: see
 [docs/branding.md](docs/branding.md). The files made by others, such as the provider logos, are
-listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Report vulnerabilities as [SECURITY.md](SECURITY.md) explains.
+listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Report vulnerabilities as [SECURITY.md](SECURITY.md) explains, and follow the
+[code of conduct](CODE_OF_CONDUCT.md).
