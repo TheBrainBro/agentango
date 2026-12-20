@@ -1,8 +1,9 @@
-import { BookOpen, Github, X } from 'lucide-react';
+import { BookOpen, X } from 'lucide-react';
 
 import head from '../brand/head.webp';
 import wordmark from '../brand/wordmark.webp';
 import { useEscape } from '../menu/useEscape';
+import { GitHubLogo } from '../settings/GitHubLogo';
 
 type AboutDialogProps = {
   onClose: () => void;
@@ -29,7 +30,7 @@ export function AboutDialog({ onClose }: AboutDialogProps) {
         </dl>
         <div className="about-links">
           <a href={DOCS_URL} target="_blank" rel="noreferrer"><BookOpen size={16} aria-hidden="true" /> Docs</a>
-          <a href={SOURCE_URL} target="_blank" rel="noreferrer"><Github size={16} aria-hidden="true" /> Source code</a>
+          <a href={SOURCE_URL} target="_blank" rel="noreferrer"><GitHubLogo /> Source code</a>
         </div>
       </section>
     </div>
