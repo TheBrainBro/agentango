@@ -1,5 +1,16 @@
 # Security policy
 
+## Supported versions
+
+Agentango is in its 0.x series. Only the latest release receives security fixes. Fixes ship in a
+new release, not as patches to older ones, so the way to get one is to update to the latest
+release, listed on the [releases page](https://github.com/TheBrainBro/agentango/releases/latest).
+
+| Version        | Security fixes |
+| -------------- | -------------- |
+| Latest release | Yes            |
+| Older releases | No             |
+
 ## Reporting a vulnerability
 
 Report vulnerabilities privately, through
@@ -11,6 +22,10 @@ The maintainer will confirm the report, agree with you on a fix and a date to pu
 you in the advisory unless you prefer not to be named.
 
 Fixes go into `develop` and ship in the next release ([docs/releasing.md](docs/releasing.md)).
+
+Agentango is maintained by one person, so there are no guaranteed response times. Every report is
+read and answered as soon as possible. Please keep the vulnerability private until the fix is
+released.
 
 ## What Agentango protects
 
