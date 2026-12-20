@@ -15,7 +15,7 @@ environments:
 transitions:
   - {from: develop, to: production, requiresApproval: true}`;
 
-const SOURCE_ICON = { template: LayoutTemplate, repository: FileCode2, dotclaude: GitBranch } as const;
+const SOURCE_ICON = { template: LayoutTemplate, repository: FileCode2 } as const;
 
 type EnvironmentsPanelProps = {
   editor: EnvironmentEditor;
