@@ -121,7 +121,7 @@ export type EnvironmentGraphDraft = {
 };
 export type EnvironmentGraphSuggestion = {
   id: string;
-  source: 'template' | 'repository' | 'dotclaude';
+  source: 'template' | 'repository';
   label: string;
   description: string;
   graph: EnvironmentGraphDraft | null;

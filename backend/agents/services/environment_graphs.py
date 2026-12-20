@@ -24,7 +24,6 @@ from agents.models import (
 
 FORMAT_VERSION = 1
 CONFIG_PATH = Path(".agentango") / "environments.yml"
-DOTCLAUDE_PATH = Path(".claude") / "workflow.md"
 MAX_FILE_BYTES = 64 * 1024
 MAX_ENVIRONMENTS = 20
 DEFAULT_NAME = "Delivery"
@@ -34,7 +33,6 @@ ALWAYS_PROTECTED = ("main", "master")
 KEY = re.compile(r"^[-a-zA-Z0-9_]+$")
 # What `git check-ref-format --branch` rejects, without running Git for each name.
 FORBIDDEN_IN_BRANCH = re.compile(r"[\s~^:?*\[\\\x00-\x1f\x7f]|\.\.|@\{|//")
-ARROW = re.compile(r"\s*(?:->|→|=>)\s*")
 
 TEMPLATES = (
     {
@@ -189,46 +187,7 @@ def suggestions(project_id):
         config = _read(folder / CONFIG_PATH)
         if config is not None:
             results.append(_from_config(repository, config, project_id, saved))
-        workflow = _read(folder / DOTCLAUDE_PATH)
-        branches = branch_flow(workflow) if workflow is not None else None
-        if branches:
-            suggestion = {
-                "id": f"dotclaude-{repository.id}",
-                "source": "dotclaude",
-                "label": "dotclaude branch flow",
-                "description": (
-                    f"{' -> '.join(branches)}, from {DOTCLAUDE_PATH} in {repository.name}."
-                ),
-                "graph": None,
-                "problem": None,
-            }
-            try:
-                suggestion["graph"] = clean_draft(_draft_from_branches(branches), protected)
-            except ValidationError as error:
-                # Two of its branches get the same name, like main and production.
-                suggestion["problem"] = " ".join(error.messages)
-            results.append(suggestion)
     return results
-
-
-def branch_flow(text):
-    """The branches of a `Branch flow: develop -> staging -> main` line, as dotclaude writes it."""
-    for line in text.splitlines():
-        label, separator, rest = line.partition(":")
-        if not separator or "branch flow" not in label.lower():
-            continue
-        # The flow ends with its sentence, or where a note in brackets or after a semicolon
-        # begins. A dot inside a branch name has no space after it.
-        flow = (
-            re.split(r"\.\s|\s\(|;", rest.replace("*", "").replace("`", ""))[0].strip().rstrip(".")
-        )
-        branches = ARROW.split(flow)
-        if len(branches) < 2 or not all(_branch_problem(branch) is None for branch in branches):
-            continue
-        if len(set(branches)) != len(branches):
-            continue
-        return branches
-    return None
 
 
 def clean_draft(raw, protected):
