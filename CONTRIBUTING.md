@@ -7,6 +7,8 @@ contribution is licensed under the same terms, as the [sign-off](#sign-off) cert
 
 Report vulnerabilities privately, as [SECURITY.md](SECURITY.md) explains, never in a public issue.
 
+Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Setup
 
 Install the [requirements](README.md#requirements), then:
