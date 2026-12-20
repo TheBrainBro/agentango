@@ -2,8 +2,8 @@
 
 Issues, pull requests, commits, code and documentation are written in English.
 
-Agentango is licensed under [Apache-2.0](LICENSE). By contributing, you agree that your
-contribution is licensed under the same terms, as the [sign-off](#sign-off) certifies.
+Agentango is licensed under [Apache-2.0](LICENSE). As its section 5 says, what you contribute is
+licensed under the same terms.
 
 Report vulnerabilities privately, as [SECURITY.md](SECURITY.md) explains, never in a public issue.
 
@@ -55,24 +55,6 @@ ref #123
 - One line, then the related issues. Use `ref`, not `closes`: issues are closed by hand when the
   change reaches `main`.
 - Tests go in their own commit, such as `test(runtime): added tests`.
-
-### Sign-off
-
-Every commit from an outside contributor ends with a `Signed-off-by` line, which `git commit -s`
-adds:
-
-```
-fix(runtime): short summary
-
-ref #123
-
-Signed-off-by: Your Name <you@example.com>
-```
-
-With it you certify the [Developer Certificate of Origin](https://developercertificate.org): that
-you wrote the change, or have the right to submit it under the project's license. Use your real name
-and an email you can be reached at. A pull request with unsigned commits is not merged until they
-are signed, for example with `git rebase --signoff develop` and a force push to your branch.
 
 Code copied from elsewhere needs a license compatible with Apache-2.0, and the pull request says
 where it comes from. Logos follow [docs/branding.md](docs/branding.md).
