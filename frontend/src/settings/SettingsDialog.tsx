@@ -1,4 +1,4 @@
-import { Bell, Github, Moon, SlidersHorizontal, Sun, X } from 'lucide-react';
+import { Bell, Moon, SlidersHorizontal, Sun, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { ProviderLogo } from '../agents/ProviderLogo';
@@ -6,6 +6,7 @@ import type { NotificationPreferences } from '../notifications/preferences';
 import type { Theme } from '../theme';
 import { BrainBroLogo } from './BrainBroLogo';
 import { BrainBroPage } from './BrainBroPage';
+import { GitHubLogo } from './GitHubLogo';
 import { GitHubPage, ProviderPage, type IntegrationsApi } from './IntegrationPages';
 import { SettingsGroup } from './controls';
 import { NotificationsPage } from './NotificationsPage';
@@ -34,7 +35,7 @@ const groups: { label: string; pages: { id: SettingsPage; label: string; icon: R
   {
     label: 'Integrations',
     pages: [
-      { id: 'github', label: 'GitHub', icon: <Github size={16} aria-hidden="true" /> },
+      { id: 'github', label: 'GitHub', icon: <GitHubLogo /> },
       { id: 'claude-code', label: 'Claude Code', icon: <ProviderLogo provider="Claude Code" /> },
       { id: 'codex', label: 'Codex', icon: <ProviderLogo provider="Codex" /> },
       { id: 'brainbro', label: 'BrainBro', icon: <BrainBroLogo /> },
