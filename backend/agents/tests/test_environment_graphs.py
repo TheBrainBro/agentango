@@ -8,7 +8,6 @@ from django.test import Client, TestCase
 from agents.models import Environment, EnvironmentGraph, EnvironmentTransition, Repository
 from agents.services.environment_graphs import (
     active_graph,
-    branch_flow,
     clean_draft,
     graph_draft,
     graph_yaml,
@@ -196,47 +195,11 @@ class ParseYamlTests(TestCase):
             parse_yaml("!!python/object/apply:os.system ['true']\n", self.project.id)
 
 
-class BranchFlowTests(TestCase):
-    def test_reads_the_dotclaude_line(self):
-        self.assertEqual(
-            branch_flow(
-                "# Workflow\n\n- **Branch flow:** `develop` -> `main`. Hotfixes may go to `main`.\n"
-            ),
-            ["develop", "main"],
-        )
-        self.assertEqual(
-            branch_flow("Branch flow: develop → staging → release/1.0 → main"),
-            ["develop", "staging", "release/1.0", "main"],
-        )
-
-    def test_stops_at_a_note_after_the_flow(self):
-        self.assertEqual(
-            branch_flow(
-                "- **Branch flow:** `develop` -> `main` (git flow: `feature/<issue>-<slug>` into "
-                "`develop`, `release/x.y.z` and `hotfix/*` into `main`). Releases are published."
-            ),
-            ["develop", "main"],
-        )
-        self.assertEqual(
-            branch_flow("Branch flow: develop -> main; hotfixes go to main"), ["develop", "main"]
-        )
-
-    def test_ignores_what_is_not_a_flow(self):
-        self.assertIsNone(branch_flow("We like a clean branch flow."))
-        self.assertIsNone(branch_flow("Branch flow: develop, then main"))
-        self.assertIsNone(branch_flow("Branch flow: `develop` -> the main branch"))
-        self.assertIsNone(branch_flow("Branch flow: main -> main"))
-
-
 class SuggestionsTests(TestCase):
-    def test_templates_and_what_the_codebase_describes(self):
+    def test_templates_and_the_environments_file_of_the_codebase(self):
         project, repository, _, _ = create_domain()
         with TemporaryDirectory() as folder:
             root = Path(folder)
-            (root / ".claude").mkdir()
-            (root / ".claude" / "workflow.md").write_text(
-                "- **Branch flow:** `develop` -> `staging` -> `main`.\n"
-            )
             (root / ".agentango").mkdir()
             (root / ".agentango" / "environments.yml").write_text("environments: [\n")
             Repository.objects.filter(id=repository.id).update(local_path=folder)
@@ -247,11 +210,7 @@ class SuggestionsTests(TestCase):
             ]
 
         self.assertEqual(templates, ["develop-main", "staged", "trunk"])
-        dotclaude = results["dotclaude"]["graph"]
-        self.assertEqual(
-            [item["branch"] for item in dotclaude["environments"]], ["develop", "staging", "main"]
-        )
-        self.assertEqual(dotclaude["environments"][-1]["name"], "Production")
+        self.assertEqual(set(results), {"template", "repository"})
         self.assertIsNone(results["repository"]["graph"])
         self.assertIn("not valid", results["repository"]["problem"])
 
