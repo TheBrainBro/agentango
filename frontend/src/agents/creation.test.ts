@@ -70,7 +70,7 @@ describe('agent creation', () => {
   it('keeps the context menu inside the viewport', () => {
     expect(clampContextMenuPosition(990, 790, 1000, 800)).toEqual({
       left: 780,
-      top: 704,
+      top: 624,
     });
     expect(clampContextMenuPosition(-20, -10, 1000, 800)).toEqual({
       left: 12,

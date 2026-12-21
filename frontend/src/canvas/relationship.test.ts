@@ -14,7 +14,7 @@ const connection = { source: 'agent-campaign', target: 'agent-review', sourceHan
 describe('agent relationships', () => {
   it('creates a typed relationship with trimmed artifacts', () => {
     vi.setSystemTime(new Date('2026-12-12T12:00:00Z'));
-    const edge = createRelationshipEdge(connection, { kind: 'message', summary: '  Check the plan  ', artifacts: 'plan.md, diff.txt, ', repeat: false }, 'edge-new');
+    const edge = createRelationshipEdge(connection, { kind: 'message', summary: '  Check the plan  ', artifacts: 'plan.md, diff.txt, ', repeat: false, maxRounds: null }, 'edge-new');
     expect(edge).toMatchObject({ id: 'edge-new', type: 'relationship', label: 'Message', animated: true, data: { kind: 'message', summary: 'Check the plan', artifacts: ['plan.md', 'diff.txt'] } });
     vi.useRealTimers();
   });

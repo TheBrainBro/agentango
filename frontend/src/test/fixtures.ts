@@ -145,6 +145,7 @@ export const fixtureItem: CoordinationItem = {
   senderRequest: '',
   senderResponse: '',
   relationshipId: null,
+  chainId: null,
   status: 'requested',
   note: '',
   createdAt: '2026-12-14T10:00:00.000Z',

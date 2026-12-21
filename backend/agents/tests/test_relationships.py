@@ -91,8 +91,10 @@ class RelationshipTestCase(DeliveryTestCase):
             self.providers[agent.id] = provider
         return self.providers[agent.id]
 
-    async def turn(self, agent, instruction="", item=None):
-        """A turn of the user, or one that receives an item. Returns what followed from it."""
+    async def turn(self, agent, instruction="", item=None, answers=None, status=None, note=""):
+        """A turn of the user, or one that receives an item. Returns what followed from it.
+
+        With `status`, the agent answers in that turn `answers`, or the item that it receives."""
         provider = await sync_to_async(self.provider_of)(agent)
         command_id = item.id if item else uuid.uuid4()
         item_id = item.id if item else None
@@ -100,6 +102,14 @@ class RelationshipTestCase(DeliveryTestCase):
             await provider.send(instruction, command_id, Preferences(), item_id=item_id)
         else:
             await provider.start(instruction, command_id, None, item_id)
+        if status:
+            await sync_to_async(respond_to_item)(
+                project_id=self.project.id,
+                agent_id=agent.id,
+                item_id=(answers or item).id,
+                status=status,
+                note=note,
+            )
         return await sync_to_async(follow_relationships)(**self.turns.pop())
 
     def play(self, scenario):
