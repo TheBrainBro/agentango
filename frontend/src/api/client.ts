@@ -1,4 +1,4 @@
-import type { ActiveEnvironmentGraph, AgentChanges, BrainBroCheck, BrainBroCollection, BrainBroConnection, BrainBroDisconnection, GitHubAccount, KnowledgeDraft, KnowledgeEntry, KnowledgeKind, ProjectMemory, AgentGitHub, EnvironmentGraphDraft, EnvironmentGraphSuggestion, ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, ProjectBootstrap, FileDiff, PromotionResult, PromotionReview, ProjectUsage, RepositoryWorktrees, WorktreeRemoval } from './contracts';
+import type { ActiveEnvironmentGraph, AgentChanges, BrainBroCheck, BrainBroCollection, BrainBroConnection, BrainBroDisconnection, GitHubAccount, KnowledgeDraft, KnowledgeEntry, KnowledgeKind, ProjectMemory, AgentGitHub, EnvironmentGraphDraft, EnvironmentGraphSuggestion, ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, NewTemplate, AgentGroup, RelationshipChange, Template, ProjectBootstrap, FileDiff, PromotionResult, PromotionReview, ProjectUsage, RepositoryWorktrees, WorktreeRemoval } from './contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { RuntimeEvent } from '../runtime/contract';
 import type { AgentWorkspace, WorkspaceMode } from '../types/canvas';
@@ -84,7 +84,12 @@ export class AgentangoApi {
   sendItem(projectId: string, item: NewItem): Promise<ItemResponse> { return this.mutate(`/projects/${projectId}/coordination/`, item); }
   changeItem(projectId: string, itemId: string, action: ItemAction): Promise<ItemResponse> { return this.mutate(`/projects/${projectId}/coordination/${itemId}/`, { action }); }
   createRelationship(projectId: string, relationship: NewRelationship): Promise<Relationship> { return this.mutate(`/projects/${projectId}/relationships/`, relationship); }
-  changeRelationship(projectId: string, relationshipId: string, change: { paused?: boolean; instructions?: string }): Promise<Relationship> { return this.mutate(`/projects/${projectId}/relationships/${relationshipId}/`, change, 'PATCH'); }
+  changeRelationship(projectId: string, relationshipId: string, change: RelationshipChange): Promise<Relationship> { return this.mutate(`/projects/${projectId}/relationships/${relationshipId}/`, change, 'PATCH'); }
+  async templates(): Promise<Template[]> { return (await this.request<{ results: Template[] }>('/templates/')).results; }
+  saveTemplate(template: NewTemplate): Promise<Template> { return this.mutate('/templates/', template); }
+  deleteTemplate(templateId: string): Promise<void> { return this.mutate(`/templates/${templateId}/`, undefined, 'DELETE'); }
+  /** Creates all of its agents, in the same order, and its relationships, or nothing. */
+  createAgentGroup(projectId: string, group: AgentGroup & { repositoryId: string }): Promise<{ agents: ApiAgent[]; relationships: Relationship[] }> { return this.mutate(`/projects/${projectId}/agent-groups/`, group); }
   deleteRelationship(projectId: string, relationshipId: string): Promise<void> { return this.mutate(`/projects/${projectId}/relationships/${relationshipId}/`, undefined, 'DELETE'); }
   /** The user gives an issue to an agent. `warning` says what GitHub could not confirm. */
   /** Asks GitHub again. A change of the pull request or its checks stays in the history. */

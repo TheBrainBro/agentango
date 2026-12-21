@@ -20,8 +20,15 @@ TRANSITIONS = {
     S.REQUESTED: {S.PENDING, S.DECLINED, S.CANCELLED},
     S.PENDING: {S.DELIVERED, S.CANCELLED},
     # Back to pending only when the user sends it again.
-    S.DELIVERED: {S.ACCEPTED, S.REJECTED, S.COMPLETED, S.CANCELLED, S.PENDING},
-    S.ACCEPTED: {S.COMPLETED, S.CANCELLED},
+    S.DELIVERED: {
+        S.ACCEPTED,
+        S.REJECTED,
+        S.COMPLETED,
+        S.NEEDS_CHANGES,
+        S.CANCELLED,
+        S.PENDING,
+    },
+    S.ACCEPTED: {S.COMPLETED, S.NEEDS_CHANGES, S.CANCELLED},
 }
 # Nobody answers a message.
 MESSAGE_TRANSITIONS = {S.PENDING: {S.DELIVERED, S.CANCELLED}}
@@ -59,6 +66,8 @@ def _item_created(event, payload):
         sender_response=payload.get("senderResponse", ""),
         relationship_id=payload.get("relationshipId"),
         chain=payload.get("chain"),
+        # Events before version 4 do not have it.
+        round=payload.get("round", 1),
         status=payload["status"],
         created_at=event.occurred_at,
         updated_at=event.occurred_at,

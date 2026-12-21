@@ -77,9 +77,13 @@ Paths after `projects/{id}/` only return data of that project.
 | `POST projects/{id}/knowledge/` | The user writes an entry: `kind` (`decision`, `finding`, `convention` or `pitfall`), `title` and `content`. Returns 201 |
 | `PATCH projects/{id}/knowledge/{id}/` | The user changes any entry, also one of an agent: any of `kind`, `title` and `content` |
 | `DELETE projects/{id}/knowledge/{id}/` | The user deletes an entry. Its events keep what it said |
-| `POST projects/{id}/relationships/` | Create a [relationship that lasts](coordination.md#relationships): `kind` (`message`, `handoff` or `review`), `sourceId`, `targetId` and `instructions`. A `review` turns on `newConversationPerTask` for its target |
-| `PATCH projects/{id}/relationships/{id}/` | Change its `instructions`, or pause it and resume it with `paused` |
+| `POST projects/{id}/relationships/` | Create a [relationship that lasts](coordination.md#relationships): `kind` (`message`, `handoff` or `review`), `sourceId`, `targetId`, `instructions` and, for a handoff or a review that is a [cycle](coordination.md#cycles), `maxRounds` (1 to 10). A `review` turns on `newConversationPerTask` for its target |
+| `PATCH projects/{id}/relationships/{id}/` | Change its `instructions` or its `maxRounds` (`null` ends the cycle), or pause it and resume it with `paused` |
 | `DELETE projects/{id}/relationships/{id}/` | Delete it. What it already sent goes on |
+| `GET templates/` | The [templates](coordination.md#templates), for every project: the ones of Agentango first (`builtIn`). Each has `id`, `name`, `description`, `agents` (`key`, `name`, `x`, `y` and, when it was saved, `provider`, `model`, `reasoningEffort`, `approvalMode` and `newConversationPerTask`) and `relationships` (`source` and `target`, which are keys, `kind`, `instructions` and `maxRounds`) |
+| `POST templates/` | Save one, with those fields. Returns 201 |
+| `DELETE templates/{id}/` | Delete one of the user. What was created from it stays |
+| `POST projects/{id}/agent-groups/` | Create the agents and the relationships of a template at once, or nothing: `repositoryId`, optional `baseBranch`, `agents` with their `provider`, and `relationships`. Each agent gets its own worktree. Returns 201 with the `agents`, in the same order, and the `relationships` |
 | `GET projects/{id}/usage/` | What the agents of the project used and the last reading of each quota limit. Optional `since`: an ISO 8601 time with its time zone. See [usage](#usage) |
 | `GET projects/{id}/environment-graphs/` | Every version of the [environment graph](#environments), with its environments and transitions |
 | `GET, PUT projects/{id}/environment-graphs/active/` | The active graph, or `null`, and the `protectedBranches`. `PUT` saves a graph as a new version. Returns 422 with the reason when it is not valid |

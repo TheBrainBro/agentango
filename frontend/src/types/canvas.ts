@@ -126,6 +126,9 @@ export type AgentData = {
 export type AgentNode = Node<AgentData, 'agent'>;
 export type RelationshipKind = 'message' | 'dependency' | 'handoff' | 'review';
 
+/** `stopped`: it ended before the work was right, and the user has not seen it yet. */
+export type CycleState = { round: number; maxRounds: number; status: 'idle' | 'running' | 'stopped' };
+
 export type RelationshipData = {
   kind: RelationshipKind;
   summary: string;
@@ -137,6 +140,10 @@ export type RelationshipData = {
   /** Of a relationship that lasts, which sends each time its source ends a turn. */
   relationshipId?: string;
   paused?: boolean;
+  /** Of one that goes back until the work is right. */
+  cycle?: CycleState;
+  /** It leaves the last agent of a cycle, so it only goes when the work is right. */
+  whenRight?: boolean;
 };
 
 export type AgentEdge = Edge<RelationshipData, 'relationship'>;

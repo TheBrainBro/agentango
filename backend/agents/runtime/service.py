@@ -23,7 +23,7 @@ from agents.models import (
 from agents.models.session import TERMINAL_RUNTIME_STATUSES
 from agents.services.active_session import require_no_other_active_session
 from agents.services.brainbro import memory_for
-from agents.services.coordination import next_work
+from agents.services.coordination import is_return, next_work
 from agents.services.event_writer import EventInput, append_events
 from agents.services.relationships import follow_relationships
 from agents.services.runtime_simulator import (
@@ -167,7 +167,7 @@ def deliver_work(*, project_id, agent_id, by_user=False):
             "command_id": item.id,
             "item_id": item.id,
         }
-        if session is not None and _wants_new_conversation(project_id, agent_id):
+        if session is not None and _wants_new_conversation(item):
             # The work waits until the conversation is closed, and the delivery that follows the
             # close gives it a conversation of its own.
             if session.status not in IDLE_STATUSES or _close_for_work(session):
@@ -182,12 +182,9 @@ def deliver_work(*, project_id, agent_id, by_user=False):
             start_session(**command)
 
 
-def _wants_new_conversation(project_id, agent_id):
-    return (
-        Agent.objects.for_project(project_id)
-        .filter(id=agent_id, new_conversation_per_task=True)
-        .exists()
-    )
+def _wants_new_conversation(item):
+    # The changes that a cycle asks for are of the work that the agent has open.
+    return item.recipient.new_conversation_per_task and not is_return(item)
 
 
 def _close_for_work(session):

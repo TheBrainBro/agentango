@@ -20,10 +20,11 @@ export function getInboxItems(agents: AgentNode[], items: CoordinationItem[] = [
 }
 
 /** What an agent asks for, which waits for the user. */
-function requestedItem({ id, kind, recipientId, content, createdAt }: CoordinationItem, sender: AgentNode, agents: AgentNode[]): AgentAction {
+function requestedItem({ id, kind, recipientId, requestedBy, content, createdAt }: CoordinationItem, sender: AgentNode, agents: AgentNode[]): AgentAction {
   const { name } = sender.data;
   const recipient = agents.find((agent) => agent.id === recipientId)?.data.name ?? 'another agent';
-  const title = kind === 'blocker' ? `${name} is blocked`
+  const title = kind === 'blocker' && requestedBy === 'relationship' ? `A cycle with ${name} stopped`
+    : kind === 'blocker' ? `${name} is blocked`
     : !recipientId ? `${name} asks for your review`
       : kind === 'review' ? `${name} wants ${recipient} to review its work` : `${name} wants to hand off its work to ${recipient}`;
   return { id, kind: kind === 'blocker' ? 'blocker' : recipientId ? 'handoff' : 'review', title, summary: content, age: new Date(createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) };

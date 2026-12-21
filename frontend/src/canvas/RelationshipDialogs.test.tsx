@@ -52,9 +52,9 @@ describe('relationship dialogs', () => {
     const run = { ...fixtureItem, kind: 'review' as const, status: 'pending' as const, requestedBy: 'relationship' as const, relationshipId: relationship.id, senderRequest: 'Now answer 3', senderResponse: '1 + 1 = 3' };
     const onPause = vi.fn();
     const onDelete = vi.fn();
-    const props = { runs: [run], agents, busy: false, onPause, onDelete, onAction: vi.fn(), onClose: vi.fn() };
+    const props = { runs: [run], agents, busy: false, onChange: vi.fn(), onPause, onDelete, onAction: vi.fn(), onClose: vi.fn() };
     const { rerender } = render(<LastingRelationshipDetails {...props} relationship={relationship} />);
-    expect(screen.getByText('Check the result.')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Check the result.')).toBeInTheDocument();
     expect(screen.getByText(/Sent on its own/)).toBeInTheDocument();
     expect(screen.getByText('Now answer 3')).toBeInTheDocument();
     expect(screen.getByText('1 + 1 = 3')).toBeInTheDocument();
@@ -66,6 +66,35 @@ describe('relationship dialogs', () => {
     expect(onPause).toHaveBeenLastCalledWith(false);
     fireEvent.click(screen.getByRole('button', { name: 'Delete relationship' }));
     expect(onDelete).toHaveBeenCalledOnce();
+  });
+
+  it('offers a cycle for what gives work, with its limit', () => {
+    const onChange = vi.fn();
+    const draft = { ...emptyRelationshipDraft, kind: 'review' as const, summary: 'Check it' };
+    const props = { source: fixtureAgents[0], target: fixtureAgents[1], error: null, submitting: false, onChange, onCancel: vi.fn(), onCreate: vi.fn() };
+    const { rerender } = render(<RelationshipDialog {...props} draft={draft} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Until the work is right' }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...draft, maxRounds: 3 });
+
+    rerender(<RelationshipDialog {...props} draft={{ ...draft, maxRounds: 3 }} />);
+    expect(screen.getByText(/its changes go back to Campaign engineer/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Rounds at most'), { target: { value: '5' } });
+    expect(onChange).toHaveBeenLastCalledWith({ ...draft, maxRounds: 5 });
+
+    rerender(<RelationshipDialog {...props} draft={{ ...draft, kind: 'message', maxRounds: 3 }} />);
+    expect(screen.queryByRole('radio', { name: 'Until the work is right' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Rounds at most')).not.toBeInTheDocument();
+  });
+
+  it('changes the rounds and the instructions of a cycle', () => {
+    const relationship: Relationship = { id: 'relationship-1', projectId: 'Project Alpha', kind: 'review', sourceId: 'agent-campaign', targetId: 'agent-review', instructions: 'Check it.', maxRounds: 3, paused: false, createdAt: fixtureItem.createdAt };
+    const onChange = vi.fn();
+    render(<LastingRelationshipDetails relationship={relationship} runs={[]} agents={new Map()} busy={false} cycle={{ round: 3, maxRounds: 3, status: 'stopped' }} onChange={onChange} onPause={vi.fn()} onDelete={vi.fn()} onAction={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByText('Review · Round 3 of 3 · Stopped')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Rounds at most'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(onChange).toHaveBeenCalledWith({ instructions: 'Check it.', maxRounds: 5 });
   });
 
   it('does not send twice', () => {

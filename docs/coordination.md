@@ -1,6 +1,6 @@
 # Coordination protocol
 
-How the agents of a project work together. Version 3.
+How the agents of a project work together. Version 4.
 
 Agents share short summaries and references, never their conversations. Everything belongs to a
 project, and an agent cannot see or reach the ones of another project.
@@ -36,8 +36,8 @@ the branch, and an answer cannot be judged without its question.
 
 ```
 requested --> pending --> delivered --> accepted --> completed
-    |            ^            |
- declined        +------------+--> rejected, completed
+    |            ^            |                 needs_changes
+ declined        +------------+--> rejected, completed, needs_changes
 ```
 
 - `requested`: it waits for the user. An agent cannot put another one to work on its own, so this is
@@ -46,8 +46,9 @@ requested --> pending --> delivered --> accepted --> completed
   message, begins here.
 - `delivered`: the agent has it. A message ends here. The user can send a handoff again, which takes it
   back to `pending`. Nothing is repeated on its own.
-- `accepted`, `rejected` and `completed`: what the agent that received it answers. The last two need a
-  note.
+- `accepted`, `rejected`, `completed` and `needs_changes`: what the agent that received it answers.
+  All but the first need a note. `needs_changes` is for work that the agent judged and is not right,
+  and `rejected` for what it cannot do at all.
 - `declined`: the user did not allow it.
 - `cancelled`: from any open status. Archiving an agent cancels what it has open.
 
@@ -97,7 +98,8 @@ target when it is free.
   set it up and the source did not ask for it. It starts no turn.
 - Each item has a `chain`: the work that began with one message of the user. A turn that a handoff or a
   review began belongs to the chain of that item, so A to B and B to C run one after the other. Each
-  relationship sends once in a chain at most, so a cycle like A to B and B to A ends.
+  relationship sends once in each round of a chain at most, so arrows like A to B and B to A end. The
+  round only grows in a [cycle](#cycles).
 - Creating a `review` relationship turns on **New conversation for each task** for its target, so the
   reviews do not pile up in one conversation. The user can turn it off again. Other kinds leave the
   setting as it is.
@@ -112,6 +114,49 @@ On the canvas, a relationship is a still, solid line with a repeat mark on its l
 while it is paused. An item sent once, by the user or by an agent, is a dashed, moving line that stays
 only while the item is open: a message until its target receives it, a handoff or a review until it is
 completed, declined, rejected or cancelled.
+
+### Cycles
+
+A handoff or a review relationship with `maxRounds`, from 1 to 10, is a cycle: the work goes back until
+the last agent of the cycle says that it is right. There are two, with the same rule, **the last agent
+decides**:
+
+- A **review** goes both ways. When the reviewer answers `needs_changes`, its note goes back to the
+  source as a handoff, and the next turn of the source is reviewed again. On the canvas it is one line
+  with two arrows.
+- A **handoff** is only the way back, for a chain like A to B to C. It does not go after each turn of
+  its source, C, but when C answers `needs_changes` to the work that it received. A gets the
+  instructions of the relationship and the note of C, and the chain runs again. On the canvas it goes
+  under the cards.
+
+What happens with the answer, when the turn of the last agent ends:
+
+| Answer | What follows |
+| --- | --- |
+| `completed` | The other relationships of that agent send. They carry the work, its branch and the answer of who did it, and not only the verdict. On the canvas they say *when right* |
+| `needs_changes` | The work goes back, in the next round. The other relationships send nothing |
+| `needs_changes`, and the cycle already sent `maxRounds` times in this chain | It stops |
+| `rejected`, or no answer | It stops. After no answer, the agent can still answer in a later turn, and the cycle continues |
+
+- A cycle that stops sends a blocker to the user, so it is in Inbox, and its line is red until the user
+  marks it as done or the cycle continues. After the last round, the agent that did the work also gets
+  the last changes as a message.
+- A new message of the user to the first agent begins a new chain, with its rounds at zero. What the
+  cycle still had waiting from older work is cancelled, and an answer about it sends nothing back.
+- The changes go to the conversation that did the work, also when its agent has **New conversation for
+  each task**.
+- From the second round, the reviewer gets what the source was asked at first and the changes that it
+  was asked for, because it can begin each review in a new conversation.
+
+## Templates
+
+A template is a group of agents and the relationships between them, to create it again at once, in any
+project. Some come with Agentango (`services/templates.py`), and the user saves others from the canvas:
+select several agents, with Shift and a drag or a click on each one, and right-click them. It keeps the names, providers, preferences and places of the agents and the relationships that last,
+with their instructions and rounds, and nothing of their project, folders or conversations.
+
+Creating from a template makes ordinary agents and relationships, each agent with its own worktree, all
+of them or none. They do not depend on the template: deleting it changes nothing.
 
 ## Artifacts
 
@@ -206,7 +251,7 @@ all, and they are the same for every provider.
 | `request_review` | Ask another agent, after the user allows it, or the user |
 | `report_blocker` | Tell the user what blocks the agent |
 | `get_handoff` | Read an item that the agent sent or received |
-| `respond_handoff` | Accept, reject or complete a handoff or a review |
+| `respond_handoff` | Accept, reject or complete a handoff or a review, or ask for changes in it |
 | `search_knowledge` | Search the [knowledge](#knowledge) of the project, by words and kind |
 | `save_knowledge` | Write an entry of the knowledge, or correct one with its `id` |
 | `delete_knowledge` | Delete an entry that is no longer true |
@@ -229,7 +274,7 @@ configured without approval: it opens its pull request on GitHub at once.
 
 | Event | When |
 | --- | --- |
-| `coordination.created` | An item is sent, with all of its fields, also `senderRequest`, `senderResponse`, `relationshipId` and `chain` |
+| `coordination.created` | An item is sent, with all of its fields, also `senderRequest`, `senderResponse`, `relationshipId`, `chain` and `round` |
 | `coordination.status_changed` | With `previousStatus`, `status`, `by` and `note` |
 | `artifact.published` | An agent shares an artifact |
 | `task.claimed` | An issue is reserved, with `title` and `url` (empty when GitHub was not asked) and `by` (`agent` or `user`) |
@@ -244,7 +289,8 @@ The knowledge events are the only ones without an agent: `agentId` is null when 
 when the agent that wrote them was deleted.
 
 A change that breaks these rules or fields needs another version. Version 2 added the activity, the
-focus and `agent.focus_changed`. Version 3 added the knowledge and its events.
+focus and `agent.focus_changed`. Version 3 added the knowledge and its events. Version 4 added
+`needs_changes` and the `round` of an item.
 
 ## Other protocols
 

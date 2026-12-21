@@ -46,4 +46,16 @@ describe('RelationshipEdge', () => {
     expect(screen.queryByTestId('relationship-paused')).toBeInTheDocument();
     expect(screen.queryByTestId('relationship-lasting')).not.toBeInTheDocument();
   });
+
+  it('says the round of a cycle, and if it stopped', () => {
+    const { container } = renderEdge({ ...base, relationshipId: 'relationship-1', cycle: { round: 2, maxRounds: 3, status: 'stopped' } });
+    expect(screen.getByText('2/3')).toBeInTheDocument();
+    expect(container.querySelector('.relationship-path')).toHaveClass('cycle-stopped');
+    expect(screen.queryByTestId('relationship-lasting')).not.toBeInTheDocument();
+  });
+
+  it('says that an arrow after a cycle waits for the work to be right', () => {
+    renderEdge({ ...base, relationshipId: 'relationship-1', whenRight: true });
+    expect(screen.getByText('when right')).toBeInTheDocument();
+  });
 });

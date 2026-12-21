@@ -407,11 +407,16 @@ TOOLS = {
         Tool(
             "respond_handoff",
             "Answer a handoff or a review that you received: accepted when you begin, then "
-            "completed with the result. Or rejected, with the reason.",
+            "completed with the result, or needs_changes with what has to change if you were "
+            "asked to judge the work and it is not right. Or rejected, with the reason, if you "
+            "cannot do it.",
             {
                 "id": {"type": "string", "format": "uuid"},
-                "response": {"type": "string", "enum": ["accepted", "rejected", "completed"]},
-                "note": _text("The result or the reason. Required unless you accept."),
+                "response": {
+                    "type": "string",
+                    "enum": ["accepted", "completed", "needs_changes", "rejected"],
+                },
+                "note": _text("The result, the changes or the reason. Required unless you accept."),
             },
             ("id", "response"),
             _respond_handoff,
