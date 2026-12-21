@@ -252,6 +252,8 @@ failures and cancellation.
   the `claude_code` preset, because without one the SDK sends an empty prompt that replaces it.
   What Agentango tells the agent, how to [work with the other agents](coordination.md#activity)
   and the BrainBro collection of the project, is appended at the end.
+  Each message of Claude Code can have up to 64 MB: the 1 MB that the SDK allows by default is less
+  than the result of reading a large image, and going over it ends the turn.
 - **Codex** runs through its App Server, with JSON-RPC over stdio.
 
 The files that the user sends with a message (`services/attachments.py`) are saved before the

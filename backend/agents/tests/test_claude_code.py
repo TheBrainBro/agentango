@@ -1,9 +1,13 @@
 import asyncio
+import sys
+import tempfile
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
 from asgiref.sync import async_to_sync, sync_to_async
 from claude_agent_sdk import AssistantMessage, ResultMessage
+from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
 from claude_agent_sdk.types import TextBlock
 from django.test import SimpleTestCase, TransactionTestCase
 from django.utils import timezone
@@ -198,6 +202,33 @@ class ClaudeCodeProviderTests(TransactionTestCase):
                 return
             await asyncio.sleep(0.01)
         self.fail(f"The session never reached {status}.")
+
+    def test_reads_a_message_as_long_as_a_large_image(self):
+        """With the reader of the SDK, which has a limit of 1 MB unless the options change it."""
+        length = 12 * 1024 * 1024
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        cli = Path(folder.name) / "claude"
+        cli.write_text(
+            f"#!{sys.executable}\n"
+            "import json\n"
+            f"print(json.dumps({{'type': 'user', 'image': 'a' * {length}}}))\n"
+        )
+        cli.chmod(0o755)
+
+        async def scenario():
+            await self.provider.start("first", "command-1")
+            options = replace(self.provider.client.options, cli_path=cli)
+            transport = SubprocessCLITransport(prompt="", options=options)
+            await transport.connect()
+            try:
+                return [message async for message in transport.read_messages()]
+            finally:
+                await transport.close()
+
+        messages = async_to_sync(scenario)()
+
+        self.assertEqual([len(message["image"]) for message in messages], [length])
 
     def test_completes_a_turn_and_accepts_a_follow_up(self):
         async def scenario():

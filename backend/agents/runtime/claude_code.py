@@ -49,6 +49,9 @@ QUESTION_TOOL = "AskUserQuestion"
 MEMORY_PREFIX = f"mcp__{MEMORY_SERVER}__"
 # Claude Code answers in a fraction of a second. The turn does not wait longer for it.
 CONTEXT_TIMEOUT_SECONDS = 5
+# The longest message that Claude Code can send. The SDK ends the conversation over it, and its own
+# limit of 1 MB is less than a large screenshot, which comes twice in the result of reading it.
+MAX_MESSAGE_BYTES = 64 * 1024 * 1024
 STOPPED_MESSAGE = "The user stopped the agent."
 # How Claude Code says that the user stopped the turn.
 INTERRUPTED_REASONS = {"aborted_streaming", "aborted_tools"}
@@ -158,6 +161,7 @@ class ClaudeCodeProvider(SessionProvider):
                 # Without it, recent models send their reasoning empty. The option `thinking` of
                 # the SDK would also choose how much the model thinks.
                 extra_args={"thinking-display": "summarized"},
+                max_buffer_size=MAX_MESSAGE_BYTES,
             )
         )
         try:
