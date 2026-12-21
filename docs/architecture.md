@@ -567,7 +567,12 @@ the stream. It is shown in the Handoff tab, in Inbox while it waits for the user
 canvas while it is open. A dependency is only a drawing, and so are the arrows that older versions stored.
 
 The browser stores the canvas layout, the order of the projects, the relationships that are only drawings, the open
-view, the theme, the notification preferences and whether the tour was seen. Nothing else.
+view, the theme, the notification preferences, whether agents snap to the grid and whether the tour was
+seen. Nothing else.
+
+`canvas/arrange.ts` has the grid of the canvas and what aligns and distributes the agents that are
+selected. XYFlow snaps what is dragged, and a selection moves as one. Dragging the header of a project
+moves it in whole steps of the grid.
 
 `tour/Tour.tsx` is a short tour of the interface: it lights up one element at a time, marked with a
 `data-tour` attribute, from left to right, with a sentence on what it is for (`tour/steps.ts`). It
