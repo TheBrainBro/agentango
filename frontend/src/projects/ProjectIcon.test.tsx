@@ -61,7 +61,7 @@ describe('project icon', () => {
   });
 
   it('takes the place of the folder in the list of projects', () => {
-    render(<ProjectList projects={[project('2026-12-17T10:00:00Z')]} selected="p" busyProjects={new Set()} onSelect={vi.fn()} onCreate={vi.fn()} onEdit={vi.fn()} onKnowledge={vi.fn()} onDelete={vi.fn()} onReorder={vi.fn()} />);
+    render(<ProjectList projects={[project('2026-12-17T10:00:00Z')]} selected="p" busyProjects={new Set()} activity={new Map()} onSelect={vi.fn()} onCreate={vi.fn()} onEdit={vi.fn()} onKnowledge={vi.fn()} onDelete={vi.fn()} onReorder={vi.fn()} />);
     expect(iconImage(screen.getByRole('button', { name: 'Shop' }))).toHaveClass('project-avatar');
   });
 

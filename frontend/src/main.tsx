@@ -84,6 +84,7 @@ import { loadNavigationState, saveNavigationState } from './navigation/storage';
 import { MenuButton, type MenuItem } from './menu/Menu';
 import { KnowledgeDialog } from './knowledge/KnowledgeDialog';
 import { ProjectDialog, ProjectEditDialog, type ProjectDraft } from './projects/ProjectDialog';
+import { summarizeActivity } from './projects/activity';
 import { ALL_PROJECTS, ProjectList } from './projects/ProjectList';
 import { loadProjectOrder, saveProjectOrder, sortProjects } from './projects/order';
 import { normalizeTheme, type Theme } from './theme';
@@ -220,6 +221,7 @@ function App() {
     : null;
   const projects = useMemo(() => sortProjects(localBootstraps.map((item) => item.project), projectOrder), [localBootstraps, projectOrder]);
   const busyProjects = new Set(nodes.filter((node) => isBusy(node.data)).map((node) => node.data.project));
+  const projectActivity = summarizeActivity(nodes.map((node) => node.data));
   const editedProject = localBootstraps.find((item) => item.project.id === editingProject);
   const projectLabels = new Map(projects.map((item) => [item.id, item.name]));
   const projectIcons = useMemo(() => new Map(projects.map((item) => [item.id, item.iconUpdatedAt])), [projects]);
@@ -1157,6 +1159,7 @@ function App() {
         projects={projects}
         selected={project}
         busyProjects={busyProjects}
+        activity={projectActivity}
         onSelect={(projectId) => {
           setProject(projectId);
           setSelectedAction(null);

@@ -126,6 +126,7 @@ aside { overflow-y: auto; }
 .project-item .project-link svg { flex: none; }
 .project-avatar { flex: none; width: 16px; height: 16px; border-radius: 4px; object-fit: contain; }
 .project-item .project-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-item .project-link .agent-state { margin-left: auto; }
 .project-item > .menu-button { position: static; }
 .project-item > .menu-button > button { width: auto; margin: 0 4px 0 0; padding: 6px; opacity: 0; }
 .project-item:hover > .menu-button > button,
