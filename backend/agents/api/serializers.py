@@ -330,6 +330,7 @@ class CoordinationItemSerializer(serializers.ModelSerializer):
     senderRequest = serializers.CharField(source="sender_request")
     senderResponse = serializers.CharField(source="sender_response")
     relationshipId = serializers.UUIDField(source="relationship_id")
+    chainId = serializers.UUIDField(source="chain")
     createdAt = serializers.DateTimeField(source="created_at")
     updatedAt = serializers.DateTimeField(source="updated_at")
 
@@ -348,6 +349,7 @@ class CoordinationItemSerializer(serializers.ModelSerializer):
             "senderRequest",
             "senderResponse",
             "relationshipId",
+            "chainId",
             "status",
             "note",
             "createdAt",
@@ -359,6 +361,7 @@ class RelationshipSerializer(serializers.ModelSerializer):
     projectId = serializers.UUIDField(source="project_id")
     sourceId = serializers.UUIDField(source="source_id")
     targetId = serializers.UUIDField(source="target_id")
+    maxRounds = serializers.IntegerField(source="max_rounds")
     createdAt = serializers.DateTimeField(source="created_at")
 
     class Meta:
@@ -370,6 +373,7 @@ class RelationshipSerializer(serializers.ModelSerializer):
             "sourceId",
             "targetId",
             "instructions",
+            "maxRounds",
             "paused",
             "createdAt",
         )

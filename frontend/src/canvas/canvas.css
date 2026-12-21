@@ -492,3 +492,19 @@ html:not([data-theme]) .relationship-label.waits-for-user,
 html[data-theme='dark'] .relationship-label.waits-for-user { border-color: #cf9235; }
 .relationship-label.paused { opacity: .55; border-style: dashed; }
 .relationship-path.paused { opacity: .55; }
+
+/* A cycle: the work goes back until it is right. */
+.cycle-mark { display: inline-flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
+.relationship-condition { opacity: .75; font-weight: 500; }
+.relationship-path.cycle { stroke-width: 2.2; }
+.relationship-path.cycle-running { stroke-dasharray: 7 5; }
+.relationship-path.cycle-stopped { stroke: #e5484d; }
+.relationship-label.cycle-stopped,
+html:not([data-theme]) .relationship-label.cycle-stopped,
+html[data-theme='dark'] .relationship-label.cycle-stopped { border-color: #e5484d; color: #e5484d; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .relationship-path.cycle-running { animation: cycle-flow 1.2s linear infinite; }
+}
+
+@keyframes cycle-flow { to { stroke-dashoffset: -24; } }

@@ -2140,3 +2140,51 @@ html:not([data-theme]) .knowledge-kind.is-decision,
 html[data-theme='dark'] .knowledge-kind.is-decision { background: var(--violet-soft); color: var(--violet); }
 html:not([data-theme]) :is(.knowledge-search, .knowledge-confirm),
 html[data-theme='dark'] :is(.knowledge-search, .knowledge-confirm) { border-color: #3b3149; }
+
+.relationship-repeat.has-cycle { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.relationship-repeat.has-cycle label { flex-direction: column; align-items: flex-start; gap: 7px; }
+.rounds-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rounds-field select { width: 76px; }
+
+.template-dialog { width: min(720px, 94vw); max-height: 90vh; }
+.template-dialog > form { padding-bottom: 0; }
+.template-dialog .dialog-actions { position: sticky; bottom: 0; z-index: 1; margin: 0 -22px; border-top: 1px solid #eee9f5; background: white; padding: 14px 22px; }
+html:not([data-theme]) .template-dialog .dialog-actions, html[data-theme='dark'] .template-dialog .dialog-actions { border-color: #372d44; background: #1e1728; }
+.template-dialog.is-saving { width: min(520px, 94vw); }
+.template-dialog header > div { flex: 1; }
+.template-dialog header small { display: block; margin-top: 4px; }
+.template-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; border: 0; padding: 0; }
+.template-option { position: relative; }
+.template-option label { display: flex; height: 100%; flex-direction: column; gap: 5px; border: 1px solid #e3ddea; border-radius: 13px; padding: 12px 14px 13px; cursor: pointer; }
+.template-option label:hover { border-color: #c0b5cf; }
+.template-option label:has(:checked) { border-color: var(--accent); background: rgb(var(--accent-rgb) / .06); }
+.template-option label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.template-option strong { font-size: 13px; }
+.template-option small { font-weight: 400; line-height: 1.4; }
+.template-delete { position: absolute; top: 6px; right: 6px; padding: 7px; color: #7c718b; }
+.template-delete.is-sure { padding: 5px 9px; background: #c93f48; color: #fff; font-size: 12px; }
+.template-hint { margin: 0; color: #7c718b; font-size: 12px; }
+.template-agents { display: grid; gap: 8px; }
+.template-agent { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 8px; }
+.template-saved-preview { display: grid; min-height: 130px; place-items: center; border-radius: 13px; background: #f7f4fa; padding: 8px; }
+
+.group-preview { width: 100%; height: 88px; }
+.template-saved-preview .group-preview { height: 130px; }
+.preview-agent > rect { fill: #fff; stroke: #d9d1e3; stroke-width: 3; }
+.preview-agent text { fill: #3b3148; font-size: 26px; font-weight: 600; text-anchor: middle; }
+.preview-agent .agent-face { width: 64px; height: 64px; }
+.preview-arrow path { fill: none; stroke: var(--violet); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.preview-arrow.kind-handoff path { stroke: #c57b38; }
+.preview-arrow.kind-review path { stroke: #318169; }
+.preview-arrow rect { fill: #fff; stroke: #e3ddea; stroke-width: 2; }
+.preview-arrow text { fill: #6b6177; font-size: 26px; font-weight: 650; text-anchor: middle; }
+
+html:not([data-theme]) .template-option label, html[data-theme='dark'] .template-option label { border-color: #3b3149; }
+html:not([data-theme]) .template-option label:has(:checked), html[data-theme='dark'] .template-option label:has(:checked) { border-color: var(--accent); }
+html:not([data-theme]) .template-saved-preview, html[data-theme='dark'] .template-saved-preview { background: #17111f; }
+html:not([data-theme]) .preview-agent > rect, html[data-theme='dark'] .preview-agent > rect { fill: #2a2136; stroke: #4a3e5a; }
+html:not([data-theme]) .preview-agent text, html[data-theme='dark'] .preview-agent text { fill: #ece6f4; }
+html:not([data-theme]) .preview-arrow rect, html[data-theme='dark'] .preview-arrow rect { fill: #251c31; stroke: #423651; }
+html:not([data-theme]) .preview-arrow text, html[data-theme='dark'] .preview-arrow text { fill: #d1c9dc; }
+
+@media (max-width: 620px) { .template-list { grid-template-columns: 1fr; } }

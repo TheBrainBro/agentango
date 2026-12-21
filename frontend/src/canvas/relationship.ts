@@ -68,13 +68,32 @@ export type RelationshipDraft = {
   artifacts: string;
   /** It lasts, and sends after each turn of the source. Otherwise it is sent once, now. */
   repeat: boolean;
+  /** With it, the work goes back until it is right, at most this many times. */
+  maxRounds: number | null;
 };
+
+export const DEFAULT_ROUNDS = 3;
+// As many as the backend allows.
+export const ROUND_CHOICES = Array.from({ length: 10 }, (_, index) => index + 1);
+
+/** Only what gives work can go back until it is right. */
+export function canCycle(kind: RelationshipKind): kind is 'handoff' | 'review' {
+  return kind === 'handoff' || kind === 'review';
+}
+
+/** What a cycle does. A review goes back to its source, and a handoff is the way back itself. */
+export function explainCycle(kind: 'handoff' | 'review', source: string, target: string, maxRounds: number): string {
+  const limit = maxRounds === 1 ? 'once' : `${maxRounds} times`;
+  if (kind === 'review') return `${target} says if the work is right. If not, its changes go back to ${source}, and ${target} reviews again, ${limit} at most. What leaves ${target} only goes when the work is right. If it never is, the cycle stops and you see it in Inbox.`;
+  return `${source} says if the work that it received is right. If not, it goes back to ${target} with the changes, ${limit} at most. What else leaves ${source} only goes when the work is right. If it never is, the cycle stops and you see it in Inbox.`;
+}
 
 export const emptyRelationshipDraft: RelationshipDraft = {
   kind: 'message',
   summary: '',
   artifacts: '',
   repeat: true,
+  maxRounds: null,
 };
 
 export type RelationshipValidationError =

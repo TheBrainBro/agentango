@@ -1,4 +1,4 @@
-import type { AgentEdge } from '../types/canvas';
+import type { AgentEdge, CycleState } from '../types/canvas';
 import type { CoordinationItem, CoordinationKind, CoordinationStatus, ItemAction, Relationship } from '../types/coordination';
 import type { StreamEvent } from '../runtime/contract';
 import { relationshipIsAnimated, relationshipLabels } from '../canvas/relationship';
@@ -14,8 +14,8 @@ export function mergeItem(items: CoordinationItem[], item: CoordinationItem): Co
 export function applyItemEvent(items: CoordinationItem[], event: StreamEvent): CoordinationItem[] {
   if (event.type === 'coordination.created') {
     if (items.some((item) => item.id === event.itemId)) return items;
-    const { itemId: id, projectId, kind, agentId: senderId, recipientId, requestedBy, content, artifacts, uncommittedChanges, senderRequest = '', senderResponse = '', relationshipId = null, status, occurredAt } = event;
-    return [...items, { id, projectId, kind, senderId, recipientId, requestedBy, content, artifacts, uncommittedChanges, senderRequest, senderResponse, relationshipId, status, note: '', createdAt: occurredAt, updatedAt: occurredAt }];
+    const { itemId: id, projectId, kind, agentId: senderId, recipientId, requestedBy, content, artifacts, uncommittedChanges, senderRequest = '', senderResponse = '', relationshipId = null, chain: chainId = null, status, occurredAt } = event;
+    return [...items, { id, projectId, kind, senderId, recipientId, requestedBy, content, artifacts, uncommittedChanges, senderRequest, senderResponse, relationshipId, chainId, status, note: '', createdAt: occurredAt, updatedAt: occurredAt }];
   }
   if (event.type === 'coordination.status_changed') {
     const item = items.find((candidate) => candidate.id === event.itemId);
@@ -54,6 +54,7 @@ export function describeItemStatus({ kind, status, recipientId }: CoordinationIt
     delivered: kind === 'message' ? 'Delivered' : `${recipient} received it and has not answered yet`,
     accepted: `${recipient} accepted it`,
     completed: 'Completed',
+    needs_changes: `${recipient} asked for changes`,
     rejected: `${recipient} rejected it`,
     declined: 'You did not allow it',
     cancelled: 'Cancelled',
@@ -95,7 +96,7 @@ export function itemEdges(items: CoordinationItem[]): AgentEdge[] {
 }
 
 /** The arrows of the relationships that last. They stay until the user deletes them. */
-export function relationshipEdges(relationships: Relationship[]): AgentEdge[] {
+export function relationshipEdges(relationships: Relationship[], items: CoordinationItem[] = []): AgentEdge[] {
   return relationships.map((relationship) => ({
     id: `relationship-${relationship.id}`,
     type: 'relationship',
@@ -104,8 +105,27 @@ export function relationshipEdges(relationships: Relationship[]): AgentEdge[] {
     label: relationshipLabels[relationship.kind],
     // A solid line: it stays. The dashed and moving one is for what was sent once and is still open.
     animated: false,
-    data: { kind: relationship.kind, summary: relationship.instructions, artifacts: [], createdAt: relationship.createdAt, relationshipId: relationship.id, paused: relationship.paused },
+    data: { kind: relationship.kind, summary: relationship.instructions, artifacts: [], createdAt: relationship.createdAt, relationshipId: relationship.id, paused: relationship.paused, cycle: cycleState(relationship, items), whenRight: goesWhenRight(relationship, relationships) },
   }));
+}
+
+/** Where the cycle of a relationship is, in the latest work that it had. */
+export function cycleState(relationship: Relationship, items: CoordinationItem[]): CycleState | undefined {
+  const { maxRounds } = relationship;
+  if (!maxRounds) return undefined;
+  const sent = itemsOfRelationship(items, relationship.id);
+  const work = sent.filter((item) => item.chainId === sent[0]?.chainId);
+  const round = work.filter((item) => item.kind === relationship.kind).length;
+  const status = work.some((item) => item.kind === 'blocker' && item.status === 'requested') ? 'stopped' : work.some(isOpen) ? 'running' : 'idle';
+  return { round, maxRounds, status };
+}
+
+/** Whether the source of a relationship is the last agent of a cycle, who says if the work is right:
+ * the reviewer, or the one that sends the work back. */
+export function goesWhenRight(relationship: Relationship, relationships: Relationship[]): boolean {
+  if (relationship.maxRounds) return false;
+  return relationships.some(({ kind, sourceId, targetId, maxRounds }) => Boolean(maxRounds)
+    && (kind === 'review' ? targetId : sourceId) === relationship.sourceId);
 }
 
 /** What a relationship sent, the latest first. */

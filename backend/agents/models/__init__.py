@@ -1,4 +1,4 @@
-from .agent import Agent, AgentStatus, WorkspaceMode
+from .agent import Agent, AgentStatus, ApprovalMode, WorkspaceMode
 from .attachment import Attachment
 from .brainbro import BrainBroAccount, BrainBroAuth, ProjectMemory
 from .coordination import (
@@ -29,6 +29,7 @@ from .project import Project, ProjectIconSource, ProjectStatus
 from .promotion import ACTIVE_PROMOTION_STATUSES, Promotion, PromotionStatus
 from .repository import Repository, RepositoryStatus
 from .session import DataOrigin, RuntimeStatus, Session
+from .template import Template
 from .usage import TurnOutcome, TurnUsage
 
 __all__ = [
@@ -36,6 +37,7 @@ __all__ = [
     "Agent",
     "AgentStatus",
     "Approval",
+    "ApprovalMode",
     "ApprovalStatus",
     "Artifact",
     "Attachment",
@@ -74,6 +76,7 @@ __all__ = [
     "RuntimeStatus",
     "Session",
     "TaskClaim",
+    "Template",
     "TurnOutcome",
     "TurnUsage",
     "WorkspaceMode",

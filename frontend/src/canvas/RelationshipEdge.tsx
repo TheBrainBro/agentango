@@ -3,9 +3,10 @@ import {
   EdgeLabelRenderer,
   type EdgeProps,
 } from '@xyflow/react';
-import { Pause, Repeat2 } from 'lucide-react';
+import { Pause, Repeat2, RotateCcw, TriangleAlert } from 'lucide-react';
 
-import type { AgentEdge } from '../types/canvas';
+import type { AgentEdge, CycleState } from '../types/canvas';
+import { relationshipPath, returnPath } from './edgePath';
 import { relationshipIcons, relationshipLabels } from './relationship';
 
 export function RelationshipEdge({
@@ -14,42 +15,52 @@ export function RelationshipEdge({
   sourceY,
   targetX,
   targetY,
-  sourcePosition,
-  targetPosition,
   markerEnd,
+  markerStart,
   data,
   selected,
 }: EdgeProps<AgentEdge>) {
   const kind = data?.kind ?? 'message';
-  // Keeps the types apart between the same agents, with less curve when they are close.
-  const closeness = Math.min(1, Math.hypot(targetX - sourceX, targetY - sourceY) / 240);
-  const curveOffset = { message: -28, dependency: -10, handoff: 12, review: 30 }[kind] * closeness;
-  const horizontalDistance = Math.max(Math.abs(targetX - sourceX) * 0.5, 44);
-  const sourceControlX = sourcePosition === 'left' ? sourceX - horizontalDistance : sourceX + horizontalDistance;
-  const targetControlX = targetPosition === 'right' ? targetX + horizontalDistance : targetX - horizontalDistance;
-  const path = `M ${sourceX} ${sourceY} C ${sourceControlX} ${sourceY + curveOffset}, ${targetControlX} ${targetY + curveOffset}, ${targetX} ${targetY}`;
-  const labelX = (sourceX + targetX) / 2;
-  const labelY = (sourceY + targetY) / 2 + curveOffset * 0.75;
+  const cycle = data?.cycle;
+  const points = { sourceX, sourceY, targetX, targetY };
+  const { path, labelX, labelY } = cycle && kind === 'handoff' ? returnPath(points) : relationshipPath(kind, points, Boolean(cycle));
   const Icon = relationshipIcons[kind];
   // It sends after each turn of its source, and stays until the user deletes it.
   const lasting = Boolean(data?.relationshipId);
-  const lastingClass = lasting ? 'lasting' : '';
+  const classes = [
+    `kind-${kind}`,
+    lasting && 'lasting',
+    data?.paused && 'paused',
+    cycle && `cycle cycle-${cycle.status}`,
+  ].filter(Boolean).join(' ');
 
   return (
     <>
-      <BaseEdge id={id} path={path} markerEnd={markerEnd} className={`relationship-path kind-${kind} ${lastingClass} ${data?.paused ? 'paused' : ''}`} />
+      <BaseEdge id={id} path={path} markerEnd={markerEnd} markerStart={markerStart} className={`relationship-path ${classes}`} />
       <EdgeLabelRenderer>
         <div
-          className={`relationship-label kind-${kind} ${lastingClass} ${selected ? 'selected' : ''} ${data?.waitsForUser ? 'waits-for-user' : ''} ${data?.paused ? 'paused' : ''}`}
+          className={`relationship-label ${classes} ${selected ? 'selected' : ''} ${data?.waitsForUser ? 'waits-for-user' : ''}`}
           style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
         >
           <Icon size={12} />
-          {relationshipLabels[kind]}{data?.waitsForUser && <span className="sr-only">, waiting for you</span>}
+          {cycle && kind === 'handoff' ? 'Changes' : relationshipLabels[kind]}{data?.waitsForUser && <span className="sr-only">, waiting for you</span>}
+          {cycle && <CycleMark cycle={cycle} />}
+          {data?.whenRight && <span className="relationship-condition">when right</span>}
           {lasting && (data?.paused
             ? <><Pause size={11} aria-hidden="true" data-testid="relationship-paused" /><span className="sr-only">, paused</span></>
-            : <><Repeat2 size={11} aria-hidden="true" data-testid="relationship-lasting" /><span className="sr-only">, after each turn</span></>)}
+            : !cycle && !data?.whenRight && <><Repeat2 size={11} aria-hidden="true" data-testid="relationship-lasting" /><span className="sr-only">, after each turn</span></>)}
         </div>
       </EdgeLabelRenderer>
     </>
+  );
+}
+
+function CycleMark({ cycle: { round, maxRounds, status } }: { cycle: CycleState }) {
+  return (
+    <span className="cycle-mark">
+      {status === 'stopped' ? <TriangleAlert size={11} aria-hidden="true" /> : <RotateCcw size={11} aria-hidden="true" />}
+      <span aria-hidden="true">{round}/{maxRounds}</span>
+      <span className="sr-only">, round {round} of {maxRounds}{status === 'stopped' ? ', stopped' : ''}</span>
+    </span>
   );
 }

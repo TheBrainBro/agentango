@@ -25,7 +25,16 @@ export type ApiConversation = ApiSession & { providerSessionId: string; startedA
 export type ProjectBootstrap = { project: ApiProject; repositories: ApiRepository[]; agents: ApiAgent[]; sessions: ApiSession[]; approvals: ApiApproval[]; questions: ApiQuestion[]; events: RuntimeEvent[]; coordination: CoordinationItem[]; claims: TaskClaim[]; relationships: Relationship[]; promotions?: Promotion[]; cursor: number };
 /** `problem` says why the agent that receives it could not start. The item is saved anyway. */
 export type ItemResponse = { item: CoordinationItem; problem: string | null };
-export type NewRelationship = Pick<Relationship, 'kind' | 'sourceId' | 'targetId' | 'instructions'>;
+export type NewRelationship = Pick<Relationship, 'kind' | 'sourceId' | 'targetId' | 'instructions' | 'maxRounds'>;
+export type RelationshipChange = Partial<Pick<Relationship, 'paused' | 'instructions' | 'maxRounds'>>;
+
+/** An agent of a template. Without a provider, the user chooses it each time. */
+export type TemplateAgent = { key: string; name: string; provider?: string; model?: string; reasoningEffort?: string; approvalMode?: 'ask' | 'auto_review'; newConversationPerTask?: boolean; x: number; y: number };
+export type TemplateRelationship = { source: string; target: string; kind: Relationship['kind']; instructions: string; maxRounds: number | null };
+export type AgentGroup = { agents: TemplateAgent[]; relationships: TemplateRelationship[] };
+export type NewTemplate = AgentGroup & { name: string; description: string };
+/** A group of agents to create again in any project. The ones of Agentango cannot be deleted. */
+export type Template = NewTemplate & { id: string; builtIn: boolean };
 export type NewItem = { commandId: string; kind: CoordinationKind; senderId: string; recipientId: string; content: string; artifacts: ArtifactReference[] };
 /** What a turn used, by kind of token. Null is a count that the provider did not report. */
 export type TokenCounts = { input: number | null; output: number | null; cacheRead: number | null; cacheWrite: number | null; reasoning: number | null };

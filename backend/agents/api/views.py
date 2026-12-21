@@ -40,6 +40,7 @@ from agents.models import (
     ACTIVE_PROMOTION_STATUSES,
     Agent,
     Approval,
+    ApprovalMode,
     Attachment,
     CoordinationActor,
     CoordinationItem,
@@ -59,6 +60,7 @@ from agents.models import (
     Repository,
     Session,
     TaskClaim,
+    Template,
     WorkspaceMode,
 )
 from agents.runtime import (
@@ -100,6 +102,7 @@ from agents.services.brainbro_auth import (
 )
 from agents.services.changes import agent_changes, agent_file_diff
 from agents.services.coordination import (
+    MAX_CONTENT_LENGTH,
     OPEN,
     change_item,
     create_item,
@@ -147,6 +150,7 @@ from agents.services.relationships import (
     create_relationship,
     delete_relationship,
 )
+from agents.services.templates import check_group, list_templates, save_template
 from agents.services.timing import log_shown
 from agents.services.usage import usage_summary
 from agents.services.workspace import (
@@ -962,10 +966,12 @@ class NewRelationshipSerializer(serializers.Serializer):
     sourceId = serializers.UUIDField(source="source_id")
     targetId = serializers.UUIDField(source="target_id")
     instructions = serializers.CharField()
+    maxRounds = serializers.IntegerField(source="max_rounds", required=False, allow_null=True)
 
 
 class RelationshipChangeSerializer(serializers.Serializer):
     instructions = serializers.CharField(required=False)
+    maxRounds = serializers.IntegerField(source="max_rounds", required=False, allow_null=True)
     paused = serializers.BooleanField(required=False)
 
 
@@ -992,6 +998,115 @@ class RelationshipDetailView(APIView):
         get_object_or_404(Relationship.objects.for_project(project_id), id=relationship_id)
         delete_relationship(project_id=project_id, relationship_id=relationship_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class TemplateAgentSerializer(serializers.Serializer):
+    """An agent of a template. Without a provider, the user chooses it each time."""
+
+    key = serializers.CharField(max_length=64)
+    name = serializers.CharField(max_length=200)
+    provider = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    model = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    reasoningEffort = serializers.CharField(max_length=32, required=False, allow_blank=True)
+    approvalMode = serializers.ChoiceField(choices=ApprovalMode.choices, required=False)
+    newConversationPerTask = serializers.BooleanField(required=False)
+    x = serializers.FloatField(default=0)
+    y = serializers.FloatField(default=0)
+
+
+class TemplateRelationshipSerializer(serializers.Serializer):
+    source = serializers.CharField(max_length=64)
+    target = serializers.CharField(max_length=64)
+    kind = serializers.ChoiceField(choices=Relationship.KINDS)
+    instructions = serializers.CharField(max_length=MAX_CONTENT_LENGTH)
+    maxRounds = serializers.IntegerField(required=False, allow_null=True, default=None)
+
+
+class AgentGroupSerializer(serializers.Serializer):
+    agents = TemplateAgentSerializer(many=True)
+    relationships = TemplateRelationshipSerializer(many=True, default=list)
+
+
+class NewTemplateSerializer(AgentGroupSerializer):
+    name = serializers.CharField(max_length=100)
+    description = serializers.CharField(max_length=300, allow_blank=True, default="")
+
+
+class NewAgentGroupSerializer(AgentGroupSerializer):
+    repositoryId = serializers.UUIDField()
+    baseBranch = serializers.CharField(max_length=255, allow_blank=True, default="")
+
+
+class TemplateListView(APIView):
+    """The templates are for every project."""
+
+    def get(self, request):
+        return Response({"results": list_templates()})
+
+    def post(self, request):
+        serializer = NewTemplateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        template = save_template(**serializer.validated_data)
+        return Response(template, status=status.HTTP_201_CREATED)
+
+
+class TemplateDetailView(APIView):
+    def delete(self, request, template_id):
+        get_object_or_404(Template, id=template_id).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class AgentGroupView(APIView):
+    """Create the agents of a template and their relationships, all of them or none."""
+
+    def post(self, request, project_id):
+        project = project_or_404(project_id)
+        serializer = NewAgentGroupSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        check_group(data["agents"], data["relationships"])
+        repository = get_object_or_404(
+            Repository.objects.for_project(project_id), id=data["repositoryId"]
+        )
+        # They work at the same time, so each one needs its own folder.
+        require_worktree_support(repository, data["baseBranch"])
+        with transaction.atomic():
+            agents = {}
+            for agent in data["agents"]:
+                fields = {key: agent[key] for key in agent if key not in ("key", "x", "y")}
+                new = AgentSerializer(
+                    data={
+                        **fields,
+                        "repositoryId": str(repository.id),
+                        "workspaceMode": WorkspaceMode.WORKTREE,
+                        "baseBranch": data["baseBranch"],
+                    },
+                    context={"project": project},
+                )
+                new.is_valid(raise_exception=True)
+                agents[agent["key"]] = new.save(project=project)
+            relationships = [
+                create_relationship(
+                    project_id=project_id,
+                    kind=relationship["kind"],
+                    source_id=agents[relationship["source"]].id,
+                    target_id=agents[relationship["target"]].id,
+                    instructions=relationship["instructions"],
+                    max_rounds=relationship["maxRounds"],
+                )
+                for relationship in data["relationships"]
+            ]
+            for agent in agents.values():
+                # A review relationship changes its target.
+                agent.refresh_from_db()
+        return Response(
+            {
+                # In the order of the request.
+                "agents": AgentSerializer(agents.values(), many=True).data,
+                "relationships": RelationshipSerializer(relationships, many=True).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class KnowledgeEntryInputSerializer(serializers.Serializer):

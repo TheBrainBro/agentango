@@ -95,7 +95,7 @@ type CoordinationEventBase = Omit<EventBase, 'sessionId' | 'sequence'> & { sessi
 
 export type CoordinationEvent =
   // `agentId` is the agent that sends it.
-  | (CoordinationEventBase & { type: 'coordination.created'; itemId: string } & Pick<CoordinationItem, 'kind' | 'recipientId' | 'requestedBy' | 'content' | 'artifacts' | 'uncommittedChanges' | 'status'> & Partial<Pick<CoordinationItem, 'senderRequest' | 'senderResponse' | 'relationshipId'>>)
+  | (CoordinationEventBase & { type: 'coordination.created'; itemId: string } & Pick<CoordinationItem, 'kind' | 'recipientId' | 'requestedBy' | 'content' | 'artifacts' | 'uncommittedChanges' | 'status'> & Partial<Pick<CoordinationItem, 'senderRequest' | 'senderResponse' | 'relationshipId'>> & { chain?: string | null })
   | (CoordinationEventBase & { type: 'coordination.status_changed'; itemId: string; previousStatus: CoordinationStatus; status: CoordinationStatus; by: 'user' | 'agent' | 'system'; note: string })
   | (CoordinationEventBase & { type: 'artifact.published'; artifactId: string })
   | (CoordinationEventBase & { type: 'task.claimed'; claimId: string; repositoryId: string; issue: number; title?: string; url?: string; by?: 'user' | 'agent' })

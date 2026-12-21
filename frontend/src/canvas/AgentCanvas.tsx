@@ -36,6 +36,9 @@ export type CanvasContextMenu = {
   flowY: number;
   /** The project under the pointer, when there is one. */
   projectId?: string;
+  /** The agents that are selected, and whether the pointer is on one of them. */
+  selectedIds: string[];
+  onSelection: boolean;
 };
 
 type AgentCanvasProps = {
@@ -62,6 +65,12 @@ type AgentCanvasProps = {
 // Fitting one agent does not zoom in past its real size.
 const fitViewOptions = { padding: 0.2, maxZoom: 1 };
 
+const selectionKeys = ['Shift', 'Meta', 'Control'];
+
+function positionsOf(nodes: CanvasNode[]): Record<string, XYPosition> {
+  return Object.fromEntries(nodes.filter((node) => node.type === 'agent').map((node) => [node.id, node.position]));
+}
+
 const nodeTypes = {
   agent: AgentNode,
   projectGroup: ProjectGroupNode,
@@ -71,6 +80,7 @@ const edgeTypes = { relationship: RelationshipEdge };
 // The same colors as the lines, in canvas.css. A message is --violet, which depends on the theme.
 const arrowColors = { dependency: '#81778f', handoff: '#c57b38', review: '#318169' };
 const messageArrowColors = { dark: '#c4a3f2', light: '#6a2ba8' };
+const stoppedArrowColor = '#e5484d';
 type CanvasNode = AgentNodeType | ProjectGroupNodeType;
 type ProjectDrag = { from: XYPosition; agents: Record<string, XYPosition> };
 
@@ -102,10 +112,12 @@ export function AgentCanvas({
   // Here and not in each edge, so the ones that are already stored get it too.
   const directedEdges = useMemo(() => {
     const colors = { ...arrowColors, message: messageArrowColors[theme] };
-    return edges.map((edge) => ({
-      ...edge,
-      markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: colors[edge.data?.kind ?? 'message'] },
-    }));
+    return edges.map((edge) => {
+      const { kind = 'message', cycle } = edge.data ?? {};
+      const marker = { type: MarkerType.ArrowClosed, width: 16, height: 16, color: cycle?.status === 'stopped' ? stoppedArrowColor : colors[kind] };
+      // A review that repeats goes both ways: the work, and the changes.
+      return { ...edge, markerEnd: marker, markerStart: cycle && kind === 'review' ? marker : undefined };
+    });
   }, [edges, theme]);
   const [canvasNodes, setCanvasNodes, onCanvasNodesChange] = useNodesState(externalNodes);
 
@@ -113,10 +125,11 @@ export function AgentCanvas({
     setCanvasNodes((current) => syncCanvasNodes(current, externalNodes, draggingIds.current));
   }, [externalNodes, setCanvasNodes]);
 
-  const openContextMenu = (event: MouseEvent | globalThis.MouseEvent, projectId?: string) => {
+  const openContextMenu = (event: MouseEvent | globalThis.MouseEvent, { projectId, onSelection = false }: { projectId?: string; onSelection?: boolean } = {}) => {
     event.preventDefault();
+    const selectedIds = canvasNodes.filter((node) => node.type === 'agent' && node.selected).map((node) => node.id);
     const position = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
-    onPaneContextMenu({ clientX: event.clientX, clientY: event.clientY, flowX: position.x, flowY: position.y, projectId: projectId ?? projectAt(projectGroups, position) });
+    onPaneContextMenu({ clientX: event.clientX, clientY: event.clientY, flowX: position.x, flowY: position.y, projectId: projectId ?? projectAt(projectGroups, position), selectedIds, onSelection });
   };
 
   return (
@@ -131,9 +144,17 @@ export function AgentCanvas({
       minZoom={0.2}
       maxZoom={1.8}
       onNodesChange={onCanvasNodesChange}
-      onNodeDragStart={(_, node) => {
+      // Shift draws a box, and with any of these a click adds an agent to the selection.
+      multiSelectionKeyCode={selectionKeys}
+      onSelectionDragStart={(_, dragged) => { draggingIds.current = new Set(dragged.map((node) => node.id)); }}
+      onSelectionDragStop={(_, dragged) => {
+        draggingIds.current = new Set();
+        onAgentPositionsChange(positionsOf(dragged));
+      }}
+      onNodeDragStart={(_, node, dragged) => {
         if (node.type === 'agent') {
-          draggingIds.current = new Set([node.id]);
+          // With several selected, all of them move.
+          draggingIds.current = new Set(dragged.map((item) => item.id));
           return;
         }
         const projectAgents = agents.filter((agent) => agent.data.project === node.data.projectId);
@@ -150,10 +171,10 @@ export function AgentCanvas({
           positions[candidate.id] ? { ...candidate, position: positions[candidate.id] } : candidate,
         ));
       }}
-      onNodeDragStop={(_, node) => {
+      onNodeDragStop={(_, node, dragged) => {
         draggingIds.current = new Set();
         if (node.type === 'agent') {
-          onAgentPositionsChange({ [node.id]: node.position });
+          onAgentPositionsChange(positionsOf(dragged));
         } else if (projectDrag.current) {
           onAgentPositionsChange(moveProjectAgents(projectDrag.current.agents, projectDrag.current.from, node.position));
           projectDrag.current = null;
@@ -172,6 +193,8 @@ export function AgentCanvas({
       onNodeClick={(event, node) => {
         // A click on a connection point is an attempt to connect, not to open the agent.
         if ((event.target as Element).closest('.react-flow__handle')) return;
+        // It selects several agents, to do something with all of them.
+        if (event.shiftKey || event.metaKey || event.ctrlKey) return;
         if (node.type === 'agent') onAgentClick(node.id);
       }}
       onEdgeClick={(_, edge) => onEdgeClick(edge)}
@@ -179,8 +202,10 @@ export function AgentCanvas({
       onPaneContextMenu={(event) => openContextMenu(event)}
       // The header of a project takes the pointer, so a click on it does not reach the pane.
       onNodeContextMenu={(event, node) => {
-        if (node.type === 'projectGroup') openContextMenu(event, node.data.projectId);
+        if (node.type === 'projectGroup') openContextMenu(event, { projectId: node.data.projectId });
+        else if (node.selected && canvasNodes.filter((candidate) => candidate.selected).length > 1) openContextMenu(event, { onSelection: true });
       }}
+      onSelectionContextMenu={(event) => openContextMenu(event, { onSelection: true })}
       onMoveEnd={(_, viewport) => onViewportChange(viewport)}
       nodesFocusable
       edgesFocusable

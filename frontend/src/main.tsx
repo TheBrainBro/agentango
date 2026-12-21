@@ -8,7 +8,9 @@ import {
 import {
   Bot,
   ChevronDown,
+  BookmarkPlus,
   FolderPlus,
+  LayoutTemplate,
   Plus,
   Trash2,
   X,
@@ -24,10 +26,14 @@ import { AboutDialog } from './about/AboutDialog';
 import { AgentCanvas, type CanvasContextMenu as ContextMenu } from './canvas/AgentCanvas';
 import { LastingRelationshipDetails } from './canvas/LastingRelationshipDetails';
 import { RelationshipDetails } from './canvas/RelationshipDetails';
+import { SaveTemplateDialog } from './templates/SaveTemplateDialog';
+import { TemplateDialog } from './templates/TemplateDialog';
+import { cameraOn, freePlace, groupBounds } from './templates/group';
 import { loadLocalCanvas, saveLocalCanvas, type CanvasViewports } from './canvas/localStorage';
 import { RelationshipDialog } from './canvas/RelationshipDialog';
 import {
   afterRelationshipCreated,
+  canCycle,
   canRepeat,
   createRelationshipEdge,
   emptyRelationshipDraft,
@@ -36,7 +42,7 @@ import {
 } from './canvas/relationship';
 import { CoordinationDialog } from './coordination/CoordinationDialog';
 import { keepBackspaceFromGoingBack } from './keyboard/backspace';
-import { applyItemEvent, involves, itemEdges, itemsOfRelationship, mergeItem, parseArtifacts, relationshipEdges, showItemAction, takeBackItemAction } from './coordination/items';
+import { applyItemEvent, involves, cycleState, itemEdges, itemsOfRelationship, mergeItem, parseArtifacts, relationshipEdges, showItemAction, takeBackItemAction } from './coordination/items';
 import type { CoordinationItem, ItemAction, Relationship } from './types/coordination';
 import { Dancer } from './brand/Dancer';
 import { Logo } from './brand/Logo';
@@ -91,7 +97,7 @@ import { RemoteRuntimeAdapter } from './runtime/RemoteRuntimeAdapter';
 import { messageSummary } from './runtime/presentation';
 import { isBusy, isSessionEnded, needsNewSession } from './runtime/session';
 import { AgentangoApi } from './api/client';
-import type { ApiProvider, ProjectBootstrap, Promotion } from './api/contracts';
+import type { AgentGroup, ApiProvider, ProjectBootstrap, Promotion, RelationshipChange } from './api/contracts';
 import { createTimingReporter } from './api/timing';
 import { useAgentWorkspace } from './workspace/useAgentWorkspace';
 import { useRepositoryWorktrees } from './workspace/useRepositoryWorktrees';
@@ -137,6 +143,12 @@ function App() {
   const [creationMode, setCreationMode] = useState<'toolbar' | 'canvas' | 'connection'>('toolbar');
   /** The agent whose connection was dropped on empty canvas, to connect it to the one being created. */
   const [connectingFrom, setConnectingFrom] = useState<string | null>(null);
+  /** Where the group of a template goes. Without a position, where there is place. */
+  const [templating, setTemplating] = useState<{ projectId: string; position: XYPosition | null } | null>(null);
+  const [submittingTemplate, setSubmittingTemplate] = useState(false);
+  const [templateError, setTemplateError] = useState<string | null>(null);
+  /** The agents that are being saved as a template. */
+  const [savingTemplate, setSavingTemplate] = useState<string[] | null>(null);
   const [settings, setSettings] = useState<SettingsPage | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [notifications, setNotifications] = useState(() => loadPreferences());
@@ -225,7 +237,7 @@ function App() {
   );
   const filteredEdges = useMemo(() => {
     const visibleIds = new Set(filteredNodes.map((node) => node.id));
-    return [...edges, ...relationshipEdges(relationships), ...itemEdges(items)].filter(
+    return [...edges, ...relationshipEdges(relationships, items), ...itemEdges(items)].filter(
       (edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target),
     );
   }, [edges, filteredNodes, items, relationships]);
@@ -543,10 +555,48 @@ function App() {
     saveProjectOrder(order);
   };
 
-  const creationItems = (onCreateAgent: () => void): MenuItem[] => [
+  const openTemplates = (projectId: string, position: XYPosition | null) => {
+    setTemplateError(null);
+    setMenu(null);
+    setTemplating({ projectId: projects.some((item) => item.id === projectId) ? projectId : projects[0]?.id ?? '', position });
+  };
+
+  const createFromTemplate = (projectId: string, repositoryId: string, group: AgentGroup) => {
+    const bootstrap = localBootstraps.find((item) => item.project.id === projectId);
+    if (!bootstrap || !templating) return;
+    const existing = nodes.filter((node) => node.data.project === projectId).map((node) => node.position);
+    const start = templating.position ?? freePlace(existing, flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }), group.agents);
+    const { x, y } = groupBounds(group.agents);
+    setTemplateError(null);
+    setSubmittingTemplate(true);
+    void api.createAgentGroup(projectId, { ...group, repositoryId }).then((created) => {
+      const added = created.agents.map((agent, index) => nodeFromApi(agent, bootstrap, { x: start.x + group.agents[index].x - x, y: start.y + group.agents[index].y - y }));
+      setNodes((current) => [...current, ...added]);
+      setRelationships((current) => putBack(current, created.relationships));
+      setProject((current) => current === projectId ? current : ALL_PROJECTS);
+      setView('Canvas');
+      setTemplating(null);
+      void flow.setCenter(...cameraOn(groupBounds(added.map((node) => node.position)), window.innerWidth, window.innerHeight));
+    }, (error: unknown) => setTemplateError(runtimeErrorMessage(error))).finally(() => setSubmittingTemplate(false));
+  };
+
+  const creationItems = (onCreateAgent: () => void, projectId: string = project, position: XYPosition | null = null): MenuItem[] => [
     { label: 'New agent', icon: Bot, onSelect: onCreateAgent },
+    { label: 'New from template', icon: LayoutTemplate, onSelect: () => openTemplates(projectId, position) },
     { label: 'New project', icon: FolderPlus, onSelect: () => setCreatingProject(true) },
   ];
+
+  /** What can be done with several agents that are selected. */
+  const selectionItems = (agentIds: string[]): MenuItem[] => {
+    if (agentIds.length < 2) return [];
+    const projectIds = new Set(nodes.filter((node) => agentIds.includes(node.id)).map((node) => node.data.project));
+    return [{
+      label: 'Save as template',
+      icon: BookmarkPlus,
+      disabledReason: projectIds.size > 1 ? 'Select agents of only one project.' : undefined,
+      onSelect: () => setSavingTemplate(agentIds),
+    }];
+  };
 
   const closeCreation = useCallback(() => {
     setCreating(false);
@@ -555,6 +605,8 @@ function App() {
   }, []);
 
   const closeContextMenu = useCallback(() => setMenu(null), []);
+  const closeTemplates = useCallback(() => setTemplating(null), []);
+  const closeSaveTemplate = useCallback(() => setSavingTemplate(null), []);
   const closeInspector = useCallback(() => setInspectorOpen(false), []);
   const closeRelationship = useCallback(() => setEdgeInfo(null), []);
   const cancelRelationship = useCallback(() => {
@@ -637,7 +689,7 @@ function App() {
     const { source, target } = connection;
     const sender = nodes.find((node) => node.id === source);
     if (!sender || !target) return;
-    const relationship = { kind, sourceId: sender.id, targetId: target, instructions: relationshipDraft.summary.trim() };
+    const relationship = { kind, sourceId: sender.id, targetId: target, instructions: relationshipDraft.summary.trim(), maxRounds: canCycle(kind) ? relationshipDraft.maxRounds : null };
     sendFromDialog(connection, sender.data.project, () => api.createRelationship(sender.data.project, relationship), (created) => {
       setRelationships((current) => putBack(current, [created]));
       setNodes((current) => afterRelationshipCreated(current, created));
@@ -655,6 +707,16 @@ function App() {
         setRelationships((current) => current.map((candidate) => candidate.id === relationship.id && candidate.paused === paused ? { ...candidate, paused: !paused } : candidate));
         setRuntimeError(runtimeErrorMessage(error));
       },
+      uncertain: () => showUncertainChange(relationship.projectId),
+    });
+  };
+
+  /** The dialog stays open, so what the user wrote is there if the backend refuses it. */
+  const editRelationship = (relationship: Relationship, change: RelationshipChange) => {
+    setRuntimeError(null);
+    void settle(() => api.changeRelationship(relationship.projectId, relationship.id, change), {
+      done: (changed) => setRelationships((current) => current.map((candidate) => candidate.id === changed.id ? changed : candidate)),
+      refused: (error) => setRuntimeError(runtimeErrorMessage(error)),
       uncertain: () => showUncertainChange(relationship.projectId),
     });
   };
@@ -1185,7 +1247,10 @@ function App() {
           clientX={menu.clientX}
           clientY={menu.clientY}
           onClose={closeContextMenu}
-          items={creationItems(() => openCreation('canvas', { x: menu.flowX, y: menu.flowY }, menu.projectId))}
+          items={[
+            ...selectionItems(menu.selectedIds),
+            ...(menu.onSelection ? [] : creationItems(() => openCreation('canvas', { x: menu.flowX, y: menu.flowY }, menu.projectId), menu.projectId, { x: menu.flowX, y: menu.flowY })),
+          ]}
         />
       )}
       {agent && !inspectorState.docked && (
@@ -1239,6 +1304,32 @@ function App() {
           onCancel={closeCreation}
           onCreate={addAgent}
           onAddFolder={() => setEditingProject(projects.find((item) => item.name === creationDraft.project)?.id ?? null)}
+        />
+      )}
+      {templating && (
+        <TemplateDialog
+          api={api}
+          projects={projects.map(({ id, name }) => ({
+            id,
+            name,
+            repositories: localBootstraps.find((item) => item.project.id === id)?.repositories ?? [],
+            agentNames: nodes.filter((node) => node.data.project === id).map((node) => node.data.name),
+          }))}
+          initialProject={templating.projectId}
+          providers={providers}
+          submitting={submittingTemplate}
+          error={templateError}
+          onCreate={createFromTemplate}
+          onCancel={closeTemplates}
+        />
+      )}
+      {savingTemplate && (
+        <SaveTemplateDialog
+          api={api}
+          agents={nodes.filter((node) => savingTemplate.includes(node.id))}
+          relationships={relationships}
+          onSaved={(name) => { setSavingTemplate(null); setMessage(`Saved. ${name} is now in New from template.`); }}
+          onCancel={closeSaveTemplate}
         />
       )}
       {deletingProject && (
@@ -1304,7 +1395,10 @@ function App() {
         const relationship = relationships.find((candidate) => candidate.id === edgeInfo.data?.relationshipId);
         return relationship ? (
           <LastingRelationshipDetails
+            key={relationship.id}
             relationship={relationship}
+            cycle={cycleState(relationship, items)}
+            onChange={(change) => editRelationship(relationship, change)}
             runs={itemsOfRelationship(items, relationship.id)}
             agents={agentSummaries}
             busy={false}
