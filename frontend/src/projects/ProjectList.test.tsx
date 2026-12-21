@@ -1,13 +1,14 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { ProjectActivity } from './activity';
 import { ProjectList } from './ProjectList';
 
 const projects = ['Alpha', 'Beta', 'Gamma'].map((name) => ({ id: name.toLowerCase(), name, slug: name.toLowerCase(), status: 'active' as const }));
 
-function renderList(busy: string[] = []) {
+function renderList(busy: string[] = [], activity: [string, ProjectActivity][] = []) {
   const handlers = { onSelect: vi.fn(), onCreate: vi.fn(), onEdit: vi.fn(), onKnowledge: vi.fn(), onDelete: vi.fn(), onReorder: vi.fn() };
-  render(<ProjectList projects={projects} selected="beta" busyProjects={new Set(busy)} {...handlers} />);
+  render(<ProjectList projects={projects} selected="beta" busyProjects={new Set(busy)} activity={new Map(activity)} {...handlers} />);
   return handlers;
 }
 
@@ -49,6 +50,20 @@ describe('project list', () => {
     fireEvent.keyDown(screen.getByRole('button', { name: 'Alpha' }), { key: 'ArrowUp', altKey: true });
     fireEvent.keyDown(screen.getByRole('button', { name: 'Beta' }), { key: 'ArrowUp' });
     expect(onReorder).not.toHaveBeenCalled();
+  });
+
+  it('shows which projects work and which ones need the user', () => {
+    renderList([], [['alpha', { working: 2, blocked: 0 }], ['beta', { working: 1, blocked: 1 }]]);
+    const alpha = screen.getByRole('button', { name: /^Alpha.*2 working$/ });
+    expect(alpha).toHaveAttribute('title', 'Alpha: 2 working');
+    expect(alpha.querySelector('.agent-state')).toHaveClass('tone-working');
+
+    const beta = screen.getByRole('button', { name: /^Beta.*1 needs your attention, 1 working$/ });
+    expect(beta.querySelector('.agent-state')).toHaveClass('tone-blocked');
+
+    const gamma = screen.getByRole('button', { name: 'Gamma' });
+    expect(gamma).toHaveAttribute('title', 'Gamma');
+    expect(gamma.querySelector('.agent-state')).toBeNull();
   });
 
   it('opens the knowledge of a project from its menu', () => {
