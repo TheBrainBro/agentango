@@ -30,7 +30,7 @@ describe('style sheet', () => {
     document.head.append(style);
     const rules = [...style.sheet!.cssRules].filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule);
     style.remove();
-    const transparent = (selector: string) => rules.some((rule) => rule.selectorText.replaceAll('"', "'").split(',').map((part) => part.trim()).includes(selector) && rule.style.getPropertyValue('background') === 'transparent');
+    const transparent = (selector: string) => rules.some((rule) => rule.selectorText.replaceAll('"', "'").split(',').map((part) => part.trim()).includes(selector) && rule.style.getPropertyValue('background-color') === 'transparent');
     expect(transparent(".knowledge-search input[type='search']")).toBe(true);
     expect(transparent("html[data-theme='dark'] .knowledge-search input[type='search']")).toBe(true);
     expect(transparent("html:not([data-theme]) .knowledge-search input[type='search']")).toBe(true);
