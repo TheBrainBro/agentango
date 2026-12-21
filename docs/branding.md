@@ -29,6 +29,11 @@ Rules for every provider logo:
 
 - **Only to identify the provider**, next to its name or an agent it runs. Never in the Agentango
   logo, the app icon, the menu bar icon, marketing images or anything that suggests a partnership.
+  A screenshot or a recording of the interface may show them where the interface does, also when
+  the picture zooms in, as long as they stay small. The same goes for a provider's own tool shown
+  at work, such as a Claude Code session in a terminal: its logo or mascot may appear as the tool
+  shows it, small and only while the tool is on screen. Never add them to the titles, the closing
+  card or the cover around it.
 - **As published.** Do not change the shape, combine it with other marks or animate it. Use one
   color: the provider's brand color or the current text color.
 - **Small and secondary.** The provider logo is never larger or more visible than the Agentango
