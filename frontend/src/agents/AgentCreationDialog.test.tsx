@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ApiProvider, RepositoryWorktrees } from '../api/contracts';
+import type { ApiProvider, ApprovalMode, RepositoryWorktrees } from '../api/contracts';
 import { fixtureModel, fixtureProvider } from '../test/fixtures';
 import { AgentCreationDialog } from './AgentCreationDialog';
 import { emptyAgentDraft, type AgentDraft } from './creation';
@@ -12,13 +12,13 @@ const codex = fixtureProvider({ id: 'codex', name: 'Codex', configuration: { mod
 
 const worktrees: RepositoryWorktrees = { available: true, reason: null, currentBranch: 'develop', branches: ['develop', 'main', 'org/main'], uncommittedChanges: 0 };
 
-type Workspace = { worktrees?: RepositoryWorktrees | null; sharedWith?: string[]; error?: string; creationMode?: 'toolbar' | 'canvas' | 'connection'; connectedFrom?: string };
+type Workspace = { worktrees?: RepositoryWorktrees | null; sharedWith?: string[]; error?: string; creationMode?: 'toolbar' | 'canvas' | 'connection'; connectedFrom?: string; defaultApprovals?: ApprovalMode };
 
 function renderDialog(initial: Partial<AgentDraft> = {}, providers: ApiProvider[] = [claude, codex], repositories = ['shop'], workspace: Workspace = {}) {
   const handlers = { onCreate: vi.fn(), onCancel: vi.fn(), onAddFolder: vi.fn() };
   function Dialog() {
     const [draft, setDraft] = useState<AgentDraft>({ ...emptyAgentDraft, project: 'Shop', repository: repositories[0] ?? '', ...initial });
-    return <AgentCreationDialog draft={draft} projects={[{ name: 'Shop', repositories }]} creationMode="toolbar" providers={providers} worktrees={worktrees} sharedWith={[]} error={null} submitting={false} {...workspace} onChange={setDraft} {...handlers} />;
+    return <AgentCreationDialog draft={draft} projects={[{ name: 'Shop', repositories }]} creationMode="toolbar" providers={providers} defaultApprovals="ask" worktrees={worktrees} sharedWith={[]} error={null} submitting={false} {...workspace} onChange={setDraft} {...handlers} />;
   }
   render(<Dialog />);
   return handlers;
@@ -59,6 +59,15 @@ describe('agent creation', () => {
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Sonnet 5.5' }));
     fireEvent.keyDown(task, { key: 'Enter', metaKey: true });
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Dev', provider: 'Claude Code', model: 'sonnet', instruction: 'Review the issues' }));
+  });
+
+  it('starts with the default approvals after a change of provider, if its model has them', () => {
+    const asksOnly = fixtureProvider({ id: 'codex', name: 'Codex', configuration: { models: [fixtureModel({ approvalModes: ['ask'] })] } });
+    renderDialog({ approvalMode: 'auto_review' }, [claude, asksOnly], undefined, { defaultApprovals: 'auto_review' });
+    fireEvent.click(screen.getByRole('radio', { name: /Codex/ }));
+    expect(screen.getByRole('button', { name: 'Approvals: Ask every time' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /Claude Code/ }));
+    expect(screen.getByRole('button', { name: 'Approvals: Auto review' })).toBeInTheDocument();
   });
 
   describe('with images', () => {

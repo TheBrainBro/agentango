@@ -39,7 +39,7 @@ describe('template dialogs', () => {
   it('creates the group with free names and the chosen providers', async () => {
     const onCreate = vi.fn();
     const api = { templates: () => Promise.resolve([template]) } as unknown as AgentangoApi;
-    render(<TemplateDialog api={api} projects={[{ id: 'p', name: 'Alpha', repositories: [{ id: 'repo', name: 'alpha' }], agentNames: ['Developer'] }]} initialProject="p" providers={[provider('Claude Code'), provider('Codex')]} submitting={false} error={null} onCreate={onCreate} onCancel={vi.fn()} />);
+    render(<TemplateDialog api={api} projects={[{ id: 'p', name: 'Alpha', repositories: [{ id: 'repo', name: 'alpha' }], agentNames: ['Developer'] }]} initialProject="p" providers={[provider('Claude Code'), provider('Codex')]} defaultApprovals="auto_review" submitting={false} error={null} onCreate={onCreate} onCancel={vi.fn()} />);
 
     expect(await screen.findByDisplayValue('Developer 2')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Provider of Reviewer'), { target: { value: 'Codex' } });
@@ -48,6 +48,8 @@ describe('template dialogs', () => {
     const [projectId, repositoryId, group] = onCreate.mock.calls[0];
     expect([projectId, repositoryId]).toEqual(['p', 'repo']);
     expect(group.agents.map(({ name, provider: chosen }: { name: string; provider: string }) => [name, chosen])).toEqual([['Developer 2', 'Claude Code'], ['Reviewer', 'Codex']]);
+    // The template has no approvals of its own.
+    expect(group.agents.map((agent: { approvalMode: string }) => agent.approvalMode)).toEqual(['auto_review', 'auto_review']);
     expect(group.relationships).toEqual(template.relationships);
   });
 
