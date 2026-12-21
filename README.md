@@ -25,8 +25,9 @@ development.
 - **Low memory.** The process of an agent that is idle for 10 minutes closes, unless it left something
   running in the background. Your next message continues the same conversation.
 - **Approvals.** Commands and file changes that need permission wait for you in Inbox, Focus and
-  the canvas inspector. Nothing is approved on its own unless you choose `Auto review safe
-  actions`, which uses the provider's own review mode.
+  the canvas inspector, and you can approve the ones of an agent at once. Claude Code searches and
+  reads the web without asking. Nothing else is approved on its own unless you choose `Auto review`,
+  which uses the provider's own review mode. Settings has the mode that new agents start with.
 - **Focus and Inbox.** One agent at a time, or everything that needs your attention: approvals
   and sessions that stopped with an error. On the canvas, those agents say
   `Blocked` and have a pulsing red border.

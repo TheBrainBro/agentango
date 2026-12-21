@@ -3,8 +3,9 @@ import { useEffect, useState, type FormEvent } from 'react';
 
 import { isReady } from '../agents/providers';
 import type { AgentangoApi } from '../api/client';
-import type { AgentGroup, ApiProvider, Template } from '../api/contracts';
+import type { AgentGroup, ApiProvider, ApprovalMode, Template } from '../api/contracts';
 import { useEscape } from '../menu/useEscape';
+import { newAgentPreferences } from '../preferences/preferences';
 import { freeName } from './group';
 import { GroupPreview } from './GroupPreview';
 
@@ -21,6 +22,8 @@ type TemplateDialogProps = {
   projects: TemplateProject[];
   initialProject: string;
   providers: ApiProvider[];
+  /** The approvals of the agents that were saved without them. */
+  defaultApprovals: ApprovalMode;
   submitting: boolean;
   error: string | null;
   onCreate: (projectId: string, repositoryId: string, group: AgentGroup) => void;
@@ -30,7 +33,7 @@ type TemplateDialogProps = {
 /** What the user changed of an agent of the template, by its key. */
 type Changes = Record<string, { name?: string; provider?: string }>;
 
-export function TemplateDialog({ api, projects, initialProject, providers, submitting, error, onCreate, onCancel }: TemplateDialogProps) {
+export function TemplateDialog({ api, projects, initialProject, providers, defaultApprovals, submitting, error, onCreate, onCancel }: TemplateDialogProps) {
   useEscape(onCancel);
 
   const [templates, setTemplates] = useState<Template[] | null>(null);
@@ -63,7 +66,8 @@ export function TemplateDialog({ api, projects, initialProject, providers, submi
     const change = changes[agent.key] ?? {};
     const provider = change.provider ?? (ready.some((item) => item.name === agent.provider) ? agent.provider! : ready[0]?.name ?? '');
     // The model and the effort are the ones of the provider that it was saved with.
-    const preferences = provider === agent.provider ? {} : { model: '', reasoningEffort: '', approvalMode: 'ask' as const };
+    const defaults = newAgentPreferences(providers.find((item) => item.name === provider)?.configuration.models ?? [], defaultApprovals);
+    const preferences = provider !== agent.provider ? defaults : agent.approvalMode ? {} : { approvalMode: defaults.approvalMode };
     return { ...agent, ...preferences, name: change.name ?? suggested, provider };
   });
   const complete = Boolean(template && repository) && agents.every((agent) => agent.name.trim() && agent.provider);

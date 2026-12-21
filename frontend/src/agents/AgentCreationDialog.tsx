@@ -1,9 +1,10 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { FolderPlus, Sparkles, X } from 'lucide-react';
-import type { ApiProvider, RepositoryWorktrees } from '../api/contracts';
+import type { ApiProvider, ApprovalMode, RepositoryWorktrees } from '../api/contracts';
 import { ATTACH_TITLE, AttachedFiles, AttachFilesButton, useAttachments } from '../conversation/FileAttachments';
 import { useEscape } from '../menu/useEscape';
 import { PreferencePicker } from '../preferences/PreferencePicker';
+import { newAgentPreferences } from '../preferences/preferences';
 import { WorkspaceField } from '../workspace/WorkspaceField';
 import { ProviderPicker } from './ProviderPicker';
 import { TaskConversationToggle } from './TaskConversationToggle';
@@ -22,6 +23,8 @@ type AgentCreationDialogProps = {
   /** The agent that the new one is connected from, which keeps it in its project. */
   connectedFrom?: string;
   providers: ApiProvider[];
+  /** The approvals that a new agent starts with. */
+  defaultApprovals: ApprovalMode;
   worktrees: RepositoryWorktrees | null;
   /** The agents that already work in the folder of the chosen codebase. */
   sharedWith: string[];
@@ -41,6 +44,7 @@ export function AgentCreationDialog({
   creationMode,
   connectedFrom,
   providers,
+  defaultApprovals,
   worktrees,
   sharedWith,
   error,
@@ -130,7 +134,8 @@ export function AgentCreationDialog({
         </header>
         <form className="body creation-form" onSubmit={submit} noValidate>
           <ProviderPicker providers={providers} value={draft.provider} onChange={(provider) => {
-            onChange({ ...draft, provider, model: '', reasoningEffort: '', approvalMode: 'ask' });
+            const models = providers.find((item) => item.name === provider)?.configuration.models ?? [];
+            onChange({ ...draft, provider, ...newAgentPreferences(models, defaultApprovals) });
             setErrors((current) => ({ ...current, provider: undefined }));
           }} />
           {errors.provider && !providerReady && <span className="field-error" role="alert">{errors.provider}</span>}

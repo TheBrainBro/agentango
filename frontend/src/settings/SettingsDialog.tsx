@@ -2,13 +2,15 @@ import { Bell, Moon, SlidersHorizontal, Sun, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { ProviderLogo } from '../agents/ProviderLogo';
+import type { ApprovalMode } from '../api/contracts';
 import type { NotificationPreferences } from '../notifications/preferences';
+import { approvalOptions } from '../preferences/preferences';
 import type { Theme } from '../theme';
 import { BrainBroLogo } from './BrainBroLogo';
 import { BrainBroPage } from './BrainBroPage';
 import { GitHubLogo } from './GitHubLogo';
 import { GitHubPage, ProviderPage, type IntegrationsApi } from './IntegrationPages';
-import { SettingsGroup } from './controls';
+import { SettingRow, SettingsGroup } from './controls';
 import { NotificationsPage } from './NotificationsPage';
 import type { BrainBroApi } from './useBrainBroSettings';
 
@@ -19,8 +21,11 @@ type SettingsDialogProps = {
   page?: SettingsPage;
   theme: Theme;
   notifications: NotificationPreferences;
+  /** The approvals that new agents start with. */
+  defaultApprovals: ApprovalMode;
   onThemeChange: (theme: Theme) => void;
   onNotificationsChange: (preferences: NotificationPreferences) => void;
+  onDefaultApprovalsChange: (mode: ApprovalMode) => void;
   onClose: () => void;
 };
 
@@ -44,18 +49,27 @@ const groups: { label: string; pages: { id: SettingsPage; label: string; icon: R
 ];
 
 /** A list of pages on the side, grouped, and the open page next to it. */
-export function SettingsDialog({ api, page: initialPage = 'general', theme, notifications, onThemeChange, onNotificationsChange, onClose }: SettingsDialogProps) {
+export function SettingsDialog({ api, page: initialPage = 'general', theme, notifications, defaultApprovals, onThemeChange, onNotificationsChange, onDefaultApprovalsChange, onClose }: SettingsDialogProps) {
   const [open, setOpen] = useState<SettingsPage>(initialPage);
   const page = groups.flatMap((group) => group.pages).find((item) => item.id === open)!;
 
   const content: Record<SettingsPage, ReactNode> = {
     general: (
-      <SettingsGroup title="Appearance">
-        <div className="settings-choices" role="group" aria-label="Appearance">
-          <button type="button" className={theme === 'dark' ? 'active' : ''} aria-pressed={theme === 'dark'} onClick={() => onThemeChange('dark')}><Moon size={16} /> Dark</button>
-          <button type="button" className={theme === 'light' ? 'active' : ''} aria-pressed={theme === 'light'} onClick={() => onThemeChange('light')}><Sun size={16} /> Light</button>
-        </div>
-      </SettingsGroup>
+      <>
+        <SettingsGroup title="Appearance">
+          <div className="settings-choices" role="group" aria-label="Appearance">
+            <button type="button" className={theme === 'dark' ? 'active' : ''} aria-pressed={theme === 'dark'} onClick={() => onThemeChange('dark')}><Moon size={16} /> Dark</button>
+            <button type="button" className={theme === 'light' ? 'active' : ''} aria-pressed={theme === 'light'} onClick={() => onThemeChange('light')}><Sun size={16} /> Light</button>
+          </div>
+        </SettingsGroup>
+        <SettingsGroup title="New agents">
+          <SettingRow label="Approvals" description={`${approvalOptions.find((option) => option.value === defaultApprovals)?.description}. The agents that you have do not change.`} htmlFor="default-approvals">
+            <select id="default-approvals" className="settings-select" value={defaultApprovals} onChange={(event) => onDefaultApprovalsChange(event.target.value as ApprovalMode)}>
+              {approvalOptions.map((option) => <option key={option.value} value={option.value}>{option.name}</option>)}
+            </select>
+          </SettingRow>
+        </SettingsGroup>
+      </>
     ),
     notifications: <NotificationsPage preferences={notifications} onChange={onNotificationsChange} />,
     github: <GitHubPage api={api} />,
