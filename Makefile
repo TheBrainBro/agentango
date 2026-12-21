@@ -1,4 +1,4 @@
-.PHONY: install start desktop migrate dev dev-frontend dev-backend lint format test tests build check
+.PHONY: install start desktop energy migrate dev dev-frontend dev-backend lint format test tests build check
 
 # Where `make start` keeps the data of the installed app.
 AGENTANGO_DATA_DIR ?= $(HOME)/.agentango
@@ -54,6 +54,11 @@ desktop: desktop/node_modules/.package-lock.json
 desktop/node_modules/.package-lock.json: desktop/package-lock.json
 	@$(CHECK_NODE)
 	cd desktop && npm ci
+
+# Measures the open desktop app for a few seconds. It only reads.
+energy:
+	@[ "$$(uname)" = Darwin ] || { echo "The desktop app is only built for macOS for now." >&2; exit 1; }
+	@python3 scripts/energy.py
 
 migrate:
 	backend/.venv/bin/python backend/manage.py migrate

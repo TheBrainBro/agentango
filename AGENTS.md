@@ -18,6 +18,7 @@ Read before changing code:
 ```sh
 make start          # the installed app on 127.0.0.1:8765, with its data in ~/.agentango
 make desktop        # the macOS desktop app, installed in /Applications (needs Rust)
+make energy         # the processor that the open desktop app uses, by process
 make install        # frontend packages and backend/.venv
 make migrate        # create or update the development database
 make dev            # API on 127.0.0.1:8000 and frontend on 127.0.0.1:5173
