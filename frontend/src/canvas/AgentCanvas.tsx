@@ -16,6 +16,7 @@ import { useEffect, useMemo, useRef, type MouseEvent, type ReactNode } from 'rea
 
 import type { AgentEdge, AgentNode as AgentNodeType } from '../types/canvas';
 import { AgentNode } from './AgentNode';
+import { GRID, snapToGrid } from './arrange';
 import { newAgentSource, releasePoint } from './connectionDrop';
 import {
   buildProjectGroups,
@@ -26,6 +27,7 @@ import {
 } from './layout';
 import { ProjectGroupNode } from './ProjectGroupNode';
 import { RelationshipEdge } from './RelationshipEdge';
+import { SnapToGridButton } from './SnapToGridButton';
 
 import './canvas.css';
 
@@ -49,6 +51,9 @@ type AgentCanvasProps = {
   theme: 'dark' | 'light';
   /** Where the camera starts. Without one, the canvas fits its agents. */
   initialViewport?: Viewport;
+  /** Whether what is dragged snaps to the grid. */
+  snap: boolean;
+  onSnapChange: (snap: boolean) => void;
   onAgentPositionsChange: (positions: Record<string, XYPosition>) => void;
   onEdgesChange: (changes: EdgeChangeset<AgentEdge>) => void;
   onConnect: (connection: Connection) => void;
@@ -64,6 +69,8 @@ type AgentCanvasProps = {
 
 // Fitting one agent does not zoom in past its real size.
 const fitViewOptions = { padding: 0.2, maxZoom: 1 };
+
+const snapGrid: [number, number] = [GRID, GRID];
 
 const selectionKeys = ['Shift', 'Meta', 'Control'];
 
@@ -90,6 +97,8 @@ export function AgentCanvas({
   edges,
   theme,
   initialViewport,
+  snap,
+  onSnapChange,
   onAgentPositionsChange,
   onEdgesChange,
   onConnect,
@@ -132,6 +141,12 @@ export function AgentCanvas({
     onPaneContextMenu({ clientX: event.clientX, clientY: event.clientY, flowX: position.x, flowY: position.y, projectId: projectId ?? projectAt(projectGroups, position), selectedIds, onSelection });
   };
 
+  /** Where the area of a project is while it is dragged. With the grid, it moves in whole steps, so
+   * its agents stay on the grid and keep their distances. */
+  const projectPosition = (from: XYPosition, to: XYPosition): XYPosition => snap
+    ? { x: from.x + snapToGrid(to.x - from.x), y: from.y + snapToGrid(to.y - from.y) }
+    : to;
+
   return (
     <ReactFlow
       nodes={canvasNodes}
@@ -143,6 +158,8 @@ export function AgentCanvas({
       fitViewOptions={fitViewOptions}
       minZoom={0.2}
       maxZoom={1.8}
+      snapToGrid={snap}
+      snapGrid={snapGrid}
       onNodesChange={onCanvasNodesChange}
       // Shift draws a box, and with any of these a click adds an agent to the selection.
       multiSelectionKeyCode={selectionKeys}
@@ -166,7 +183,8 @@ export function AgentCanvas({
       }}
       onNodeDrag={(_, node) => {
         if (node.type !== 'projectGroup' || !projectDrag.current) return;
-        const positions = moveProjectAgents(projectDrag.current.agents, projectDrag.current.from, node.position);
+        const position = projectPosition(projectDrag.current.from, node.position);
+        const positions = { ...moveProjectAgents(projectDrag.current.agents, projectDrag.current.from, position), [node.id]: position };
         setCanvasNodes((current) => current.map((candidate) =>
           positions[candidate.id] ? { ...candidate, position: positions[candidate.id] } : candidate,
         ));
@@ -176,7 +194,8 @@ export function AgentCanvas({
         if (node.type === 'agent') {
           onAgentPositionsChange(positionsOf(dragged));
         } else if (projectDrag.current) {
-          onAgentPositionsChange(moveProjectAgents(projectDrag.current.agents, projectDrag.current.from, node.position));
+          const { agents: start, from } = projectDrag.current;
+          onAgentPositionsChange(moveProjectAgents(start, from, projectPosition(from, node.position)));
           projectDrag.current = null;
         }
       }}
@@ -217,13 +236,17 @@ export function AgentCanvas({
       <Background
         variant={BackgroundVariant.Dots}
         bgColor={theme === 'dark' ? '#130c1f' : '#faf8fc'}
-        gap={28}
+        gap={GRID}
+        // Puts the dots on the grid. Without it, they are in the middle of its cells.
+        offset={GRID / 2}
         size={0.75}
         color={
           theme === 'dark' ? 'rgba(171, 156, 194, 0.16)' : 'rgba(110, 96, 132, 0.22)'
         }
       />
-      <Controls position="bottom-right" showInteractive={false} />
+      <Controls position="bottom-right" showInteractive={false}>
+        <SnapToGridButton active={snap} onChange={onSnapChange} />
+      </Controls>
       <MiniMap
         position="bottom-left"
         pannable

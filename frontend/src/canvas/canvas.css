@@ -383,6 +383,9 @@ html[data-theme='dark'] .relationship-label {
   border-bottom-color: rgba(112, 103, 125, 0.12);
 }
 
+/* The icons of XYFlow are filled, and this one is drawn with lines. */
+.react-flow__controls .snap-to-grid svg { fill: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .canvas-agent,
   .canvas-agent .react-flow__handle.source,
@@ -508,3 +511,8 @@ html[data-theme='dark'] .relationship-label.cycle-stopped { border-color: #e5484
 }
 
 @keyframes cycle-flow { to { stroke-dashoffset: -24; } }
+
+.react-flow__controls .react-flow__controls-button.snap-to-grid[aria-pressed='true'] {
+  background: rgb(var(--violet-rgb) / 0.22);
+  color: var(--violet);
+}

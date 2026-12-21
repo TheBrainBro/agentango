@@ -6,6 +6,10 @@ import {
   type XYPosition,
 } from '@xyflow/react';
 import {
+  AlignHorizontalDistributeCenter,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  AlignVerticalDistributeCenter,
   Bot,
   ChevronDown,
   BookmarkPlus,
@@ -24,6 +28,7 @@ import './style.css';
 
 import { AboutDialog } from './about/AboutDialog';
 import { AgentCanvas, type CanvasContextMenu as ContextMenu } from './canvas/AgentCanvas';
+import { alignAgents, distributeAgents } from './canvas/arrange';
 import { LastingRelationshipDetails } from './canvas/LastingRelationshipDetails';
 import { RelationshipDetails } from './canvas/RelationshipDetails';
 import { SaveTemplateDialog } from './templates/SaveTemplateDialog';
@@ -31,6 +36,7 @@ import { TemplateDialog } from './templates/TemplateDialog';
 import { cameraOn, freePlace, groupBounds } from './templates/group';
 import { loadLocalCanvas, saveLocalCanvas, type CanvasViewports } from './canvas/localStorage';
 import { RelationshipDialog } from './canvas/RelationshipDialog';
+import { useSnapToGrid } from './canvas/useSnapToGrid';
 import {
   afterRelationshipCreated,
   canCycle,
@@ -155,6 +161,7 @@ function App() {
   const [theme, setTheme] = useState<Theme>(() =>
     normalizeTheme(loadStoredValue<unknown>('agentango.theme', 'dark')),
   );
+  const [snap, setSnap] = useSnapToGrid();
   const [edgeInfo, setEdgeInfo] = useState<AgentEdge | null>(null);
   const [pendingConnection, setPendingConnection] = useState<Connection | null>(null);
   const [relationshipDraft, setRelationshipDraft] = useState<RelationshipDraft>(emptyRelationshipDraft);
@@ -586,16 +593,29 @@ function App() {
     { label: 'New project', icon: FolderPlus, onSelect: () => setCreatingProject(true) },
   ];
 
+  const moveAgents = (positions: Record<string, XYPosition>) => {
+    setNodes((current) => current.map((node) => (positions[node.id] ? { ...node, position: positions[node.id] } : node)));
+  };
+
   /** What can be done with several agents that are selected. */
   const selectionItems = (agentIds: string[]): MenuItem[] => {
     if (agentIds.length < 2) return [];
-    const projectIds = new Set(nodes.filter((node) => agentIds.includes(node.id)).map((node) => node.data.project));
-    return [{
-      label: 'Save as template',
-      icon: BookmarkPlus,
-      disabledReason: projectIds.size > 1 ? 'Select agents of only one project.' : undefined,
-      onSelect: () => setSavingTemplate(agentIds),
-    }];
+    const selectedNodes = nodes.filter((node) => agentIds.includes(node.id));
+    const projectIds = new Set(selectedNodes.map((node) => node.data.project));
+    const positions = Object.fromEntries(selectedNodes.map((node) => [node.id, node.position]));
+    const tooFew = agentIds.length < 3 ? 'Select at least three agents.' : undefined;
+    return [
+      { label: 'Align in a row', icon: AlignStartHorizontal, onSelect: () => moveAgents(alignAgents(positions, 'horizontal', snap)) },
+      { label: 'Align in a column', icon: AlignStartVertical, onSelect: () => moveAgents(alignAgents(positions, 'vertical', snap)) },
+      { label: 'Distribute horizontally', icon: AlignHorizontalDistributeCenter, disabledReason: tooFew, onSelect: () => moveAgents(distributeAgents(positions, 'horizontal', snap)) },
+      { label: 'Distribute vertically', icon: AlignVerticalDistributeCenter, disabledReason: tooFew, onSelect: () => moveAgents(distributeAgents(positions, 'vertical', snap)) },
+      {
+        label: 'Save as template',
+        icon: BookmarkPlus,
+        disabledReason: projectIds.size > 1 ? 'Select agents of only one project.' : undefined,
+        onSelect: () => setSavingTemplate(agentIds),
+      },
+    ];
   };
 
   const closeCreation = useCallback(() => {
@@ -1156,13 +1176,9 @@ function App() {
             edges={filteredEdges}
             theme={theme}
             initialViewport={viewports[project]}
-            onAgentPositionsChange={(positions) => {
-              setNodes((current) =>
-                current.map((node) =>
-                  positions[node.id] ? { ...node, position: positions[node.id] } : node,
-                ),
-              );
-            }}
+            snap={snap}
+            onSnapChange={setSnap}
+            onAgentPositionsChange={moveAgents}
             onEdgesChange={handleEdgesChange}
             onConnect={handleConnect}
             onConnectToNewAgent={createConnectedAgent}

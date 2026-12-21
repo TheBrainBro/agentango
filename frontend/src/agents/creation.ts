@@ -71,15 +71,19 @@ export function validateAgentDraft(draft: AgentDraft): AgentDraftErrors {
   return errors;
 }
 
+// As they are in style.css.
+const MENU_ITEM_HEIGHT = 35;
+const MENU_PADDING = 12;
+
 export function clampContextMenuPosition(
   clientX: number,
   clientY: number,
   viewportWidth: number,
   viewportHeight: number,
+  itemCount: number,
 ): { left: number; top: number } {
   const menuWidth = 208;
-  // With all of its items.
-  const menuHeight = 164;
+  const menuHeight = itemCount * MENU_ITEM_HEIGHT + MENU_PADDING;
   const margin = 12;
 
   return {

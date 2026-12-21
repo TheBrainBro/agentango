@@ -46,7 +46,8 @@ html[data-theme='light'] {
   box-shadow: 0 10px 32px rgba(27, 20, 36, 0.16);
 }
 
-.menu.canvas-context-menu { position: fixed; right: auto; }
+/* clampContextMenuPosition counts on this width, to keep it inside the window. */
+.menu.canvas-context-menu { position: fixed; right: auto; width: 208px; }
 
 .menu button {
   width: 100%;
