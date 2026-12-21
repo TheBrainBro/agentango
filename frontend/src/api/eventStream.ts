@@ -1,3 +1,4 @@
+import { inDesktopApp } from '../notifications/desktop';
 import type { StreamEvent } from '../runtime/contract';
 import type { AgentangoApi } from './client';
 import { RECONNECT_DELAY_MS, TAB_PING_MS, type HubMessage, type TabMessage } from './eventHub';
@@ -6,9 +7,12 @@ type Subscription = { close: () => void };
 
 /** Follows several projects. The tabs of the browser share one connection through a `SharedWorker`,
  * because the browser allows about 6 to the same server for all of them. Without one, the tab opens
- * its own. `cursors` has the last event received from each project, and moves with the stream. */
+ * its own. The desktop app has a single window, so it opens its own too: WebKit can fail there to keep
+ * the process of the worker active, and tries again hundreds of times per second, which uses more than
+ * a whole processor core. `cursors` has the last event received from each project, and moves with the
+ * stream. */
 export function subscribeToEvents(api: AgentangoApi, projectIds: string[], cursors: Map<string, number>, onEvent: (event: StreamEvent) => void, onError: (message: string) => void): Subscription {
-  if (typeof SharedWorker === 'undefined') return subscribeDirectly(api, projectIds, cursors, onEvent, onError);
+  if (inDesktopApp() || typeof SharedWorker === 'undefined') return subscribeDirectly(api, projectIds, cursors, onEvent, onError);
   let worker: SharedWorker;
   try {
     worker = new SharedWorker(new URL('./eventStream.worker.ts', import.meta.url), { type: 'module', name: 'agentango-events' });
