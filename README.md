@@ -124,6 +124,7 @@ app is built on your Mac and is not signed, which macOS allows for apps that wer
 - To update, `git pull` and open the app again: it builds what changed when it starts. Run
   `make desktop` again only when the app itself changes.
 - What the backend prints goes to `~/.agentango/desktop.log`.
+- If macOS says that the app uses significant energy, `make energy` shows which of its processes does.
 - If the backend stops while the app is open, the window shows the end of that log and **Try
   again**. If it was started in a terminal and stops answering, the window offers to start it in
   the app. When the window is not in front, a notification says so.

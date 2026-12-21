@@ -456,7 +456,14 @@ and these positions to a `SharedWorker`, `api/eventStream.worker.ts`, which keep
   project that no tab follows stays in the stream until it opens again, because a deleted project
   does not affect the stream.
 
-Without `SharedWorker`, or when the worker cannot load, each tab opens its own stream in the same way. In development, `dev/closeWithBackend.ts` makes the proxy of
+Without `SharedWorker`, or when the worker cannot load, each tab opens its own stream in the same way.
+The desktop app always does: it has a single window, and WebKit can enter a loop there, asking macOS
+hundreds of times per second to keep the process of the worker active. `make energy`
+(`scripts/energy.py`) shows the processor that each process of the app uses, and says when that loop
+happens. A hidden window keeps running (`backgroundThrottling` in `tauri.conf.json`): macOS would
+pause its page after a few minutes, and with it the notifications. Endless animations that the browser
+has to paint, such as the eyes of a working agent, move in `steps()`: a smooth one paints every frame
+of the screen. In development, `dev/closeWithBackend.ts` makes the proxy of
 Vite close the stream when the backend stops. Otherwise the browser would not notice.
 
 In the backend, `services/event_stream.py` looks for new events with a short query per project,

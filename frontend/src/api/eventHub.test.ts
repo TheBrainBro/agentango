@@ -151,6 +151,18 @@ describe('event stream shared between tabs', () => {
     expect(tab.received).toEqual([]);
   });
 
+  it('does not use the worker in the desktop app, where WebKit can waste a processor core on it', () => {
+    vi.stubGlobal('isTauri', true);
+    const tab = openTab(['a'], { a: 3 });
+
+    expect(FakeSharedWorker.instances).toEqual([]);
+    expect(sources().map((source) => source.url)).toEqual(['/api/v1/events/stream/?after=a:3']);
+    sources()[0].emit(runtimeEvent('a', 4));
+    expect(tab.received).toEqual(['a:4']);
+    tab.close();
+    expect(sources()[0].closed).toBe(true);
+  });
+
   it('follows the projects by itself when the worker cannot load', () => {
     const tab = openTab(['a'], { a: 3 });
     FakeSharedWorker.instances[0].onerror?.();

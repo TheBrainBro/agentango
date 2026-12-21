@@ -396,6 +396,21 @@ mod tests {
         assert_eq!(main["dragDropEnabled"], false);
     }
 
+    /// macOS pauses the page of a hidden window after a few minutes, and the notifications for what
+    /// the agents need come from that page.
+    #[test]
+    fn a_hidden_window_keeps_running() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let main = config["app"]["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|window| window["label"] == "main")
+            .unwrap();
+        assert_eq!(main["backgroundThrottling"], "disabled");
+    }
+
     /// The app creates the main window itself, to send new windows to the browser: Tauri must not
     /// create a second one from the config.
     #[test]

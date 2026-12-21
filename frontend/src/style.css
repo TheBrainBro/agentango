@@ -1269,7 +1269,7 @@ label.question-option:hover { background: #f0ecf6; }
     background: linear-gradient(90deg, #7c718b 35%, var(--shine, #281f34) 50%, #7c718b 65%) 0 0 / 200% 100%;
     background-clip: text;
     color: transparent;
-    animation: progress-shimmer 2s linear infinite;
+    animation: progress-shimmer 2s steps(24) infinite;
   }
 }
 
