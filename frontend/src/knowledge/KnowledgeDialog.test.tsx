@@ -129,6 +129,50 @@ describe('KnowledgeDialog', () => {
     expect(await screen.findByText('Written by an agent just now')).toBeInTheDocument();
   });
 
+  it('says what it is under its title, and what the form does', async () => {
+    renderDialog(makeApi());
+
+    const dialog = await screen.findByRole('dialog', { name: 'Knowledge' });
+    expect(within(dialog).getByText('What the agents of Shop share. They read it only when they search.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /New entry/ }));
+    expect(screen.getByRole('dialog', { name: 'New entry' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit SQLite has one writer' }));
+    expect(screen.getByRole('dialog', { name: 'Edit entry' })).toBeInTheDocument();
+  });
+
+  it('shows what is between backticks as code', async () => {
+    renderDialog(makeApi([entry({ content: 'Measure with `make energy` first.' })]));
+
+    const code = await screen.findByText('make energy');
+    expect(code.tagName).toBe('CODE');
+    expect(code.parentElement).toHaveTextContent('Measure with make energy first.');
+  });
+
+  it('shows the rest of a long entry when asked', async () => {
+    const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(200);
+    const clientHeight = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(80);
+    try {
+      renderDialog(makeApi());
+
+      const more = await screen.findByRole('button', { name: 'Show more' });
+      expect(screen.getByText(entry().content)).toHaveClass('is-clamped');
+      fireEvent.click(more);
+      expect(screen.getByText(entry().content)).not.toHaveClass('is-clamped');
+      expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+    } finally {
+      scrollHeight.mockRestore();
+      clientHeight.mockRestore();
+    }
+  });
+
+  it('offers nothing more when the entry fits', async () => {
+    renderDialog(makeApi());
+
+    await screen.findByRole('listitem');
+    expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
+  });
+
   it('a deleted agent keeps its name', async () => {
     renderDialog(makeApi([entry({ createdBy: { kind: 'agent', agentId: null, name: 'Old agent' } })]));
 

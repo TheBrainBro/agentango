@@ -22,4 +22,17 @@ describe('style sheet', () => {
     expect(shorthand.map((rule) => rule.selectorText)).toEqual([]);
     expect(selectRules().some((rule) => rule.style.getPropertyValue('background-repeat') === 'no-repeat')).toBe(true);
   });
+
+  it('draws no second field inside the knowledge search, in any theme', () => {
+    // The themed rule for every input is more specific than a plain one, and painted its own box inside.
+    const style = document.createElement('style');
+    style.textContent = css;
+    document.head.append(style);
+    const rules = [...style.sheet!.cssRules].filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule);
+    style.remove();
+    const transparent = (selector: string) => rules.some((rule) => rule.selectorText.replaceAll('"', "'").split(',').map((part) => part.trim()).includes(selector) && rule.style.getPropertyValue('background') === 'transparent');
+    expect(transparent(".knowledge-search input[type='search']")).toBe(true);
+    expect(transparent("html[data-theme='dark'] .knowledge-search input[type='search']")).toBe(true);
+    expect(transparent("html:not([data-theme]) .knowledge-search input[type='search']")).toBe(true);
+  });
 });
