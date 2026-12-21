@@ -97,7 +97,8 @@ import { PreferenceChanges } from './runtime/PreferenceChanges';
 import { SessionClosings } from './runtime/closings';
 import { isReady, selectedAfterCheck } from './agents/providers';
 import { useProviders } from './agents/useProviders';
-import { findModel, preferencesOf, type AgentPreferences } from './preferences/preferences';
+import { findModel, newAgentPreferences, preferencesOf, withModel, type AgentPreferences } from './preferences/preferences';
+import { loadDefaultApprovals, useDefaultApprovals } from './preferences/useDefaultApprovals';
 import type { RuntimeStatus } from './runtime/contract';
 import { RemoteRuntimeAdapter } from './runtime/RemoteRuntimeAdapter';
 import { messageSummary } from './runtime/presentation';
@@ -162,6 +163,7 @@ function App() {
     normalizeTheme(loadStoredValue<unknown>('agentango.theme', 'dark')),
   );
   const [snap, setSnap] = useSnapToGrid();
+  const [defaultApprovals, setDefaultApprovals] = useDefaultApprovals();
   const [edgeInfo, setEdgeInfo] = useState<AgentEdge | null>(null);
   const [pendingConnection, setPendingConnection] = useState<Connection | null>(null);
   const [relationshipDraft, setRelationshipDraft] = useState<RelationshipDraft>(emptyRelationshipDraft);
@@ -193,7 +195,10 @@ function App() {
     setProvidersError(null);
     setCreationDraft((current) => {
       const provider = selectedAfterCheck(current.provider, usable, after) as AgentDraft['provider'];
-      return provider === current.provider ? current : { ...current, provider, model: '', reasoningEffort: '', approvalMode: 'ask' };
+      const models = after.find((item) => item.name === provider)?.configuration.models ?? [];
+      if (provider !== current.provider) return { ...current, provider, ...newAgentPreferences(models, loadDefaultApprovals()) };
+      // The default was chosen before knowing whether the model has it.
+      return { ...current, approvalMode: withModel(current, models, current.model).approvalMode };
     });
   }, []);
   const showHistoryError = useCallback((error: unknown) => setRuntimeError(runtimeErrorMessage(error)), []);
@@ -416,11 +421,13 @@ function App() {
 
   const openCreation = (mode: 'toolbar' | 'canvas' | 'connection', position: XYPosition, projectId = project, sourceId: string | null = null) => {
     const initialProject = localBootstraps.find((item) => item.project.id === projectId) ?? localBootstraps.find((item) => item.project.id === projects[0]?.id);
+    const provider = providers.find(isReady);
     setCreationDraft({
       ...emptyAgentDraft,
+      ...newAgentPreferences(provider?.configuration.models ?? [], defaultApprovals),
       project: initialProject?.project.name ?? '',
       repository: initialProject?.repositories[0]?.name ?? '',
-      provider: (providers.find(isReady)?.name ?? 'Claude Code') as AgentDraft['provider'],
+      provider: (provider?.name ?? 'Claude Code') as AgentDraft['provider'],
     });
     setCreationError(null);
     setCreationMode(mode);
@@ -1312,6 +1319,7 @@ function App() {
           creationMode={creationMode}
           connectedFrom={nodes.find((node) => node.id === connectingFrom)?.data.name}
           providers={providers}
+          defaultApprovals={defaultApprovals}
           worktrees={worktrees}
           sharedWith={sharedWith}
           error={creationError}
@@ -1333,6 +1341,7 @@ function App() {
           }))}
           initialProject={templating.projectId}
           providers={providers}
+          defaultApprovals={defaultApprovals}
           submitting={submittingTemplate}
           error={templateError}
           onCreate={createFromTemplate}
@@ -1405,7 +1414,7 @@ function App() {
       })()}
       {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
       {knowledgeOf && <KnowledgeDialog api={api} projectId={knowledgeOf.id} projectName={knowledgeOf.name} revision={knowledgeRevision} onClose={closeKnowledge} />}
-      {settings && <SettingsDialog api={api} page={settings} theme={theme} notifications={notifications} onThemeChange={setTheme} onNotificationsChange={setNotifications} onClose={() => setSettings(null)} />}
+      {settings && <SettingsDialog api={api} page={settings} theme={theme} notifications={notifications} defaultApprovals={defaultApprovals} onThemeChange={setTheme} onNotificationsChange={setNotifications} onDefaultApprovalsChange={setDefaultApprovals} onClose={() => setSettings(null)} />}
       {edgeInfo?.data?.itemId && <CoordinationDialog item={items.find((item) => item.id === edgeInfo.data?.itemId)} agents={agentSummaries} onAction={(itemId, action) => { closeRelationship(); changeItem(itemId, action); }} onClose={closeRelationship} />}
       {edgeInfo?.data?.relationshipId && (() => {
         const relationship = relationships.find((candidate) => candidate.id === edgeInfo.data?.relationshipId);

@@ -346,7 +346,8 @@ Agentango still has the text.
 
 When a provider asks for permission, the request becomes an `approval.requested` event and the
 provider waits until the user answers. `ask` is the default mode. `auto_review` uses the
-provider's own review mode and keeps its sandbox.
+provider's own review mode and keeps its sandbox. In `ask`, Claude Code searches and reads the web
+(`WebSearch` and `WebFetch`) without asking, because it only reads.
 
 `choose_preferences` takes the changes of an open conversation. Claude Code changes the approvals in
 the middle of a turn, and Codex with the next one, because its protocol only takes them when a turn
@@ -477,7 +478,7 @@ nothing else changed it since, so it never undoes a later one.
   `approval.resolved` and `question.resolved` before it replies, so the event only confirms it. If
   the backend refuses the answer, the card comes back with what was written. If the result is not
   known, it comes back only if the backend says that it still waits; while the backend does not
-  answer, it stays hidden.
+  answer, it stays hidden. With several approvals, *Approve all* answers each one that is on screen.
 - Stop shows the agent as stopping, and New conversation closes the conversation, at once. Their
   events confirm them. The provider takes a moment to close a conversation, and the backend starts
   no other one until then, so the first message of the next conversation shows at once and its
@@ -564,12 +565,16 @@ to run when it is not: they read `settings/github/` and `providers/` when they o
 again. Agentango never signs in for them. Other parts of the interface can open Settings on a given
 page, as Edit project does with BrainBro.
 
+*General* also has the approvals that new agents start with, *Ask every time* until the user changes them.
+They fill New agent and the agents of a template that was saved without approvals, unless the default
+model of the provider has no automatic review.
+
 `coordination/items.ts` keeps what the agents send, from the bootstrap and
 the stream. It is shown in the Handoff tab, in Inbox while it waits for the user, and as arrows on the
 canvas while it is open. A dependency is only a drawing, and so are the arrows that older versions stored.
 
 The browser stores the canvas layout, the order of the projects, the relationships that are only drawings, the open
-view, the theme, the notification preferences, whether agents snap to the grid and whether the tour was
+view, the theme, the notification preferences, the approvals that new agents start with, whether agents snap to the grid and whether the tour was
 seen. Nothing else.
 
 `canvas/arrange.ts` has the grid of the canvas and what aligns and distributes the agents that are

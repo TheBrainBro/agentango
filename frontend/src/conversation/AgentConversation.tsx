@@ -132,6 +132,13 @@ export function AgentConversation({
       </div>
       <div className="conversation-dock">
         <div className="conversation-column">
+          {approvals.length > 1 && (
+            <div className="approve-all">
+              <span>{approvals.length} approvals are waiting</span>
+              {/* Only the ones on screen: a request that arrives later has its own card. */}
+              <button type="button" onClick={() => approvals.forEach(({ id }) => onResolveApproval(id, 'approved'))}>Approve all ({approvals.length})</button>
+            </div>
+          )}
           {approvals.length + questions.length > 0 && (
             <div className="pending-approvals">
               {approvals.map((approval) => (

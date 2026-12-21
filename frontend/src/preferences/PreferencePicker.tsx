@@ -1,8 +1,8 @@
 import { Brain, ShieldCheck } from 'lucide-react';
 
 import type { ApprovalMode, ModelOption } from '../api/contracts';
-import { SelectMenu, type SelectOption } from '../menu/SelectMenu';
-import { effortName, findModel, withModel, type AgentPreferences } from './preferences';
+import { SelectMenu } from '../menu/SelectMenu';
+import { approvalOptions, effortName, findModel, withModel, type AgentPreferences } from './preferences';
 
 type PreferencePickerProps = {
   preferences: AgentPreferences;
@@ -13,11 +13,6 @@ type PreferencePickerProps = {
   approvalsNote?: string;
   onChange: (preferences: AgentPreferences) => void;
 };
-
-const approvalOptions: Array<SelectOption & { value: ApprovalMode }> = [
-  { value: 'ask', name: 'Ask every time', description: 'You approve what the agent wants to run' },
-  { value: 'auto_review', name: 'Auto review', description: 'The provider approves what it considers safe, inside its sandbox' },
-];
 
 /** The model, the effort and the approvals of an agent, next to the text of its task. */
 export function PreferencePicker({ preferences, models, note, approvalsNote = note, onChange }: PreferencePickerProps) {

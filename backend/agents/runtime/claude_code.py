@@ -70,6 +70,8 @@ TOOL_KINDS = {
     "Agent": "agent",
     "Task": "agent",
 }
+# They only read. Without asking for each one, the requests do not pile up.
+WEB_TOOLS = {"WebFetch", "WebSearch"}
 # The only inputs that are shown. The others can be long or hold private data.
 DETAIL_KEYS = (
     "command",
@@ -439,6 +441,9 @@ class ClaudeCodeProvider(SessionProvider):
         if tool_name == QUESTION_TOOL:
             return await self._ask_user(input_data)
         if await self._reads_memory(tool_name):
+            return PermissionResultAllow()
+        # What the automatic review leaves to the user still waits for them.
+        if tool_name in WEB_TOOLS and self.preferences.approval_mode == "ask":
             return PermissionResultAllow()
         approval_id = uuid.uuid4()
         resolution = await self._wait_for_user(

@@ -95,6 +95,22 @@ describe('Agent conversation', () => {
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
   });
 
+  it('approves at once every approval that waits, and only those', () => {
+    const agent = agentWith([]);
+    const [approval] = agent.data.actions;
+    agent.data.actions = [approval, { ...approval, id: 'approval-2' }, { ...approval, id: 'approval-3', applying: 'rejected' }];
+    const onResolveApproval = vi.fn();
+    render(<AgentConversation api={fixtureAgentApi} agent={agent} draft="" attachments={[]} onAttachmentsChange={vi.fn()} models={[]} onDraftChange={vi.fn()} onPreferencesChange={vi.fn()} onSubmit={vi.fn()} onResolveApproval={onResolveApproval} {...questionProps} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Approve all (2)' }));
+    expect(onResolveApproval.mock.calls).toEqual([['approval-1', 'approved'], ['approval-2', 'approved']]);
+  });
+
+  it('does not offer to approve all with only one approval', () => {
+    render(conversation([]));
+    expect(screen.queryByRole('button', { name: /Approve all/ })).not.toBeInTheDocument();
+  });
+
   it('shows the reason of an approval once when there is nothing else to show', () => {
     const agent = agentWith([]);
     agent.data.actions = [{ ...agent.data.actions[0], summary: 'Codex wants to perform a file change. Fix the tests', tool: { kind: 'edit', name: '', detail: '', description: 'Fix the tests' } }];
