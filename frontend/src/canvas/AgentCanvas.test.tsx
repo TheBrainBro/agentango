@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fixtureAgents } from '../test/fixtures';
 import { AgentCanvas } from './AgentCanvas';
+import { GRID } from './arrange';
+import { buildProjectGroups } from './layout';
 
 const flowProps = vi.hoisted(() => ({ current: null as ReactFlowProps | null }));
 
@@ -24,6 +26,8 @@ function renderCanvas(initialViewport?: { x: number; y: number; zoom: number }, 
       edges={[]}
       theme="dark"
       initialViewport={initialViewport}
+      snap={false}
+      onSnapChange={vi.fn()}
       onAgentPositionsChange={vi.fn()}
       onEdgesChange={vi.fn()}
       onConnect={vi.fn()}
@@ -91,5 +95,41 @@ describe('Selecting several agents', () => {
     act(() => props.onNodesChange!(new NodeChangeset([first, second].map(({ id }) => ({ id, type: 'select' as const, selected: true })))));
     flowProps.current!.onNodeContextMenu!(click, { ...first, selected: true });
     expect(onPaneContextMenu).toHaveBeenCalledWith(expect.objectContaining({ selectedIds: [first.id, second.id], onSelection: true }));
+  });
+});
+
+describe('Snapping to the grid', () => {
+  const [group] = buildProjectGroups(fixtureAgents);
+  const event = {} as globalThis.MouseEvent;
+  const dragProject = (snap: boolean, by: { x: number; y: number }) => {
+    const onAgentPositionsChange = vi.fn();
+    const props = renderCanvas(undefined, { snap, onAgentPositionsChange });
+    const moved = { ...group, position: { x: group.position.x + by.x, y: group.position.y + by.y } };
+    props.onNodeDragStart!(event, group, [group]);
+    act(() => props.onNodeDrag!(event, moved, [moved]));
+    const shown = flowProps.current!.nodes!.find((node) => node.id === group.id)!.position;
+    flowProps.current!.onNodeDragStop!(event, moved, [moved]);
+    return { shown, positions: onAgentPositionsChange.mock.lastCall![0] as Record<string, { x: number; y: number }> };
+  };
+
+  it('is what XYFlow does only when it is on', () => {
+    expect(renderCanvas().snapToGrid).toBe(false);
+    const onAgentPositionsChange = vi.fn();
+    const props = renderCanvas(undefined, { snap: true, onAgentPositionsChange });
+    expect(props).toMatchObject({ snapToGrid: true, snapGrid: [GRID, GRID] });
+    expect(props.nodes!.filter((node) => node.type === 'agent').map((node) => node.position)).toEqual(fixtureAgents.map((agent) => agent.position));
+    expect(onAgentPositionsChange).not.toHaveBeenCalled();
+  });
+
+  it('moves a project in whole steps, with its agents', () => {
+    const { shown, positions } = dragProject(true, { x: GRID + 5, y: -5 });
+    const { x, y } = fixtureAgents[0].position;
+    expect(positions[fixtureAgents[0].id]).toEqual({ x: x + GRID, y });
+    expect(shown).toEqual({ x: group.position.x + GRID, y: group.position.y });
+  });
+
+  it('moves a project freely when it is off', () => {
+    const { x, y } = fixtureAgents[0].position;
+    expect(dragProject(false, { x: 33, y: -5 }).positions[fixtureAgents[0].id]).toEqual({ x: x + 33, y: y - 5 });
   });
 });
