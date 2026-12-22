@@ -35,6 +35,12 @@ describe('agent card', () => {
     expect(canvas.updateNodeInternals).toHaveBeenCalledExactlyOnceWith(fixtureAgents[0].id);
   });
 
+  it('says whose work it still waits for', () => {
+    const agent = fixtureAgents[0];
+    render(card({ ...agent, data: { ...agent.data, waitingFor: ['Tester', 'Writer'] } }));
+    expect(screen.getByText('Waiting for Tester, Writer')).toBeInTheDocument();
+  });
+
   it('does not present a finished task as the current one', () => {
     const agent = fixtureAgents[0];
     render(card({ ...agent, data: { ...agent.data, status: 'Idle', sessionId: 'session-1', sessionStatus: 'completed', task: 'Old task' } }));

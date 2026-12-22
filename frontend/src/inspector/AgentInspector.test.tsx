@@ -18,7 +18,7 @@ function renderInspector(data: Partial<AgentData>, overrides: { onRename?: (agen
       session={{ activeTab: 'Activity', instructionDraft: '', attachmentDraft: [], answerDrafts: {} }}
       onAction={vi.fn()}
       onInstruction={vi.fn()}
-      onPreferencesChange={vi.fn()} onTaskConversationsChange={vi.fn()} onRestoreWorkspace={vi.fn()}
+      onPreferencesChange={vi.fn()} onTaskSettingChange={vi.fn()} onRestoreWorkspace={vi.fn()}
       onOpenFocus={vi.fn()}
       onResolveApproval={vi.fn()}
       onResolveQuestion={vi.fn()} onQueuedMessage={vi.fn()}
