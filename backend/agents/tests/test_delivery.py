@@ -41,6 +41,7 @@ class DeliveryTestCase(TransactionTestCase):
         self.path = f"/api/v1/projects/{self.project.id}"
         self.clients = []
         self.supervisor = HeldSupervisor()
+        self.addCleanup(self.supervisor.close)
         for replacement in (
             patch("agents.runtime.claude_code.ClaudeSDKClient", self.client_for),
             patch("agents.runtime.service.supervisor", self.supervisor),
@@ -232,6 +233,7 @@ class NewConversationPerTaskTests(DeliveryTestCase):
         super().setUp()
         Agent.objects.filter(id=self.recipient.id).update(new_conversation_per_task=True)
         self.supervisor = ClosingSupervisor()
+        self.addCleanup(self.supervisor.close)
         self.deliveries = HeldDeliveries()
         for replacement in (
             patch("agents.runtime.service.supervisor", self.supervisor),
