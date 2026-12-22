@@ -1,3 +1,4 @@
+import logging
 from uuid import UUID
 
 from django.conf import settings
@@ -68,6 +69,7 @@ from agents.runtime import (
     apply_preferences,
     close_conversation,
     close_idle_sessions,
+    deliver_waiting_soon,
     deliver_work,
     provider_catalog,
     reopen_session,
@@ -107,8 +109,10 @@ from agents.services.coordination import (
     change_item,
     create_item,
     describe_work,
+    is_waiting_blocker,
     last_turn_of,
     release_issue,
+    settle_waiting,
 )
 from agents.services.environment_graphs import (
     active_graph,
@@ -153,12 +157,15 @@ from agents.services.relationships import (
 from agents.services.templates import check_group, list_templates, save_template
 from agents.services.timing import log_shown
 from agents.services.usage import usage_summary
+from agents.services.waiting import waiting_in
 from agents.services.workspace import (
     describe_removal,
     describe_repository,
     require_worktree_support,
     workspace_status,
 )
+
+logger = logging.getLogger(__name__)
 
 # How much of each conversation the interface loads at first.
 BOOTSTRAP_EVENTS = 500
@@ -647,6 +654,12 @@ class AgentDetailView(APIView):
         agent = serializer.save()
         if serializer.validated_data.keys() & {"model", "reasoning_effort", "approval_mode"}:
             apply_preferences(agent)
+        if serializer.validated_data.get("wait_for_all") is False:
+            # What it held starts now. A problem to start it is not an error of the request.
+            try:
+                deliver_work(project_id=project_id, agent_id=agent.id)
+            except ValidationError:
+                logger.warning("Work still waits for agent %s", agent.id, exc_info=True)
         return Response(AgentSerializer(agent).data)
 
     def delete(self, request, project_id, agent_id):
@@ -907,13 +920,19 @@ class ItemActionSerializer(serializers.Serializer):
     note = serializers.CharField(required=False, allow_blank=True, default="")
 
 
-def delivered_response(item, status_code=status.HTTP_200_OK):
-    """Give the item to its agent if it is free. It is already saved, so a problem to start the
+def delivered_response(item, status_code=status.HTTP_200_OK, now=False):
+    """Give the item to its agent if it is free, and that one first when the user asked for it
+    `now`, even if its agent waits for more work. It is already saved, so a problem to start the
     agent is not an error of the request."""
     problem = None
     if item.status == CoordinationStatus.PENDING and item.kind != CoordinationKind.MESSAGE:
         try:
-            deliver_work(project_id=item.project_id, agent_id=item.recipient_id, by_user=True)
+            deliver_work(
+                project_id=item.project_id,
+                agent_id=item.recipient_id,
+                by_user=True,
+                item_id=item.id if now else None,
+            )
         except ValidationError as error:
             problem = " ".join(error.messages)
         item.refresh_from_db()
@@ -949,7 +968,10 @@ class CoordinationItemView(APIView):
         item = get_object_or_404(CoordinationItem.objects.for_project(project_id), id=item_id)
         serializer = ItemActionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        new_status = ITEM_ACTIONS[serializer.validated_data["action"]]
+        action = serializer.validated_data["action"]
+        if is_waiting_blocker(item) and action in ("deliver", "complete", "cancel"):
+            return self._settle_waiting(item, start=action != "cancel")
+        new_status = ITEM_ACTIONS[action]
         if new_status is not None:
             item = change_item(
                 project_id=project_id,
@@ -958,7 +980,24 @@ class CoordinationItemView(APIView):
                 by=CoordinationActor.USER,
                 note=serializer.validated_data["note"],
             )
-        return delivered_response(item)
+        if item.chain and new_status in (CoordinationStatus.CANCELLED, CoordinationStatus.DECLINED):
+            # Other agents can wait for this work.
+            deliver_waiting_soon(project_id, {item.chain})
+        return delivered_response(item, now=action == "deliver")
+
+    def _settle_waiting(self, blocker, start):
+        """Start the agent that waits with the work that arrived, or stop waiting."""
+        blocker = settle_waiting(project_id=blocker.project_id, blocker_id=blocker.id, start=start)
+        problem = None
+        if start:
+            try:
+                deliver_work(
+                    project_id=blocker.project_id, agent_id=blocker.sender_id, by_user=True
+                )
+            except ValidationError as error:
+                problem = " ".join(error.messages)
+        data = {"item": CoordinationItemSerializer(blocker).data, "problem": problem}
+        return Response(data)
 
 
 class NewRelationshipSerializer(serializers.Serializer):
@@ -973,6 +1012,14 @@ class RelationshipChangeSerializer(serializers.Serializer):
     instructions = serializers.CharField(required=False)
     maxRounds = serializers.IntegerField(source="max_rounds", required=False, allow_null=True)
     paused = serializers.BooleanField(required=False)
+
+
+class WaitingListView(APIView):
+    """The agents that wait for more work, so the canvas can say for what."""
+
+    def get(self, request, project_id):
+        project_or_404(project_id)
+        return Response({"results": waiting_in(project_id)})
 
 
 class RelationshipListView(APIView):

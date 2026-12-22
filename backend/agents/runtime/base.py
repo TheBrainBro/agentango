@@ -110,6 +110,8 @@ class SessionProvider:
         self.on_work_waiting = None
         # Called with the item that began a turn, if any, and its command, after it ended well.
         self.on_turn_completed = None
+        # Called after the session failed, so the agents that wait for its work can know it.
+        self.on_failed = None
         # Instructions that wait for the turn lock, counted before they record their message.
         self.sends_waiting = 0
         # The event ids of the messages that wait for their turn, and of the ones that the agent
@@ -581,6 +583,15 @@ class SessionProvider:
             self.finished = True
             if not self.cancelled:
                 await self._drop_waiting_messages("failed")
+            self._failed()
+
+    def _failed(self):
+        if self.on_failed is None:
+            return
+        try:
+            self.on_failed()
+        except Exception:
+            logger.exception("Could not report the failure of agent %s", self.agent_id)
 
     async def _record_failure(self, error):
         if not self.finished:

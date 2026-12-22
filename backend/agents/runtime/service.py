@@ -23,7 +23,7 @@ from agents.models import (
 from agents.models.session import TERMINAL_RUNTIME_STATUSES
 from agents.services.active_session import require_no_other_active_session
 from agents.services.brainbro import memory_for
-from agents.services.coordination import is_return, next_work
+from agents.services.coordination import is_return, next_work, report_waiting
 from agents.services.event_writer import EventInput, append_events
 from agents.services.relationships import follow_relationships
 from agents.services.runtime_simulator import (
@@ -33,6 +33,7 @@ from agents.services.runtime_simulator import (
     start_simulated_session,
     stop_simulated_session,
 )
+from agents.services.waiting import gathers
 from agents.services.workspace import (
     begin_from_base_after_close,
     open_workspace,
@@ -148,14 +149,17 @@ def send_instruction(
     )
 
 
-def deliver_work(*, project_id, agent_id, by_user=False):
-    """Give a free agent the oldest handoff or review that waits for it.
+def deliver_work(*, project_id, agent_id, by_user=False, item_id=None):
+    """Give a free agent the oldest handoff or review that waits for it, or `item_id` when the user
+    wants that one now, even if it waits for more work.
 
     Does nothing if it is not free: its provider calls again when the turn ends. After a failure it
     only starts again because of the user, or it could fail for ever."""
     with _delivery_locks[agent_id]:
-        item = next_work(agent_id)
+        item = _chosen_work(agent_id, item_id) if item_id else next_work(agent_id)
         if item is None:
+            # It can wait for work that is not going to come.
+            report_waiting(project_id=project_id, agent_id=agent_id)
             return
         sessions = Session.objects.for_project(project_id).filter(agent_id=agent_id)
         session = sessions.exclude(status__in=TERMINAL_RUNTIME_STATUSES).first()
@@ -180,6 +184,17 @@ def deliver_work(*, project_id, agent_id, by_user=False):
         last = sessions.order_by("-ended_at", "id").first()
         if by_user or last is None or last.status != RuntimeStatus.FAILED:
             start_session(**command)
+
+
+def _chosen_work(agent_id, item_id):
+    return (
+        CoordinationItem.objects.filter(
+            id=item_id, recipient_id=agent_id, status=CoordinationStatus.PENDING
+        )
+        .exclude(kind=CoordinationKind.MESSAGE)
+        .select_related("recipient", "relationship")
+        .first()
+    )
 
 
 def _wants_new_conversation(item):
@@ -258,8 +273,48 @@ def follow_relationships_soon(*, project_id, agent_id, session_id, item_id, comm
             work = [item for item in sent if item.kind != CoordinationKind.MESSAGE]
             for recipient_id in {item.recipient_id for item in work}:
                 deliver_work_soon(project_id, recipient_id)
+            # The turn can have settled or stopped what other agents wait for: a review that said
+            # that the work is right, a cycle that stopped, or work that was rejected.
+            chains = {item.chain for item in sent} | set(
+                CoordinationItem.objects.filter(id=item_id).values_list("chain", flat=True)
+            )
+            deliver_waiting_soon(project_id, chains, skip={item.recipient_id for item in work})
         except Exception:
             logger.exception("Could not follow the relationships of agent %s", agent_id)
+        finally:
+            connection.close()
+
+    return _deliveries.submit(run)
+
+
+def deliver_waiting_soon(project_id, chains, skip=()):
+    """Look again at the agents that wait for more work of these chains."""
+    held = (
+        CoordinationItem.objects.for_project(project_id)
+        .filter(chain__in=[chain for chain in chains if chain], status=CoordinationStatus.PENDING)
+        .exclude(recipient_id__in=skip)
+        .select_related("recipient", "relationship")
+    )
+    for agent_id in {item.recipient_id for item in held if gathers(item)}:
+        deliver_work_soon(project_id, agent_id)
+
+
+def waiting_after_failure_soon(project_id, agent_id):
+    """An agent failed: the ones that wait for the work of its chains learn it."""
+
+    def run():
+        try:
+            chains = (
+                CoordinationItem.objects.for_project(project_id)
+                .filter(
+                    recipient_id=agent_id,
+                    status__in=(CoordinationStatus.DELIVERED, CoordinationStatus.ACCEPTED),
+                )
+                .values_list("chain", flat=True)
+            )
+            deliver_waiting_soon(project_id, set(chains))
+        except Exception:
+            logger.exception("Could not look at the work that waits for agent %s", agent_id)
         finally:
             connection.close()
 
@@ -658,6 +713,7 @@ def _connect(session, instruction, command_id, resume=False, item_id=None, attac
             item_id=item_id,
             command_id=command_id,
         )
+        provider.on_failed = lambda: waiting_after_failure_soon(session.project_id, agent.id)
         return provider
 
     def start(provider):

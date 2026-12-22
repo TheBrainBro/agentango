@@ -7,7 +7,7 @@ import type { AgentNode, TimelineEntry } from '../types/canvas';
 import type { CommandsApi, QueuedMessageAction } from '../conversation/AgentConversation';
 import { AgentState } from '../conversation/AgentState';
 import { ContextUsage } from '../conversation/ContextUsage';
-import type { ModelOption, Promotion } from '../api/contracts';
+import type { ModelOption, Promotion, TaskSettings } from '../api/contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { QuestionReply } from '../conversation/PendingQuestion';
 import { ConversationHistory, type HistoryApi } from '../history/ConversationHistory';
@@ -37,7 +37,7 @@ type AgentInspectorProps = {
   onClose: () => void;
   onInstruction: (agentId: string, instruction: string, attachments?: File[]) => void;
   onPreferencesChange: (agentId: string, preferences: AgentPreferences) => void;
-  onTaskConversationsChange: (agentId: string, newConversationPerTask: boolean) => void;
+  onTaskSettingChange: (agentId: string, setting: keyof TaskSettings, value: boolean) => void;
   onRename: (agentId: string, name: string) => Promise<void>;
   onStop: (agentId: string) => void;
   onNewConversation: (agentId: string) => void;
@@ -70,7 +70,7 @@ export function AgentInspector({
   onClose,
   onInstruction,
   onPreferencesChange,
-  onTaskConversationsChange,
+  onTaskSettingChange,
   onRename,
   onStop,
   onNewConversation,
@@ -199,7 +199,7 @@ onQueuedMessage={(entry, action) => onQueuedMessage(agent.id, entry, action)}
         )}
         {session.activeTab === 'Changes' && <ChangesTab key={agent.id} api={api} projectId={agent.data.project} agentId={agent.id} />}
         {session.activeTab === 'Promotions' && <PromotionsTab key={agent.id} api={api} projectId={agent.data.project} agentId={agent.id} promotions={promotions} onPromotionChange={onPromotionChange} />}
-        {session.activeTab === 'Handoff' && <HandoffTab agentId={agent.id} newConversationPerTask={agent.data.newConversationPerTask ?? false} onTaskConversationsChange={(value) => onTaskConversationsChange(agent.id, value)} {...coordination} />}
+        {session.activeTab === 'Handoff' && <HandoffTab agentId={agent.id} newConversationPerTask={agent.data.newConversationPerTask ?? false} waitForAll={agent.data.waitForAll ?? false} onTaskSettingChange={(setting, value) => onTaskSettingChange(agent.id, setting, value)} {...coordination} />}
       </div>
     </section>
   );

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { CoordinationEvent } from '../runtime/contract';
 import { fixtureItem } from '../test/fixtures';
-import { applyItemEvent, isOpen, itemActions, itemEdges, itemsOf, itemsOfRelationship, itemText, mergeItem, parseArtifacts, relationshipEdges, showItemAction, takeBackItemAction } from './items';
+import { applyItemEvent, isOpen, isWaitingNotice, itemActions, itemEdges, itemsOf, itemsOfRelationship, itemText, mergeItem, parseArtifacts, relationshipEdges, showItemAction, takeBackItemAction } from './items';
 
 const base = { schemaVersion: 1 as const, eventId: 'event-1', projectId: 'Project Alpha', projectSequence: 1, sessionId: null, sequence: null, agentId: 'agent-campaign', origin: 'live' as const };
 const changed = (status: 'pending' | 'delivered', occurredAt: string): CoordinationEvent => (
@@ -67,6 +67,13 @@ describe('Coordination items', () => {
     const done = { ...fixtureItem, id: 'done', status: 'completed' as const, updatedAt: '2026-12-14T12:00:00.000Z' };
     expect(itemsOf([done, fixtureItem, { ...fixtureItem, id: 'other', senderId: 'a', recipientId: 'b' }], 'agent-review').map((item) => item.id)).toEqual(['item-1', 'done']);
     expect(isOpen(done)).toBe(false);
+  });
+
+  it('lets the user start an agent that waits with what arrived, or stop waiting', () => {
+    const notice = { ...fixtureItem, kind: 'blocker' as const, recipientId: null, requestedBy: 'system' as const, chainId: 'chain-1' };
+    expect(isWaitingNotice(notice)).toBe(true);
+    expect(itemActions(notice, false).map(({ action, label }) => [action, label])).toEqual([['cancel', 'Stop waiting'], ['complete', 'Start with what arrived']]);
+    expect(isWaitingNotice({ ...notice, requestedBy: 'relationship' })).toBe(false);
   });
 
   it('offers only what can be done now', () => {

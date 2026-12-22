@@ -66,6 +66,7 @@ from .views import (
     TemplateListView,
     TimingReportView,
     UsageView,
+    WaitingListView,
     event_stream_view,
 )
 
@@ -209,6 +210,7 @@ urlpatterns = [
         KnowledgeDetailView.as_view(),
     ),
     path("projects/<uuid:project_id>/relationships/", RelationshipListView.as_view()),
+    path("projects/<uuid:project_id>/waiting/", WaitingListView.as_view()),
     path(
         "projects/<uuid:project_id>/relationships/<uuid:relationship_id>/",
         RelationshipDetailView.as_view(),

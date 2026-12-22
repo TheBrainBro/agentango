@@ -98,6 +98,7 @@ class AgentSerializer(CleanModelSerializer):
     newConversationPerTask = serializers.BooleanField(
         source="new_conversation_per_task", required=False
     )
+    waitForAll = serializers.BooleanField(source="wait_for_all", required=False)
     workspaceMode = serializers.CharField(source="workspace_mode", required=False)
     baseBranch = serializers.CharField(
         source="base_branch", required=False, allow_blank=True, max_length=255
@@ -122,6 +123,7 @@ class AgentSerializer(CleanModelSerializer):
             "workspacePath",
             "definition",
             "newConversationPerTask",
+            "waitForAll",
             "status",
             "createdAt",
             "updatedAt",

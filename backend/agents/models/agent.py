@@ -38,6 +38,9 @@ class Agent(models.Model):
     definition = models.TextField(blank=True)
     # Each handoff or review that it receives starts in a conversation of its own, never messages.
     new_conversation_per_task = models.BooleanField(default=False)
+    # The work that its relationships bring in the same chain starts one turn, when all of it
+    # arrived, instead of one turn for each.
+    wait_for_all = models.BooleanField(default=False)
     workspace_mode = models.CharField(
         max_length=16, choices=WorkspaceMode, default=WorkspaceMode.FOLDER
     )

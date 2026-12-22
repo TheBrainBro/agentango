@@ -69,7 +69,7 @@ Paths after `projects/{id}/` only return data of that project.
 | `POST projects/{id}/approvals/{id}/resolve/` | Answer with `resolution` (`approved` or `rejected`) and `commandId` |
 | `POST projects/{id}/questions/{id}/resolve/` | Answer with `resolution` (`answered` or `skipped`), `commandId` and, to answer, `answers`: a list of texts for each question, in order |
 | `POST projects/{id}/coordination/` | Send work from one agent to another in the name of the user: `commandId`, `kind` (`message`, `handoff` or `review`), `senderId`, `recipientId`, `content` and `artifacts`, each one with `kind`, `reference` and an optional `title`. A handoff or a review also carries the branch and the last turn of the sender, as `senderRequest` and `senderResponse` |
-| `POST projects/{id}/coordination/{id}/` | Change an item with `action`: `approve`, `decline`, `cancel`, `complete`, `resend`, or `deliver` to try again now. `note` is optional |
+| `POST projects/{id}/coordination/{id}/` | Change an item with `action`: `approve`, `decline`, `cancel`, `complete`, `resend`, or `deliver` to try again now, which also starts work that [waits for more](coordination.md#waiting-for-all-the-work). `note` is optional. On the notice that an agent waits for work that may not come, `complete` (or `deliver`) starts it with what arrived and `cancel` cancels that work |
 | `POST projects/{id}/claims/{id}/release/` | Release an issue that an agent claimed |
 | `POST projects/{id}/promotions/{id}/approve/`, `reject/` | Approve or reject a promotion that waits, with an optional `note`. Approving opens its pull request. Returns the `promotion` and a `problem` or `null`. 422 when it does not wait |
 | `POST projects/{id}/promotions/{id}/open/` | Try again to open the pull request of an approved promotion. Returns the `promotion` and a `problem` or `null` |
@@ -80,6 +80,7 @@ Paths after `projects/{id}/` only return data of that project.
 | `POST projects/{id}/relationships/` | Create a [relationship that lasts](coordination.md#relationships): `kind` (`message`, `handoff` or `review`), `sourceId`, `targetId`, `instructions` and, for a handoff or a review that is a [cycle](coordination.md#cycles), `maxRounds` (1 to 10). A `review` turns on `newConversationPerTask` for its target |
 | `PATCH projects/{id}/relationships/{id}/` | Change its `instructions` or its `maxRounds` (`null` ends the cycle), or pause it and resume it with `paused` |
 | `DELETE projects/{id}/relationships/{id}/` | Delete it. What it already sent goes on |
+| `GET projects/{id}/waiting/` | The agents that [wait for more work](coordination.md#waiting-for-all-the-work), in `results`: `agentId`, `chain`, `arrivedFrom` and `waitingFor`, the ids of the agents whose work arrived and of the ones that it still waits for |
 | `GET templates/` | The [templates](coordination.md#templates), for every project: the ones of Agentango first (`builtIn`). Each has `id`, `name`, `description`, `agents` (`key`, `name`, `x`, `y` and, when it was saved, `provider`, `model`, `reasoningEffort`, `approvalMode` and `newConversationPerTask`) and `relationships` (`source` and `target`, which are keys, `kind`, `instructions` and `maxRounds`) |
 | `POST templates/` | Save one, with those fields. Returns 201 |
 | `DELETE templates/{id}/` | Delete one of the user. What was created from it stays |
@@ -107,6 +108,10 @@ provider.
 conversation: its idle conversation closes first. It can change at any time, and messages are not
 affected. Creating a `review` relationship turns it on for its target. See
 [coordination.md](coordination.md).
+
+`waitForAll` (default `false`) makes the agent wait until the work that its relationships bring in
+the same chain arrived, and start once with all of it. Turning it off starts what waited. See
+[Waiting for all the work](coordination.md#waiting-for-all-the-work).
 
 An agent works in the folder of its codebase (`workspaceMode` `folder`, the default) or in its own
 branch and worktree (`worktree`). Both `workspaceMode` and `baseBranch`, the local or remote branch

@@ -40,6 +40,7 @@ export function nodeFromApi(agent: ApiAgent, bootstrap: ProjectBootstrap, positi
       task: firstTask?.type === 'message.created' ? messageSummary(firstTask.content, firstTask.attachments) : agent.definition.split('\n')[0] || 'Ready for a new task',
       definition: agent.definition,
       newConversationPerTask: agent.newConversationPerTask,
+      waitForAll: agent.waitForAll ?? false,
       events: [],
       // Events only cover the latest activity of the project, and an approval or a question can be older.
       actions: session && !isSessionEnded(session.status)

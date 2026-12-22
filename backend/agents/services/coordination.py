@@ -25,11 +25,14 @@ from agents.models import (
     Message,
     MessageRole,
     Relationship,
+    Session,
     TaskClaim,
 )
+from agents.models.session import RuntimeStatus
 
 from .coordination_projection import is_open
 from .event_writer import EventInput, append_events
+from .waiting import gathers, held_chains, is_held, waiting_blockers, waiting_of
 from .workspace import workspace_status
 
 PROTOCOL_VERSION = 4
@@ -211,9 +214,34 @@ def respond_to_item(*, project_id, agent_id, item_id, status, note=""):
         raise ValidationError({"status": "Choose accepted, completed, needs_changes or rejected."})
     if status != CoordinationStatus.ACCEPTED and not note.strip():
         raise ValidationError({"note": "Say the result, what has to change, or why you reject it."})
+    together = _arrived_together(item) if gathers(item) else []
+    answered = _answer(item, status, note)
+    for other in together:
+        # One answer is for all the work that arrived together.
+        if other.status != status:
+            _answer(other, status, note)
+    return answered
+
+
+def _arrived_together(item):
+    """The other work of the same chain that an agent received with this one and did not answer."""
+    others = (
+        CoordinationItem.objects.for_project(item.project_id)
+        .filter(
+            recipient_id=item.recipient_id,
+            chain=item.chain,
+            status__in=(CoordinationStatus.DELIVERED, CoordinationStatus.ACCEPTED),
+        )
+        .exclude(id=item.id)
+        .select_related("recipient", "relationship")
+    )
+    return [other for other in others if gathers(other)]
+
+
+def _answer(item, status, note):
     name = item.recipient.name
     item = change_item(
-        project_id=project_id,
+        project_id=item.project_id,
         item_id=item.id,
         status=status,
         by=CoordinationActor.AGENT,
@@ -350,15 +378,21 @@ def last_turn_of(agent_id):
     return last_turn(session_id) if session_id else ("", "")
 
 
-def next_work(agent_id):
-    """The oldest handoff or review that an agent has to receive, or None."""
-    return (
+def next_work(agent_id, everything=False):
+    """The oldest handoff or review that an agent has to receive, or None.
+
+    Work that waits for the rest of its chain is not ready, unless `everything` says that the user
+    wants it now."""
+    pending = (
         CoordinationItem.objects.filter(recipient_id=agent_id, status=CoordinationStatus.PENDING)
         .exclude(kind=CoordinationKind.MESSAGE)
         .select_related("recipient", "relationship")
         .order_by("created_at", "id")
-        .first()
     )
+    for item in pending:
+        if everything or not is_held(item):
+            return item
+    return None
 
 
 @transaction.atomic
@@ -376,11 +410,16 @@ def deliver(*, project_id, agent_id, session_id, item_id=None, activity=None):
         .order_by("created_at", "id")
     )
     items = list(pending.filter(kind=CoordinationKind.MESSAGE)[:MAX_MESSAGES_PER_TURN])
+    gathered = None
     if item_id is not None:
         item = pending.filter(id=item_id).first()
         if item is None:
             return None
-        items.append(item)
+        if gathers(item):
+            gathered = _gather(item)
+            items += gathered.arrived
+        else:
+            items.append(item)
     for item in items:
         change_item(
             project_id=project_id,
@@ -390,11 +429,155 @@ def deliver(*, project_id, agent_id, session_id, item_id=None, activity=None):
         )
     events = [_received_event(item) for item in items]
     texts = [_text_for_agent(item) for item in items]
+    if gathered is not None and (len(gathered.arrived) > 1 or not gathered.complete):
+        texts.append(_gathered_text(gathered, item_id))
     if activity and _activity_changed(session_id, activity):
         events.insert(0, _activity_event(activity))
         texts.insert(0, activity)
     append_events(project_id=project_id, agent_id=agent_id, session_id=session_id, events=events)
     return texts
+
+
+def _gather(item):
+    """All the work of the chain that arrived for the agent of `item`, the latest of each
+    relationship. What a newer one replaces is cancelled. `item` always goes, the user can have
+    asked for it."""
+    waiting = waiting_of(item.recipient, item.chain)
+    latest = {}
+    for other in waiting.arrived:
+        latest[other.relationship_id] = other
+    keep = {item.id, *(other.id for other in latest.values())}
+    for other in waiting.arrived:
+        if other.id not in keep:
+            change_item(
+                project_id=other.project_id,
+                item_id=other.id,
+                status=CoordinationStatus.CANCELLED,
+                by=CoordinationActor.SYSTEM,
+                note="Newer work replaced it.",
+            )
+    waiting.arrived = [other for other in waiting.arrived if other.id in keep]
+    for blocker in waiting_blockers(item.recipient_id, item.chain).filter(
+        status=CoordinationStatus.REQUESTED
+    ):
+        change_item(
+            project_id=blocker.project_id,
+            item_id=blocker.id,
+            status=CoordinationStatus.CANCELLED,
+            by=CoordinationActor.SYSTEM,
+            note="It started.",
+        )
+    return waiting
+
+
+def _gathered_text(waiting, item_id):
+    lines = [
+        f"This work of the same task arrived from {len(waiting.arrived)} agents, and you waited "
+        "for all of it. Work on it as one. Answer once, with respond_handoff on "
+        f"{item_id}: that answer counts for all of it."
+    ]
+    if not waiting.complete:
+        names = ", ".join(agent.name for agent in waiting.waits_for())
+        lines.append(f"The user started you before the work of {names} was ready.")
+    return "\n".join(lines)
+
+
+def is_waiting_blocker(item):
+    return bool(
+        item.kind == CoordinationKind.BLOCKER
+        and item.requested_by == CoordinationActor.SYSTEM
+        and item.chain
+    )
+
+
+def report_waiting(*, project_id, agent_id):
+    """Tell the user when an agent waits for work that may not come: something of its chain failed,
+    was rejected or stopped. Once for each chain. Returns the blockers that it sent."""
+    agent = Agent.objects.for_project(project_id).filter(id=agent_id).first()
+    if agent is None or not agent.wait_for_all:
+        return []
+    sent = []
+    for chain in held_chains(agent):
+        waiting = waiting_of(agent, chain)
+        told = waiting_blockers(agent.id, chain).filter(
+            status__in=(CoordinationStatus.REQUESTED, CoordinationStatus.COMPLETED)
+        )
+        if waiting.ready or told.exists():
+            continue
+        troubles = _troubles(project_id, chain)
+        if not troubles:
+            continue
+        names = ", ".join(other.name for other in waiting.waits_for())
+        sent.append(
+            create_item(
+                project_id=project_id,
+                sender_id=agent.id,
+                kind=CoordinationKind.BLOCKER,
+                content=f"{agent.name} waits for the work of {names}, and it may not come: "
+                f"{'; '.join(troubles)}. Start {agent.name} with the work that arrived, or "
+                "cancel it.",
+                requested_by=CoordinationActor.SYSTEM,
+                chain=chain,
+            )
+        )
+    return sent
+
+
+def _troubles(project_id, chain):
+    """What went wrong in a chain, in words for the user."""
+    items = (
+        CoordinationItem.objects.for_project(project_id)
+        .filter(chain=chain)
+        .select_related("sender", "recipient")
+        .order_by("created_at", "id")
+    )
+    troubles = []
+    for item in items:
+        if item.kind == CoordinationKind.BLOCKER:
+            if (
+                item.requested_by == CoordinationActor.RELATIONSHIP
+                and item.status == CoordinationStatus.REQUESTED
+            ):
+                troubles.append(f"a cycle with {item.sender.name} stopped")
+        elif item.status == CoordinationStatus.REJECTED:
+            troubles.append(f"{item.recipient.name} rejected its work")
+        elif item.status in (CoordinationStatus.DELIVERED, CoordinationStatus.ACCEPTED):
+            latest = (
+                Session.objects.filter(agent_id=item.recipient_id)
+                .order_by("-started_at", "id")
+                .first()
+            )
+            if latest is not None and latest.status == RuntimeStatus.FAILED:
+                troubles.append(f"{item.recipient.name} stopped with an error")
+    return list(dict.fromkeys(troubles))
+
+
+@transaction.atomic
+def settle_waiting(*, project_id, blocker_id, start):
+    """The user answers a waiting blocker: start its agent with the work that arrived, or cancel
+    that work. Returns the blocker."""
+    blocker = (
+        CoordinationItem.objects.for_project(project_id).select_related("sender").get(id=blocker_id)
+    )
+    if not is_waiting_blocker(blocker):
+        raise ValidationError("This is not an agent that waits for work.")
+    blocker = change_item(
+        project_id=project_id,
+        item_id=blocker.id,
+        status=CoordinationStatus.COMPLETED if start else CoordinationStatus.CANCELLED,
+        by=CoordinationActor.USER,
+        note="Start with the work that arrived." if start else "The user stopped waiting.",
+    )
+    if not start:
+        for item in waiting_of(blocker.sender, blocker.chain).arrived:
+            change_item(
+                project_id=project_id,
+                item_id=item.id,
+                status=CoordinationStatus.CANCELLED,
+                by=CoordinationActor.USER,
+                note="The user stopped waiting for the rest of the work.",
+            )
+    return blocker
 
 
 def _activity_changed(session_id, activity):
