@@ -467,7 +467,9 @@ of the screen. In development, `dev/closeWithBackend.ts` makes the proxy of
 Vite close the stream when the backend stops. Otherwise the browser would not notice.
 
 In the backend, `services/event_stream.py` looks for new events with a short query per project,
-outside a transaction. They never mix, and a busy project does not hold back the others.
+outside a transaction. They never mix, and a busy project does not hold back the others. Saving
+events wakes every stream once they are committed (`services/new_events.py`), so they leave in a
+few milliseconds. A stream also looks every half second, for what was written without waking it.
 
 The interface does not wait for the backend to show what the user did. It shows it as done, and
 tells two failures apart (`runtime/sending.ts`): when the backend refuses the request (4xx), the
