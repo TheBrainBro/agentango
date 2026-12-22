@@ -7,6 +7,8 @@ one place.
 Agentango is part of the BrainBro ecosystem, and BrainBro is optional. It is in early
 development.
 
+[![Watch the Agentango demo](https://img.youtube.com/vi/F1_ntDumlXs/maxresdefault.jpg)](https://www.youtube.com/watch?v=F1_ntDumlXs)
+
 ## What works today
 
 - **Agents on a canvas.** Claude Code and Codex agents, each with its own codebase, model,
