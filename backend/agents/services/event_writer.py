@@ -27,6 +27,7 @@ from agents.models.session import TERMINAL_RUNTIME_STATUSES, RuntimeStatus
 from .coordination_projection import COORDINATION_EVENTS, apply_coordination_event
 from .github_projection import GITHUB_EVENTS, apply_github_event
 from .knowledge_projection import KNOWLEDGE_EVENTS, apply_knowledge_event
+from .new_events import announce
 from .promotion_projection import PROMOTION_EVENTS, apply_promotion_event
 from .workspace_projection import WORKSPACE_EVENTS, apply_workspace_event
 
@@ -141,6 +142,8 @@ def append_events(
         session.last_event_at = max(item.occurred_at for item in events)
         session.save(update_fields=["next_event_sequence", "last_event_at", "updated_at"])
     cursor.save(update_fields=["next_sequence"])
+    # The streams send them at once, not at their next look.
+    transaction.on_commit(announce)
     return created
 
 
