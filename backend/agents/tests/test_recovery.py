@@ -97,6 +97,7 @@ class ReconnectTests(RecoveryTestCase):
     def setUp(self):
         super().setUp()
         self.supervisor = HeldSupervisor()
+        self.addCleanup(self.supervisor.close)
         for target, replacement in (
             ("agents.runtime.service.supervisor", self.supervisor),
             ("agents.runtime.codex_cli.find_executable", lambda _name: MOCK_CODEX),
