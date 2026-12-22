@@ -3,6 +3,7 @@ import { promotionActionId } from '../promotions/state';
 import { pendingActions } from '../runtime/projection';
 import type { AgentAction, AgentNode } from '../types/canvas';
 import type { CoordinationItem } from '../types/coordination';
+import { isWaitingNotice } from '../coordination/items';
 
 export type InboxItem = AgentAction & { agent: AgentNode };
 
@@ -20,10 +21,12 @@ export function getInboxItems(agents: AgentNode[], items: CoordinationItem[] = [
 }
 
 /** What an agent asks for, which waits for the user. */
-function requestedItem({ id, kind, recipientId, requestedBy, content, createdAt }: CoordinationItem, sender: AgentNode, agents: AgentNode[]): AgentAction {
+function requestedItem(item: CoordinationItem, sender: AgentNode, agents: AgentNode[]): AgentAction {
+  const { id, kind, recipientId, requestedBy, content, createdAt } = item;
   const { name } = sender.data;
   const recipient = agents.find((agent) => agent.id === recipientId)?.data.name ?? 'another agent';
-  const title = kind === 'blocker' && requestedBy === 'relationship' ? `A cycle with ${name} stopped`
+  const title = isWaitingNotice(item) ? `${name} waits for work that may not come`
+    : kind === 'blocker' && requestedBy === 'relationship' ? `A cycle with ${name} stopped`
     : kind === 'blocker' ? `${name} is blocked`
     : !recipientId ? `${name} asks for your review`
       : kind === 'review' ? `${name} wants ${recipient} to review its work` : `${name} wants to hand off its work to ${recipient}`;

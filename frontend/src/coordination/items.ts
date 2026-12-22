@@ -67,12 +67,21 @@ export type ItemActionOption = { action: ItemAction; label: string; primary?: bo
 export function itemActions(item: CoordinationItem, recipientBusy: boolean): ItemActionOption[] {
   const { kind, status, recipientId } = item;
   if (!isOpen(item)) return [];
+  if (isWaitingNotice(item)) return [
+    { action: 'cancel', label: 'Stop waiting', title: 'Cancel the work that arrived. The agent does not start.' },
+    { action: 'complete', label: 'Start with what arrived', primary: true },
+  ];
   if (!recipientId) return [{ action: 'complete', label: 'Mark as done', primary: true }];
   if (status === 'requested') return [{ action: 'decline', label: 'Do not allow' }, { action: 'approve', label: 'Allow', primary: true }];
   const cancel: ItemActionOption = { action: 'cancel', label: 'Cancel', title: status === 'pending' ? undefined : 'Stop waiting for it. The agent keeps working until you stop it.' };
   if (status === 'pending') return kind === 'message' || recipientBusy ? [cancel] : [cancel, { action: 'deliver', label: 'Start now' }];
   const done: ItemActionOption = { action: 'complete', label: 'Mark as done' };
   return status === 'delivered' && !recipientBusy ? [cancel, { action: 'resend', label: 'Send again' }, done] : [cancel, done];
+}
+
+/** Agentango tells the user that an agent waits for work of several agents that may not come. */
+export function isWaitingNotice({ kind, requestedBy, recipientId, chainId }: CoordinationItem): boolean {
+  return kind === 'blocker' && requestedBy === 'system' && !recipientId && Boolean(chainId);
 }
 
 /** The arrows of what was sent once and is open, only the latest one of each type. A relationship

@@ -1,5 +1,5 @@
 import { Handle, Position, useConnection, useUpdateNodeInternals, useViewportStore, type NodeProps } from '@xyflow/react';
-import { ArrowRight, CircleAlert, Pause, Play } from 'lucide-react';
+import { ArrowRight, CircleAlert, Hourglass, Pause, Play } from 'lucide-react';
 import { useEffect } from 'react';
 
 import { AgentFace } from '../agents/AgentFace';
@@ -57,6 +57,12 @@ export function AgentNode({ id, data, selected }: NodeProps<AgentNodeType>) {
         <p className="agent-task" title={task}>{task}</p>
         {/* Without a task, the activity would only say again that the agent is ready. */}
         {current !== null && <p className="agent-activity">{presentActivity(data)}</p>}
+        {data.waitingFor && data.waitingFor.length > 0 && (
+          <p className="agent-waiting" title={`It starts when the work of ${data.waitingFor.join(', ')} arrives.`}>
+            <Hourglass size={12} aria-hidden="true" />
+            <span>Waiting for {data.waitingFor.join(', ')}</span>
+          </p>
+        )}
         <footer>
           <span className="agent-provider" title={[data.provider, model].filter(Boolean).join(' · ')}>
             <span className="sr-only">{data.provider}</span>

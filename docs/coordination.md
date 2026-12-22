@@ -148,6 +148,34 @@ What happens with the answer, when the turn of the last agent ends:
 - From the second round, the reviewer gets what the source was asked at first and the changes that it
   was asked for, because it can begin each review in a new conversation.
 
+## Waiting for all the work
+
+When several agents send work to the same one, each arrow starts its own turn. An agent with **Wait
+for all incoming work** (`waitForAll`, off by default) waits instead, and starts once with the work of
+all of them. Its Handoff tab offers it when two or more handoff or review arrows that are not a cycle
+point to it, or when it has it on.
+
+- **What it waits for.** In each chain, the arrows that point to it from an agent that the chain can
+  reach, following the handoff and review arrows from the agent where the chain began. A path through
+  the waiting agent itself does not count, because that work would need it to start first. Paused
+  arrows, messages and the work that a cycle sends (the way back of a handoff cycle, the reviews of a
+  review cycle) do not count, and that work goes alone, as before.
+- **Work under review.** The work of an agent whose review cycle in that chain has not said that it is
+  right does not count yet.
+- **When it starts.** One turn gets the latest work of each arrow, in one block each, and a line that
+  says that it arrived together. What a newer one of the same arrow replaces is cancelled. The agent
+  answers once, on the first one, and that answer goes to all of them, so each source gets the result.
+  A cycle that the agent closes counts its rounds as before: in the next round it waits again.
+- **When it may not come.** When the chain has trouble, an agent that got its work failed, a cycle
+  stopped, or someone rejected the work, the agent that waits sends a blocker to the user, once for
+  each chain: *Start with what arrived* starts it now, in that chain, and *Stop waiting* cancels the
+  work that arrived. The blocker goes away on its own when all the work arrives.
+- **On the canvas** its card says whose work it still waits for. *Start now* on a waiting item starts
+  it with what arrived, as for any pending item.
+
+`services/waiting.py` decides what an agent waits for, and `GET projects/{id}/waiting/` gives it to the
+canvas.
+
 ## Templates
 
 A template is a group of agents and the relationships between them, to create it again at once, in any

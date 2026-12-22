@@ -117,6 +117,9 @@
 .canvas-agent .agent-activity { margin-top: 5px; color: #746a81; font-size: 11px; }
 .canvas-agent.status-working .agent-activity { color: #147451; }
 .canvas-agent.status-blocked .agent-activity { color: #b4232a; }
+.canvas-agent .agent-waiting { display: flex; align-items: center; gap: 5px; margin-top: 5px; color: #8a5a00; font-size: 11px; }
+.canvas-agent .agent-waiting span { overflow: hidden; text-overflow: ellipsis; }
+.canvas-agent .agent-waiting svg { flex: none; }
 
 .canvas-agent-content footer {
   display: flex;
@@ -486,6 +489,9 @@ html[data-theme='dark'] .canvas-agent.status-working .agent-activity { color: #6
 
 html:not([data-theme]) .canvas-agent.status-blocked .agent-activity,
 html[data-theme='dark'] .canvas-agent.status-blocked .agent-activity { color: #f7999d; }
+
+html:not([data-theme]) .canvas-agent .agent-waiting,
+html[data-theme='dark'] .canvas-agent .agent-waiting { color: #f0c46b; }
 
 html:not([data-theme]) .canvas-agent:not(.accepts-connection) .react-flow__handle.target,
 html[data-theme='dark'] .canvas-agent:not(.accepts-connection) .react-flow__handle.target { border-color: #5e5669; background: #1f1829; }

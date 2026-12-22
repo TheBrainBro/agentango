@@ -49,6 +49,7 @@ import {
 import { CoordinationDialog } from './coordination/CoordinationDialog';
 import { keepBackspaceFromGoingBack } from './keyboard/backspace';
 import { applyItemEvent, involves, cycleState, itemEdges, itemsOfRelationship, mergeItem, parseArtifacts, relationshipEdges, showItemAction, takeBackItemAction } from './coordination/items';
+import { useWaiting, waitingFor } from './coordination/waiting';
 import type { CoordinationItem, ItemAction, Relationship } from './types/coordination';
 import { Dancer } from './brand/Dancer';
 import { Logo } from './brand/Logo';
@@ -105,7 +106,7 @@ import { RemoteRuntimeAdapter } from './runtime/RemoteRuntimeAdapter';
 import { messageSummary } from './runtime/presentation';
 import { isBusy, isSessionEnded, needsNewSession } from './runtime/session';
 import { AgentangoApi } from './api/client';
-import type { AgentGroup, ApiProvider, ProjectBootstrap, Promotion, RelationshipChange } from './api/contracts';
+import type { AgentGroup, ApiProvider, ProjectBootstrap, Promotion, RelationshipChange, TaskSettings } from './api/contracts';
 import { createTimingReporter } from './api/timing';
 import { useAgentWorkspace } from './workspace/useAgentWorkspace';
 import { useRepositoryWorktrees } from './workspace/useRepositoryWorktrees';
@@ -245,10 +246,16 @@ function App() {
         : nodes.filter((node) => node.data.project === project),
     [nodes, project],
   );
-  const canvasNodes = useMemo(
-    () => filteredNodes.map((node) => node.data.model ? { ...node, data: { ...node.data, modelName: findModel(modelsOf(node), node.data.model).name } } : node),
-    [filteredNodes, modelsOf],
-  );
+  const waiting = useWaiting(api, nodes, items, relationships);
+  const canvasNodes = useMemo(() => {
+    const names = new Map(nodes.map((node) => [node.id, { name: node.data.name }]));
+    return filteredNodes.map((node) => {
+      const modelName = node.data.model ? findModel(modelsOf(node), node.data.model).name : undefined;
+      const waits = waitingFor(waiting, node.id, names);
+      if (!modelName && waits.length === 0) return node;
+      return { ...node, data: { ...node.data, ...(modelName && { modelName }), ...(waits.length > 0 && { waitingFor: waits }) } };
+    });
+  }, [filteredNodes, modelsOf, nodes, waiting]);
   const filteredEdges = useMemo(() => {
     const visibleIds = new Set(filteredNodes.map((node) => node.id));
     return [...edges, ...relationshipEdges(relationships, items), ...itemEdges(items)].filter(
@@ -843,19 +850,19 @@ function App() {
     });
   };
 
-  const changeTaskConversations = (agentId: string, newConversationPerTask: boolean) => {
+  const changeTaskSetting = (agentId: string, setting: keyof TaskSettings, value: boolean) => {
     const target = nodes.find((node) => node.id === agentId);
     if (!target) return;
     // Only if nothing changed it again since.
-    const replace = (from: boolean, to: boolean) => changeAgentData(agentId, (data) => data.newConversationPerTask === from ? { ...data, newConversationPerTask: to } : data);
+    const replace = (from: boolean, to: boolean) => changeAgentData(agentId, (data) => (data[setting] ?? false) === from ? { ...data, [setting]: to } : data);
     setRuntimeError(null);
-    changeAgentData(agentId, (data) => ({ ...data, newConversationPerTask }));
-    void settle(() => api.changeTaskConversations(target.data.project, agentId, newConversationPerTask), {
+    changeAgentData(agentId, (data) => ({ ...data, [setting]: value }));
+    void settle(() => api.changeTaskSetting(target.data.project, agentId, { [setting]: value }), {
       refused: (error) => {
-        replace(newConversationPerTask, !newConversationPerTask);
+        replace(value, !value);
         setRuntimeError(runtimeErrorMessage(error));
       },
-      uncertain: () => reconcileAgent(target.data.project, agentId, (data, saved) => data.newConversationPerTask === newConversationPerTask ? { ...data, newConversationPerTask: saved.newConversationPerTask } : data),
+      uncertain: () => reconcileAgent(target.data.project, agentId, (data, saved) => (data[setting] ?? false) === value ? { ...data, [setting]: saved[setting] ?? false } : data),
     });
   };
 
@@ -1296,7 +1303,7 @@ function App() {
           onClose={closeInspector}
           onInstruction={submitInstruction}
           onPreferencesChange={changePreferences}
-          onTaskConversationsChange={changeTaskConversations}
+          onTaskSettingChange={changeTaskSetting}
           onRename={renameAgent}
           onStop={stopAgent}
           onNewConversation={closeConversation}

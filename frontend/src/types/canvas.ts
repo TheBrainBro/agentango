@@ -109,6 +109,10 @@ export type AgentData = {
   definition: string;
   /** Each handoff or review that it receives starts a conversation of its own. */
   newConversationPerTask?: boolean;
+  /** The work that its arrows bring in the same chain starts one turn, when all of it arrived. */
+  waitForAll?: boolean;
+  /** The names of the agents whose work it still waits for, while it waits. */
+  waitingFor?: string[];
   /** The ones of the current conversation. The others are in its history. */
   events: TimelineEntry[];
   /** The current conversation is older than its first event here, and the rest has to be loaded. */
