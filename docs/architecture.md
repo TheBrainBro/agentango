@@ -36,10 +36,14 @@ the app (`desktop/loading/`), with the problem in the URL fragment and a button 
 backend again; if the window is not in front, a native notification says so. That page stays in
 the history of the window, so the interface cancels Backspace outside text fields, which WebKit
 would take as going back. If the page shows anyway with nothing to wait for, or with an old
-problem from the history, the app opens the interface again when the backend answers. Links that
-ask for a new window (`target="_blank"`, `window.open`) open in the default browser when they are
-`http`, `https` or `mailto`; the webview ignores any other. Only the interface at that address may call the
-app, and only to send notifications (`desktop/src-tauri/capabilities/`).
+problem from the history, the app opens the interface again when the backend answers. A plain
+click does nothing on a link that asks for a new window, so in the app the interface catches clicks
+on links to other sites and opens them in the default browser (`frontend/src/desktop/links.ts`),
+and the sign-in with BrainBro opens there too. Other requests for a new window (`window.open`, the
+context menu) also open in the default browser when they are `http`, `https` or `mailto`; the
+webview ignores any other. Only the interface at that address may call the app, and only to send
+notifications and to open `http`, `https` and `mailto` addresses
+(`desktop/src-tauri/capabilities/`).
 
 Agents never inherit `AGENTANGO_DATA_DIR` or `AGENTANGO_PORT`, so an agent that runs `make dev` in
 a worktree of Agentango uses its own database.
