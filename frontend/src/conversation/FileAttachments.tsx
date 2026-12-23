@@ -1,7 +1,7 @@
 import { FileText, Paperclip, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
 
-import { addAttachments, fileSize, isImage, readableFiles } from './attachments';
+import { addAttachments, fileSize, imagePreview, isImage, readableFiles } from './attachments';
 
 type AttachmentsOptions = {
   attachments: File[];
@@ -132,9 +132,18 @@ function AttachedFile({ file, onRemove }: { file: File; onRemove: () => void }) 
 function ImagePreview({ file }: { file: File }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    const created = URL.createObjectURL(file);
-    setUrl(created);
-    return () => URL.revokeObjectURL(created);
+    let created: string | null = null;
+    let current = true;
+    // Without a small copy, the image itself is better than nothing.
+    void imagePreview(file).catch(() => file).then((preview) => {
+      if (!current) return;
+      created = URL.createObjectURL(preview);
+      setUrl(created);
+    });
+    return () => {
+      current = false;
+      if (created) URL.revokeObjectURL(created);
+    };
   }, [file]);
   return url ? <img src={url} alt={file.name} /> : null;
 }

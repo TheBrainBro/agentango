@@ -75,6 +75,32 @@ export async function sentFiles(attachments: SentAttachment[], load: typeof fetc
   }));
 }
 
+/** The shorter side of an image preview: twice the 56 pixels it shows, for Retina screens. */
+export const PREVIEW_SIZE = 112;
+
+/**
+ * A small copy of an image, for its preview before sending. WebKit, as in the desktop app, decodes a
+ * large image again when it repaints, and a full screenshot in the preview blinked at every key.
+ */
+export async function imagePreview(file: File, size = PREVIEW_SIZE): Promise<Blob> {
+  const image = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, size / Math.min(image.width, image.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('The preview could not be drawn.');
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The preview could not be drawn.'))), 'image/png');
+    });
+  } finally {
+    image.close();
+  }
+}
+
 /** A size as people read it. */
 export function fileSize(size: number): string {
   if (size < 1024) return `${size} B`;

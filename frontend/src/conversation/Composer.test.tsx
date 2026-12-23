@@ -73,7 +73,10 @@ describe('Composer with files', () => {
   beforeEach(() => {
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() }));
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 
   function renderWithImages(props: Partial<Parameters<typeof Composer>[0]> = {}) {
     const onSubmit = vi.fn();
@@ -98,6 +101,22 @@ describe('Composer with files', () => {
     await waitFor(() => expect(screen.getAllByRole('img').map((image) => image.getAttribute('alt'))).toEqual(['chosen.png', 'pasted.png', 'dropped.png']));
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith('What is wrong here?', [chosen, pasted, dropped]);
+  });
+
+  it('previews a small copy of an image and sends the image itself', async () => {
+    const small = new Blob(['small'], { type: 'image/png' });
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 3400, height: 2200, close: vi.fn() })));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(small));
+    const { input, fileInput, onSubmit } = renderWithImages();
+    const screenshot = png();
+
+    fireEvent.change(fileInput, { target: { files: [screenshot] } });
+
+    await screen.findByRole('img');
+    expect(URL.createObjectURL).toHaveBeenCalledExactlyOnceWith(small);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith('What is wrong here?', [screenshot]);
   });
 
   it('removes an image before sending', async () => {
