@@ -75,27 +75,24 @@ export async function sentFiles(attachments: SentAttachment[], load: typeof fetc
   }));
 }
 
-/** The shorter side of an image preview: twice the 56 pixels it shows, for Retina screens. */
+/** The side of an image preview: twice the 56 pixels it shows, for Retina screens. */
 export const PREVIEW_SIZE = 112;
 
 /**
- * A small copy of an image, for its preview before sending. WebKit, as in the desktop app, decodes a
- * large image again when it repaints, and a full screenshot in the preview blinked at every key.
+ * Draws the middle of an image, filling a square, as the preview of a file to send. In the desktop app
+ * WebKit leaves an <img> unpainted for a frame at every key typed in the composer, and a canvas keeps
+ * its pixels.
  */
-export async function imagePreview(file: File, size = PREVIEW_SIZE): Promise<Blob> {
+export async function drawPreview(canvas: HTMLCanvasElement, file: File, size = PREVIEW_SIZE): Promise<void> {
   const image = await createImageBitmap(file);
   try {
-    const scale = Math.min(1, size / Math.min(image.width, image.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const side = Math.min(image.width, image.height);
+    canvas.width = size;
+    canvas.height = size;
     const context = canvas.getContext('2d');
     if (!context) throw new Error('The preview could not be drawn.');
     context.imageSmoothingQuality = 'high';
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The preview could not be drawn.'))), 'image/png');
-    });
+    context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, size, size);
   } finally {
     image.close();
   }

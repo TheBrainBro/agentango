@@ -1,7 +1,7 @@
 import { FileText, Paperclip, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
 
-import { addAttachments, fileSize, imagePreview, isImage, readableFiles } from './attachments';
+import { addAttachments, fileSize, drawPreview, isImage, readableFiles } from './attachments';
 
 type AttachmentsOptions = {
   attachments: File[];
@@ -130,20 +130,25 @@ function AttachedFile({ file, onRemove }: { file: File; onRemove: () => void }) 
 }
 
 function ImagePreview({ file }: { file: File }) {
-  const [url, setUrl] = useState<string | null>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [drawn, setDrawn] = useState(true);
   useEffect(() => {
-    let created: string | null = null;
     let current = true;
-    // Without a small copy, the image itself is better than nothing.
-    void imagePreview(file).catch(() => file).then((preview) => {
-      if (!current) return;
-      created = URL.createObjectURL(preview);
-      setUrl(created);
-    });
+    if (canvas.current) void drawPreview(canvas.current, file).catch(() => current && setDrawn(false));
     return () => {
       current = false;
-      if (created) URL.revokeObjectURL(created);
     };
+  }, [file]);
+  // Where it cannot be drawn, the image itself.
+  return drawn ? <canvas ref={canvas} role="img" aria-label={file.name} /> : <ImageFile file={file} />;
+}
+
+function ImageFile({ file }: { file: File }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const created = URL.createObjectURL(file);
+    setUrl(created);
+    return () => URL.revokeObjectURL(created);
   }, [file]);
   return url ? <img src={url} alt={file.name} /> : null;
 }
