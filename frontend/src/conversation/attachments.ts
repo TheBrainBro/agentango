@@ -75,6 +75,29 @@ export async function sentFiles(attachments: SentAttachment[], load: typeof fetc
   }));
 }
 
+/** The side of an image preview: twice the 56 pixels it shows, for Retina screens. */
+export const PREVIEW_SIZE = 112;
+
+/**
+ * Draws the middle of an image, filling a square, as the preview of a file to send. In the desktop app
+ * WebKit leaves an <img> unpainted for a frame at every key typed in the composer, and a canvas keeps
+ * its pixels.
+ */
+export async function drawPreview(canvas: HTMLCanvasElement, file: File, size = PREVIEW_SIZE): Promise<void> {
+  const image = await createImageBitmap(file);
+  try {
+    const side = Math.min(image.width, image.height);
+    canvas.width = size;
+    canvas.height = size;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('The preview could not be drawn.');
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, size, size);
+  } finally {
+    image.close();
+  }
+}
+
 /** A size as people read it. */
 export function fileSize(size: number): string {
   if (size < 1024) return `${size} B`;

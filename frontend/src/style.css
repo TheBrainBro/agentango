@@ -1110,7 +1110,7 @@ html[data-theme='dark'] .composer-attach { color: #a199ac; }
   background: #f4f1f8;
 }
 
-.composer-attachment img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.composer-attachment img, .composer-attachment canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 .composer-attachment-remove {
   position: absolute;

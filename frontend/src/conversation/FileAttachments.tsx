@@ -1,7 +1,7 @@
 import { FileText, Paperclip, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
 
-import { addAttachments, fileSize, isImage, readableFiles } from './attachments';
+import { addAttachments, fileSize, drawPreview, isImage, readableFiles } from './attachments';
 
 type AttachmentsOptions = {
   attachments: File[];
@@ -130,6 +130,20 @@ function AttachedFile({ file, onRemove }: { file: File; onRemove: () => void }) 
 }
 
 function ImagePreview({ file }: { file: File }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [drawn, setDrawn] = useState(true);
+  useEffect(() => {
+    let current = true;
+    if (canvas.current) void drawPreview(canvas.current, file).catch(() => current && setDrawn(false));
+    return () => {
+      current = false;
+    };
+  }, [file]);
+  // Where it cannot be drawn, the image itself.
+  return drawn ? <canvas ref={canvas} role="img" aria-label={file.name} /> : <ImageFile file={file} />;
+}
+
+function ImageFile({ file }: { file: File }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     const created = URL.createObjectURL(file);
