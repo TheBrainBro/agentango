@@ -103,18 +103,19 @@ describe('Composer with files', () => {
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith('What is wrong here?', [chosen, pasted, dropped]);
   });
 
-  it('previews a small copy of an image and sends the image itself', async () => {
-    const small = new Blob(['small'], { type: 'image/png' });
+  it('draws the preview of an image on a canvas and sends the image itself', async () => {
+    const drawImage = vi.fn();
     vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 3400, height: 2200, close: vi.fn() })));
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
-    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(small));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D);
     const { input, fileInput, onSubmit } = renderWithImages();
     const screenshot = png();
 
     fireEvent.change(fileInput, { target: { files: [screenshot] } });
 
-    await screen.findByRole('img');
-    expect(URL.createObjectURL).toHaveBeenCalledExactlyOnceWith(small);
+    const preview = await screen.findByRole('img', { name: 'screen.png' });
+    expect(preview.tagName).toBe('CANVAS');
+    await waitFor(() => expect(drawImage).toHaveBeenCalled());
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith('What is wrong here?', [screenshot]);
   });
