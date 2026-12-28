@@ -6,6 +6,10 @@ import type { BrainBroConnection } from '../api/contracts';
 import { BrainBroPage } from './BrainBroPage';
 import type { BrainBroApi } from './useBrainBroSettings';
 
+const desktop = vi.hoisted(() => ({ inApp: vi.fn(() => false), openUrl: vi.fn(() => Promise.resolve()) }));
+vi.mock('../notifications/desktop', () => ({ inDesktopApp: desktop.inApp }));
+vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: desktop.openUrl }));
+
 const disconnected: BrainBroConnection = { connected: false, url: '', auth: null, hasToken: false, signedOut: false, updatedAt: null };
 const connected: BrainBroConnection = { connected: true, url: 'https://brain.example/api/mcp', auth: 'token', hasToken: true, signedOut: false, updatedAt: '2026-12-16T10:00:00Z' };
 const signedIn: BrainBroConnection = { ...connected, auth: 'oauth', updatedAt: '2026-12-16T11:00:00Z' };
@@ -28,6 +32,8 @@ function fakeTab() {
 }
 
 afterEach(() => {
+  desktop.inApp.mockReturnValue(false);
+  desktop.openUrl.mockClear();
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
@@ -72,6 +78,22 @@ describe('BrainBro in Settings', () => {
     expect(screen.queryByLabelText('Personal token')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
     await waitFor(() => expect(api.signInBrainbro).toHaveBeenCalledWith(connected.url));
+  });
+
+  it('signs in from the default browser in the desktop app, without leaving the app', async () => {
+    desktop.inApp.mockReturnValue(true);
+    const api = makeApi(disconnected);
+    const open = vi.spyOn(window, 'open');
+    const page = window.location.href;
+    render(<BrainBroPage api={api} />);
+
+    fireEvent.change(await screen.findByLabelText('MCP address'), { target: { value: 'https://brain.example/api/mcp' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+
+    await waitFor(() => expect(desktop.openUrl).toHaveBeenCalledWith(AUTHORIZATION_URL));
+    expect(open).not.toHaveBeenCalled();
+    expect(window.location.href).toBe(page);
+    expect(screen.getByRole('status')).toHaveTextContent('Waiting for BrainBro');
   });
 
   it('says why the sign-in could not start', async () => {

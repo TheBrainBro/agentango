@@ -48,6 +48,8 @@ import {
 } from './canvas/relationship';
 import { CoordinationDialog } from './coordination/CoordinationDialog';
 import { keepBackspaceFromGoingBack } from './keyboard/backspace';
+import { openLinksInBrowser } from './desktop/links';
+import { inDesktopApp } from './notifications/desktop';
 import { applyItemEvent, involves, cycleState, itemEdges, itemsOfRelationship, mergeItem, parseArtifacts, relationshipEdges, showItemAction, takeBackItemAction } from './coordination/items';
 import { useWaiting, waitingFor } from './coordination/waiting';
 import type { CoordinationItem, ItemAction, Relationship } from './types/coordination';
@@ -1455,6 +1457,7 @@ const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('Agentango root element was not found.');
 
 keepBackspaceFromGoingBack();
+if (inDesktopApp()) openLinksInBrowser();
 
 createRoot(rootElement).render(
   <ReactFlowProvider>

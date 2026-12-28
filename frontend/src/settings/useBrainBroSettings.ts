@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { AgentangoApi } from '../api/client';
 import type { BrainBroCheck, BrainBroConnection } from '../api/contracts';
+import { openInBrowser } from '../desktop/links';
+import { inDesktopApp } from '../notifications/desktop';
 
 export type BrainBroApi = Pick<AgentangoApi, 'brainbro' | 'saveBrainbro' | 'deleteBrainbro' | 'checkBrainbro' | 'signInBrainbro'>;
 export type BrainBroSettings = ReturnType<typeof useBrainBroSettings>;
@@ -115,12 +117,16 @@ export function useBrainBroSettings(api: BrainBroApi) {
       return;
     }
     clearMessages();
+    // The desktop app opens no tabs: the sign-in goes to the default browser.
+    const desktop = inDesktopApp();
     // Opened now, while the click still counts, or the browser blocks it.
-    const tab = window.open('', '_blank');
+    const tab = desktop ? null : window.open('', '_blank');
     setBusy(true);
     try {
       const address = await api.signInBrainbro(trimmedUrl);
-      if (tab) {
+      if (desktop) {
+        openInBrowser(address);
+      } else if (tab) {
         tab.opener = null;
         tab.location.href = address;
       } else {
