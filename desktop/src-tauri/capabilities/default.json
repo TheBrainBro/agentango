@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "The page shown while Agentango starts.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "allow-retry", "allow-page-shown"]
 }
