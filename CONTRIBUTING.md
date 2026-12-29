@@ -87,7 +87,8 @@ mock.
 - **Desktop app:** `cd desktop/src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D
   warnings && cargo test`. It needs [Rust](https://rustup.rs), so `make check` does not run it. Run
   it, and `make desktop`, when you change `desktop/`.
-- CI runs these checks on every pull request, the desktop ones on macOS. It also scans the whole Git
+- CI runs these checks on every pull request. The desktop ones run on macOS, and only when the pull
+  request changes `desktop/`, `frontend/package.json` or the CI workflow. It also scans the whole Git
   history for secrets with Gitleaks, and the Python packages for known vulnerabilities with
   `pip-audit`, also every week. CodeQL analyzes the code once the repository is public. A finding
   that is not a problem goes in `.gitleaksignore` or `.github/pip-audit/ignore.txt`, with the
