@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
 import { currentEntries, progressLabel } from '../runtime/presentation';
+import { pendingActions } from '../runtime/projection';
 import { needsNewSession } from '../runtime/session';
 import type { AgentNode, TimelineEntry } from '../types/canvas';
 import type { AgentangoApi } from '../api/client';
@@ -30,7 +31,7 @@ type AgentConversationProps = {
   onSubmit: (instruction: string, attachments?: File[]) => void;
   onResolveApproval: (approvalId: string, resolution: 'approved' | 'rejected') => void;
   onAnswersChange: (questionId: string, drafts: AnswerDraft[]) => void;
-  onResolveQuestion: (questionId: string, reply: QuestionReply) => Promise<boolean>;
+  onResolveQuestion: (questionId: string, reply: QuestionReply) => void;
   /** For a message that the agent has not received. */
   onQueuedMessage?: (entry: TimelineEntry, action: QueuedMessageAction) => void;
 };
@@ -58,8 +59,8 @@ export function AgentConversation({
   const scrollRef = useRef<HTMLDivElement>(null);
   const highlightedRef = useRef<HTMLElement & HTMLFormElement>(null);
   const followsLatest = useRef(true);
-  const approvals = agent.data.actions?.filter((action) => action.kind === 'approval' && action.resolvable) ?? [];
-  const questions = agent.data.actions?.filter((action) => action.kind === 'question') ?? [];
+  const approvals = pendingActions(agent.data).filter((action) => action.kind === 'approval' && action.resolvable);
+  const questions = pendingActions(agent.data).filter((action) => action.kind === 'question');
   const entries = currentEntries(agent.data);
   // The messages that wait go below what the agent is doing, because they come after it.
   const visibleEntries = entries.filter((entry) => entry.queue?.status !== 'queued');
@@ -131,6 +132,13 @@ export function AgentConversation({
       </div>
       <div className="conversation-dock">
         <div className="conversation-column">
+          {approvals.length > 1 && (
+            <div className="approve-all">
+              <span>{approvals.length} approvals are waiting</span>
+              {/* Only the ones on screen: a request that arrives later has its own card. */}
+              <button type="button" onClick={() => approvals.forEach(({ id }) => onResolveApproval(id, 'approved'))}>Approve all ({approvals.length})</button>
+            </div>
+          )}
           {approvals.length + questions.length > 0 && (
             <div className="pending-approvals">
               {approvals.map((approval) => (

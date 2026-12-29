@@ -2,7 +2,8 @@ import type { ContextUsage, DataOrigin, RuntimeEvent, RuntimeStatus } from '../r
 import type { AgentQuestion, ToolCall, WorkspaceMode } from '../types/canvas';
 import type { ArtifactReference, CoordinationItem, CoordinationKind, Relationship, TaskClaim } from '../types/coordination';
 
-export type ApiProject = { id: string; name: string; slug: string; status: 'active' | 'archived' };
+/** `iconUpdatedAt` is null while the project has no icon. */
+export type ApiProject = { id: string; name: string; slug: string; status: 'active' | 'archived'; iconUpdatedAt?: string | null };
 export type ApiRepository = { id: string; projectId: string; name: string; localPath: string; status: string };
 /** `reason` says why the agents of the codebase cannot have a worktree. */
 export type RepositoryWorktrees = { available: boolean; reason: string | null; currentBranch: string | null; branches: string[]; uncommittedChanges: number | null };
@@ -11,7 +12,11 @@ export type WorktreeRemoval = { available: boolean; reason: string | null; ignor
 export type ApprovalMode = 'ask' | 'auto_review';
 export type ModelOption = { id: string; name: string; description: string; reasoningEfforts: Array<{ id: string; description: string }>; approvalModes: ApprovalMode[]; older: boolean };
 export type ProviderConfiguration = { models: ModelOption[] };
-export type ApiAgent = { id: string; projectId: string; repositoryId: string | null; name: string; provider: string; model: string; reasoningEffort: string; approvalMode: ApprovalMode; workspaceMode: WorkspaceMode; baseBranch: string; branch: string; workspacePath: string; definition: string; status: 'idle' | 'active' | 'archived' };
+export type ApiAgent = { id: string; projectId: string; repositoryId: string | null; name: string; provider: string; model: string; reasoningEffort: string; approvalMode: ApprovalMode; workspaceMode: WorkspaceMode; baseBranch: string; branch: string; workspacePath: string; definition: string; newConversationPerTask: boolean; waitForAll?: boolean; status: 'idle' | 'active' | 'archived' };
+/** How an agent takes the work that its arrows bring. */
+export type TaskSettings = { newConversationPerTask?: boolean; waitForAll?: boolean };
+/** An agent that waits for more work of one chain before it starts: who sent theirs, and who not yet. */
+export type AgentWaiting = { agentId: string; chain: string; arrivedFrom: string[]; waitingFor: string[] };
 export type ApiProvider = { id: string; name: string; available: boolean; authenticated: boolean; version: string | null; reason: string | null; capabilities: Record<string, 'supported' | 'unsupported' | 'unknown'>; configuration: ProviderConfiguration };
 /** `contextUsage` is the last reading of the conversation, or null before its first one. */
 export type ApiSession = { id: string; projectId: string; agentId: string; provider: string; status: RuntimeStatus; origin: DataOrigin; contextUsage?: ContextUsage | null };
@@ -24,7 +29,16 @@ export type ApiConversation = ApiSession & { providerSessionId: string; startedA
 export type ProjectBootstrap = { project: ApiProject; repositories: ApiRepository[]; agents: ApiAgent[]; sessions: ApiSession[]; approvals: ApiApproval[]; questions: ApiQuestion[]; events: RuntimeEvent[]; coordination: CoordinationItem[]; claims: TaskClaim[]; relationships: Relationship[]; promotions?: Promotion[]; cursor: number };
 /** `problem` says why the agent that receives it could not start. The item is saved anyway. */
 export type ItemResponse = { item: CoordinationItem; problem: string | null };
-export type NewRelationship = Pick<Relationship, 'kind' | 'sourceId' | 'targetId' | 'instructions'>;
+export type NewRelationship = Pick<Relationship, 'kind' | 'sourceId' | 'targetId' | 'instructions' | 'maxRounds'>;
+export type RelationshipChange = Partial<Pick<Relationship, 'paused' | 'instructions' | 'maxRounds'>>;
+
+/** An agent of a template. Without a provider, the user chooses it each time. */
+export type TemplateAgent = { key: string; name: string; provider?: string; model?: string; reasoningEffort?: string; approvalMode?: 'ask' | 'auto_review'; newConversationPerTask?: boolean; x: number; y: number };
+export type TemplateRelationship = { source: string; target: string; kind: Relationship['kind']; instructions: string; maxRounds: number | null };
+export type AgentGroup = { agents: TemplateAgent[]; relationships: TemplateRelationship[] };
+export type NewTemplate = AgentGroup & { name: string; description: string };
+/** A group of agents to create again in any project. The ones of Agentango cannot be deleted. */
+export type Template = NewTemplate & { id: string; builtIn: boolean };
 export type NewItem = { commandId: string; kind: CoordinationKind; senderId: string; recipientId: string; content: string; artifacts: ArtifactReference[] };
 /** What a turn used, by kind of token. Null is a count that the provider did not report. */
 export type TokenCounts = { input: number | null; output: number | null; cacheRead: number | null; cacheWrite: number | null; reasoning: number | null };
@@ -120,7 +134,7 @@ export type EnvironmentGraphDraft = {
 };
 export type EnvironmentGraphSuggestion = {
   id: string;
-  source: 'template' | 'repository' | 'dotclaude';
+  source: 'template' | 'repository';
   label: string;
   description: string;
   graph: EnvironmentGraphDraft | null;
@@ -135,10 +149,19 @@ export type EnvironmentGraphSuggestion = {
  * with a personal token or by signing in with BrainBro (OAuth); `signedOut`, that the sign-in expired or was
  * disconnected in BrainBro.
  */
+/** The account of the GitHub CLI on this computer, or why it cannot be used. */
+export type GitHubAccount = { login: string | null; url: string | null; problem: { code: string; message: string } | null };
 export type BrainBroConnection = { connected: boolean; url: string; auth: 'token' | 'oauth' | null; hasToken: boolean; signedOut: boolean; updatedAt: string | null };
+/** What disconnecting BrainBro did: `revoked`, that BrainBro ended the sign-in, so it no longer lists Agentango. */
+export type BrainBroDisconnection = { revoked: boolean };
 /** The tools that BrainBro offers, and the ones that only read and run without asking. */
 export type BrainBroCheck = { tools: string[]; readOnlyTools: string[] };
 /** A collection of BrainBro. `parent` is the id of the collection it is in. */
 export type BrainBroCollection = { id: string; name: string; kind: string; parent: string | null };
 /** Whether the agents of a project use BrainBro, and in which collection. `connected` says whether BrainBro is. */
+export type KnowledgeKind = 'decision' | 'finding' | 'convention' | 'pitfall';
+/** The user, or an agent by its name. A deleted agent keeps the name it had, without its id. */
+export type KnowledgeAuthor = { kind: 'user' | 'agent'; agentId: string | null; name: string };
+export type KnowledgeEntry = { id: string; projectId: string; kind: KnowledgeKind; title: string; content: string; createdBy: KnowledgeAuthor; updatedBy: KnowledgeAuthor; createdAt: string; updatedAt: string };
+export type KnowledgeDraft = Pick<KnowledgeEntry, 'kind' | 'title' | 'content'>;
 export type ProjectMemory = { enabled: boolean; collectionId: string | null; collectionName: string | null; connected: boolean };

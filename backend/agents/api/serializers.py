@@ -10,6 +10,7 @@ from agents.models import (
     EnvironmentGraph,
     EnvironmentTransition,
     Event,
+    KnowledgeEntry,
     Message,
     Project,
     Promotion,
@@ -18,8 +19,10 @@ from agents.models import (
     Repository,
     Session,
     TaskClaim,
+    WorkspaceMode,
 )
 from agents.services.attachments import message_summary
+from agents.services.workspace import require_own_folder
 
 # Enough to recognize a conversation in a list.
 FIRST_MESSAGE_LENGTH = 200
@@ -44,11 +47,18 @@ class CleanModelSerializer(serializers.ModelSerializer):
 class ProjectSerializer(CleanModelSerializer):
     createdAt = serializers.DateTimeField(source="created_at", read_only=True)
     updatedAt = serializers.DateTimeField(source="updated_at", read_only=True)
+    # When the icon last changed, which the interface adds to its address, or None without one.
+    iconUpdatedAt = serializers.SerializerMethodField()
 
     class Meta:
         model = Project
-        fields = ("id", "name", "slug", "status", "createdAt", "updatedAt")
+        fields = ("id", "name", "slug", "status", "iconUpdatedAt", "createdAt", "updatedAt")
         read_only_fields = ("id", "createdAt", "updatedAt")
+
+    def get_iconUpdatedAt(self, project):
+        if not project.icon_media_type or project.icon_updated_at is None:
+            return None
+        return serializers.DateTimeField().to_representation(project.icon_updated_at)
 
 
 class RepositorySerializer(CleanModelSerializer):
@@ -85,6 +95,10 @@ class AgentSerializer(CleanModelSerializer):
         source="reasoning_effort", required=False, allow_blank=True
     )
     approvalMode = serializers.CharField(source="approval_mode", required=False)
+    newConversationPerTask = serializers.BooleanField(
+        source="new_conversation_per_task", required=False
+    )
+    waitForAll = serializers.BooleanField(source="wait_for_all", required=False)
     workspaceMode = serializers.CharField(source="workspace_mode", required=False)
     baseBranch = serializers.CharField(
         source="base_branch", required=False, allow_blank=True, max_length=255
@@ -108,6 +122,8 @@ class AgentSerializer(CleanModelSerializer):
             "branch",
             "workspacePath",
             "definition",
+            "newConversationPerTask",
+            "waitForAll",
             "status",
             "createdAt",
             "updatedAt",
@@ -132,7 +148,23 @@ class AgentSerializer(CleanModelSerializer):
             field in attrs and attrs[field] != getattr(self.instance, field) for field in fixed
         ):
             raise serializers.ValidationError("An agent cannot change where it works.")
+        self._require_own_folder(attrs)
         return attrs
+
+    def _require_own_folder(self, attrs):
+        instance = self.instance
+        if instance and attrs.get("repository_id", instance.repository_id) == (
+            instance.repository_id
+        ):
+            return
+        mode = attrs.get("workspace_mode", instance.workspace_mode if instance else None)
+        if (mode or WorkspaceMode.FOLDER) != WorkspaceMode.FOLDER:
+            return
+        repository_id = attrs.get("repository_id", instance.repository_id if instance else None)
+        repository = Repository.objects.for_project(self.context["project"].id).filter(
+            id=repository_id
+        )
+        require_own_folder(instance.id if instance else None, repository.first())
 
 
 class SessionSerializer(serializers.ModelSerializer):
@@ -300,6 +332,7 @@ class CoordinationItemSerializer(serializers.ModelSerializer):
     senderRequest = serializers.CharField(source="sender_request")
     senderResponse = serializers.CharField(source="sender_response")
     relationshipId = serializers.UUIDField(source="relationship_id")
+    chainId = serializers.UUIDField(source="chain")
     createdAt = serializers.DateTimeField(source="created_at")
     updatedAt = serializers.DateTimeField(source="updated_at")
 
@@ -318,6 +351,7 @@ class CoordinationItemSerializer(serializers.ModelSerializer):
             "senderRequest",
             "senderResponse",
             "relationshipId",
+            "chainId",
             "status",
             "note",
             "createdAt",
@@ -329,6 +363,7 @@ class RelationshipSerializer(serializers.ModelSerializer):
     projectId = serializers.UUIDField(source="project_id")
     sourceId = serializers.UUIDField(source="source_id")
     targetId = serializers.UUIDField(source="target_id")
+    maxRounds = serializers.IntegerField(source="max_rounds")
     createdAt = serializers.DateTimeField(source="created_at")
 
     class Meta:
@@ -340,9 +375,47 @@ class RelationshipSerializer(serializers.ModelSerializer):
             "sourceId",
             "targetId",
             "instructions",
+            "maxRounds",
             "paused",
             "createdAt",
         )
+
+
+class KnowledgeEntrySerializer(serializers.ModelSerializer):
+    projectId = serializers.UUIDField(source="project_id")
+    createdBy = serializers.SerializerMethodField()
+    updatedBy = serializers.SerializerMethodField()
+    createdAt = serializers.DateTimeField(source="created_at")
+    updatedAt = serializers.DateTimeField(source="updated_at")
+
+    class Meta:
+        model = KnowledgeEntry
+        fields = (
+            "id",
+            "projectId",
+            "kind",
+            "title",
+            "content",
+            "createdBy",
+            "updatedBy",
+            "createdAt",
+            "updatedAt",
+        )
+
+    def get_createdBy(self, entry):
+        return _knowledge_author(entry.created_by, entry.created_by_agent, entry.created_by_name)
+
+    def get_updatedBy(self, entry):
+        return _knowledge_author(entry.updated_by, entry.updated_by_agent, entry.updated_by_name)
+
+
+def _knowledge_author(by, agent, name):
+    """The agent by its name of now. A deleted one keeps the name it had when it wrote."""
+    return {
+        "kind": by,
+        "agentId": str(agent.id) if agent else None,
+        "name": agent.name if agent else name,
+    }
 
 
 class TaskClaimSerializer(serializers.ModelSerializer):

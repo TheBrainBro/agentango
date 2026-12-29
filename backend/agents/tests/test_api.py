@@ -408,6 +408,22 @@ class LocalApiTests(TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()["error"]["code"], "not_found")
 
+    def test_agent_can_be_renamed_while_it_works_but_not_to_a_taken_name(self):
+        path = f"/api/v1/projects/{self.project.id}/agents/{self.agent.id}/"
+        other = Agent.objects.create(project=self.project, name="Reviewer", provider="codex")
+
+        renamed = self.mutate("patch", path, {"name": "  Dev 2  "})
+        taken = self.mutate("patch", path, {"name": other.name})
+
+        self.assertEqual(renamed.status_code, 200)
+        self.assertEqual(renamed.json()["name"], "Dev 2")
+        self.assertEqual(taken.status_code, 422)
+        self.assertEqual(
+            taken.json()["error"]["message"], "Another agent in this project is called Reviewer."
+        )
+        self.agent.refresh_from_db()
+        self.assertEqual(self.agent.name, "Dev 2")
+
     def test_agent_can_be_archived_after_its_session_finishes(self):
         self.session.status = "completed"
         self.session.ended_at = timezone.now()

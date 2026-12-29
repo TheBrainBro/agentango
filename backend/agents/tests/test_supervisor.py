@@ -8,8 +8,21 @@ from agents.runtime.supervisor import RuntimeSupervisor
 
 
 class RuntimeSupervisorTests(SimpleTestCase):
+    def test_closing_releases_the_loop_and_its_thread(self):
+        supervisor = RuntimeSupervisor()
+        provider = SimpleNamespace(session_id="1", finished=False)
+
+        async def answer():
+            return "done"
+
+        self.assertEqual(supervisor.submit(provider, answer()).result(timeout=2), "done")
+        supervisor.close()
+        self.assertTrue(supervisor._loop.is_closed())
+        self.assertFalse(supervisor._thread.is_alive())
+
     def test_a_provider_starts_before_any_other_command_can_use_it(self):
         supervisor = RuntimeSupervisor()
+        self.addCleanup(supervisor.close)
         provider = SimpleNamespace(session_id="1", finished=False)
         submitted = []
 
@@ -26,6 +39,7 @@ class RuntimeSupervisorTests(SimpleTestCase):
 
     def test_a_request_can_wait_for_a_provider_that_writes_to_the_database(self):
         supervisor = RuntimeSupervisor()
+        self.addCleanup(supervisor.close)
         provider = SimpleNamespace(session_id="1", finished=False)
 
         async def close():

@@ -25,6 +25,8 @@ class CoordinationStatus(models.TextChoices):
     DELIVERED = "delivered", "Delivered"
     ACCEPTED = "accepted", "Accepted"
     COMPLETED = "completed", "Completed"
+    # The agent that received it did it, and the work is not right yet.
+    NEEDS_CHANGES = "needs_changes", "Needs changes"
     # By the agent that received it.
     REJECTED = "rejected", "Rejected"
     # By the user, before any agent received it.
@@ -84,9 +86,11 @@ class CoordinationItem(models.Model):
         null=True,
         blank=True,
     )
-    # The work that began with one message of the user. Each relationship sends one item in it at
-    # most, so a cycle of relationships ends.
+    # The work that began with one message of the user. Each relationship sends one item in each
+    # round of it at most, so a cycle of relationships ends.
     chain = models.UUIDField(null=True, blank=True)
+    # It grows each time the work goes back to be changed.
+    round = models.PositiveSmallIntegerField(default=1)
     created_at = models.DateTimeField()
     updated_at = models.DateTimeField()
     objects = ProjectScopedManager()
@@ -126,6 +130,7 @@ class Relationship(models.Model):
     recorded as any other item."""
 
     KINDS = (CoordinationKind.MESSAGE, CoordinationKind.HANDOFF, CoordinationKind.REVIEW)
+    MAX_ROUNDS = 10
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="relationships")
@@ -134,6 +139,10 @@ class Relationship(models.Model):
     target = models.ForeignKey(Agent, on_delete=models.CASCADE, related_name="incoming")
     # What the user asks the target to do each time.
     instructions = models.TextField()
+    # With it, the relationship is a cycle, and this is how many times it sends in one chain at
+    # most. A review goes back to its source while the reviewer asks for changes. A handoff only
+    # goes when its source asks for changes in the work that it received.
+    max_rounds = models.PositiveSmallIntegerField(null=True, blank=True)
     paused = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -159,6 +168,11 @@ class Relationship(models.Model):
             raise ValidationError({"target": "The agent must belong to this project."})
         if self.source_id and self.source_id == self.target_id:
             raise ValidationError({"target": "An agent cannot relate to itself."})
+        if self.max_rounds is not None:
+            if self.kind == CoordinationKind.MESSAGE:
+                raise ValidationError({"max_rounds": "A message starts no work to repeat."})
+            if not 1 <= self.max_rounds <= self.MAX_ROUNDS:
+                raise ValidationError({"max_rounds": f"Choose from 1 to {self.MAX_ROUNDS} rounds."})
 
 
 class Artifact(models.Model):

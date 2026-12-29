@@ -5,6 +5,8 @@ import type { DiscardReason } from '../runtime/contract';
 import type { QuestionRecord, TimelineEntry, ToolKind, ToolResult } from '../types/canvas';
 import { itemText } from '../coordination/items';
 import { SenderTurn } from '../coordination/SenderTurn';
+import { FileChip } from './FileAttachments';
+import { isImage } from './attachments';
 import { Markdown } from './Markdown';
 import { toolIcons } from './toolIcons';
 
@@ -34,13 +36,30 @@ export function TimelineItem({ entry, onEdit, onRemove }: { entry: TimelineEntry
       </li>
     );
   }
+  if (entry.type === 'user' && entry.sending) {
+    const unconfirmed = entry.sending.status === 'unconfirmed';
+    return (
+      <li className={`timeline-entry is-user is-sending ${unconfirmed ? 'is-unconfirmed' : ''}`}>
+        <div className="user-message">
+          <span className="sr-only">{label}: </span>
+          {entry.content && <p>{entry.content}</p>}
+          {/* Shown as sent: only a message that takes long says so. */}
+          {unconfirmed && (
+            <div className="queued-note" role="status">
+              <span title="Agentango has not confirmed this message yet. It can still arrive.">Not confirmed yet</span>
+            </div>
+          )}
+        </div>
+      </li>
+    );
+  }
   if (entry.type === 'user' && entry.queue) {
     const { queue } = entry;
     return (
       <li className={`timeline-entry is-user is-${queue.status}`}>
         <div className="user-message">
           <span className="sr-only">{label}: </span>
-          {entry.attachments?.length ? <SentImages entry={entry} /> : null}
+          {entry.attachments?.length ? <SentFiles entry={entry} /> : null}
           {entry.content && <p>{entry.content}</p>}
           <div className="queued-note">
             <span>{queue.status === 'queued' ? 'Waiting for the agent to finish' : discardNotes[queue.reason]}</span>
@@ -57,8 +76,8 @@ export function TimelineItem({ entry, onEdit, onRemove }: { entry: TimelineEntry
       <li className="timeline-entry is-user">
         <div className="user-message">
           <span className="sr-only">{label}: </span>
-          <SentImages entry={entry} />
-          {/* A message can be only images. */}
+          <SentFiles entry={entry} />
+          {/* A message can be only files. */}
           {entry.content && <p>{entry.content}</p>}
         </div>
       </li>
@@ -93,11 +112,15 @@ const discardNotes: Record<DiscardReason, string> = {
   restarted: 'Not sent: Agentango restarted',
 };
 
-function SentImages({ entry }: { entry: TimelineEntry }) {
+function SentFiles({ entry }: { entry: TimelineEntry }) {
   return (
-    <ul className="message-images" aria-label="Attached images">
-      {entry.attachments?.map((image) => (
-        <li key={image.id}><a href={image.url} target="_blank" rel="noreferrer" title={image.name}><img src={image.url} alt={image.name} loading="lazy" /></a></li>
+    <ul className="message-images" aria-label="Attached files">
+      {entry.attachments?.map((attachment) => (
+        <li key={attachment.id}>
+          {isImage(attachment)
+            ? <a href={attachment.url} target="_blank" rel="noreferrer" title={attachment.name}><img src={attachment.url} alt={attachment.name} loading="lazy" /></a>
+            : <a className="message-file" href={attachment.url} download={attachment.name} title={`Download ${attachment.name}`}><FileChip name={attachment.name} size={attachment.size} /></a>}
+        </li>
       ))}
     </ul>
   );

@@ -6,11 +6,17 @@ import {
   type XYPosition,
 } from '@xyflow/react';
 import {
+  AlignHorizontalDistributeCenter,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  AlignVerticalDistributeCenter,
   Bot,
   ChevronDown,
+  BookmarkPlus,
   FolderPlus,
+  LayoutTemplate,
   Plus,
-  Settings,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -20,12 +26,20 @@ import '@fontsource-variable/inter';
 import '@xyflow/react/dist/style.css';
 import './style.css';
 
+import { AboutDialog } from './about/AboutDialog';
 import { AgentCanvas, type CanvasContextMenu as ContextMenu } from './canvas/AgentCanvas';
+import { alignAgents, distributeAgents } from './canvas/arrange';
 import { LastingRelationshipDetails } from './canvas/LastingRelationshipDetails';
 import { RelationshipDetails } from './canvas/RelationshipDetails';
-import { defaultViewport, loadLocalCanvas, saveLocalCanvas } from './canvas/localStorage';
+import { SaveTemplateDialog } from './templates/SaveTemplateDialog';
+import { TemplateDialog } from './templates/TemplateDialog';
+import { cameraOn, freePlace, groupBounds } from './templates/group';
+import { loadLocalCanvas, saveLocalCanvas, type CanvasViewports } from './canvas/localStorage';
 import { RelationshipDialog } from './canvas/RelationshipDialog';
+import { useSnapToGrid } from './canvas/useSnapToGrid';
 import {
+  afterRelationshipCreated,
+  canCycle,
   canRepeat,
   createRelationshipEdge,
   emptyRelationshipDraft,
@@ -33,8 +47,12 @@ import {
   type RelationshipDraft,
 } from './canvas/relationship';
 import { CoordinationDialog } from './coordination/CoordinationDialog';
-import { applyClaimEvent, applyItemEvent, involves, itemEdges, itemsOfRelationship, mergeItem, parseArtifacts, relationshipEdges } from './coordination/items';
-import type { CoordinationItem, ItemAction, Relationship, TaskClaim } from './types/coordination';
+import { keepBackspaceFromGoingBack } from './keyboard/backspace';
+import { openLinksInBrowser } from './desktop/links';
+import { inDesktopApp } from './notifications/desktop';
+import { applyItemEvent, involves, cycleState, itemEdges, itemsOfRelationship, mergeItem, parseArtifacts, relationshipEdges, showItemAction, takeBackItemAction } from './coordination/items';
+import { useWaiting, waitingFor } from './coordination/waiting';
+import type { CoordinationItem, ItemAction, Relationship } from './types/coordination';
 import { Dancer } from './brand/Dancer';
 import { Logo } from './brand/Logo';
 import { AgentCreationDialog } from './agents/AgentCreationDialog';
@@ -61,33 +79,47 @@ import {
   initialInspectorState,
   inspectorReducer,
 } from './inspector/state';
-import { playAttentionSound, unlockSound } from './notifications/sound';
+import { loadPreferences, savePreferences } from './notifications/preferences';
 import { useAttentionSound } from './notifications/useAttentionSound';
+import { useDesktopNotifications } from './notifications/useDesktopNotifications';
 import { loadStoredValue } from './storage';
 import { loadNavigationState, saveNavigationState } from './navigation/storage';
 import { MenuButton, type MenuItem } from './menu/Menu';
+import { KnowledgeDialog } from './knowledge/KnowledgeDialog';
 import { ProjectDialog, ProjectEditDialog, type ProjectDraft } from './projects/ProjectDialog';
+import { summarizeActivity } from './projects/activity';
 import { ALL_PROJECTS, ProjectList } from './projects/ProjectList';
 import { loadProjectOrder, saveProjectOrder, sortProjects } from './projects/order';
 import { normalizeTheme, type Theme } from './theme';
-import type { AgentEdge, AgentNode, AgentWorkspace, TimelineEntry } from './types/canvas';
+import type { AgentAction, AgentEdge, AgentNode, AgentWorkspace, TimelineEntry } from './types/canvas';
 import { nodeFromApi, nodesFromBootstrap } from './runtime/bootstrap';
-import { applyReopenedSession, applyRuntimeEvent, applyStartedSession } from './runtime/projection';
+import { addSendingMessage, applyReopenedSession, applyRuntimeEvent, applyStartedSession, dropSendingMessage, markApplying, markMessageUnconfirmed, removeAction, settleAction, showSessionStatus, UNCONFIRMED_AFTER_MS } from './runtime/projection';
+import { askAgain, isRefusal, sendWasRefused, settle, UNCERTAIN_ANSWER_MESSAGE, UNCERTAIN_CHANGE_MESSAGE, UNCERTAIN_SEND_MESSAGE } from './runtime/sending';
+import { agentRemains, putBack, removedAgent, type RemovedAgent } from './agents/removal';
 import { useMissingHistory } from './runtime/useMissingHistory';
 import { PreferenceChanges } from './runtime/PreferenceChanges';
+import { SessionClosings } from './runtime/closings';
 import { isReady, selectedAfterCheck } from './agents/providers';
 import { useProviders } from './agents/useProviders';
-import { findModel, preferencesOf, type AgentPreferences } from './preferences/preferences';
+import { findModel, newAgentPreferences, preferencesOf, withModel, type AgentPreferences } from './preferences/preferences';
+import { loadDefaultApprovals, useDefaultApprovals } from './preferences/useDefaultApprovals';
+import type { RuntimeStatus } from './runtime/contract';
 import { RemoteRuntimeAdapter } from './runtime/RemoteRuntimeAdapter';
 import { messageSummary } from './runtime/presentation';
-import { isBusy, needsNewSession } from './runtime/session';
+import { isBusy, isSessionEnded, needsNewSession } from './runtime/session';
 import { AgentangoApi } from './api/client';
-import type { ApiProvider, ProjectBootstrap, Promotion } from './api/contracts';
+import type { AgentGroup, ApiProvider, ProjectBootstrap, Promotion, RelationshipChange, TaskSettings } from './api/contracts';
+import { createTimingReporter } from './api/timing';
 import { useAgentWorkspace } from './workspace/useAgentWorkspace';
 import { useRepositoryWorktrees } from './workspace/useRepositoryWorktrees';
 import { keptWorktree } from './workspace/text';
 import { DeleteAgentDialog } from './agents/DeleteAgentDialog';
-import { SettingsDialog } from './settings/SettingsDialog';
+import { ConfirmDialog } from './dialogs/ConfirmDialog';
+import { AppMenu } from './settings/AppMenu';
+import { SettingsDialog, type SettingsPage } from './settings/SettingsDialog';
+import { Tour } from './tour/Tour';
+import { tourSteps } from './tour/steps';
+import { useTour } from './tour/useTour';
 
 const views = ['Inbox', 'Canvas', 'Focus', 'Usage'] as const;
 type View = (typeof views)[number];
@@ -96,11 +128,9 @@ function App() {
   const [nodes, setNodes] = useState<AgentNode[]>([]);
   const [edges, setEdges] = useState<AgentEdge[]>([]);
   const [items, setItems] = useState<CoordinationItem[]>([]);
-  const [claims, setClaims] = useState<TaskClaim[]>([]);
   const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [relationships, setRelationships] = useState<Relationship[]>([]);
-  const [changingRelationship, setChangingRelationship] = useState(false);
-  const [viewport, setViewport] = useState(defaultViewport);
+  const [viewports, setViewports] = useState<CanvasViewports>({});
   const [selected, setSelected] = useState<string | null>(initialNavigation.selectedAgentId);
   const [selectedAction, setSelectedAction] = useState<string | null>(initialNavigation.selectedActionId);
   const [view, setView] = useState<View>(initialNavigation.view);
@@ -116,24 +146,37 @@ function App() {
   const [creating, setCreating] = useState(false);
   const [creatingProject, setCreatingProject] = useState(false);
   const [editingProject, setEditingProject] = useState<string | null>(null);
+  const [knowledgeProject, setKnowledgeProject] = useState<string | null>(null);
+  const [knowledgeRevision, setKnowledgeRevision] = useState(0);
   const [projectOrder, setProjectOrder] = useState(loadProjectOrder);
   const [creationDraft, setCreationDraft] = useState<AgentDraft>(emptyAgentDraft);
   const [creationPosition, setCreationPosition] = useState<XYPosition | null>(null);
-  const [creationMode, setCreationMode] = useState<'toolbar' | 'canvas'>('toolbar');
-  const [settings, setSettings] = useState(false);
-  const [sound, setSound] = useState(loadStoredValue('agentango.sound', false));
+  const [creationMode, setCreationMode] = useState<'toolbar' | 'canvas' | 'connection'>('toolbar');
+  /** The agent whose connection was dropped on empty canvas, to connect it to the one being created. */
+  const [connectingFrom, setConnectingFrom] = useState<string | null>(null);
+  /** Where the group of a template goes. Without a position, where there is place. */
+  const [templating, setTemplating] = useState<{ projectId: string; position: XYPosition | null } | null>(null);
+  const [submittingTemplate, setSubmittingTemplate] = useState(false);
+  const [templateError, setTemplateError] = useState<string | null>(null);
+  /** The agents that are being saved as a template. */
+  const [savingTemplate, setSavingTemplate] = useState<string[] | null>(null);
+  const [settings, setSettings] = useState<SettingsPage | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [notifications, setNotifications] = useState(() => loadPreferences());
   const [theme, setTheme] = useState<Theme>(() =>
     normalizeTheme(loadStoredValue<unknown>('agentango.theme', 'dark')),
   );
+  const [snap, setSnap] = useSnapToGrid();
+  const [defaultApprovals, setDefaultApprovals] = useDefaultApprovals();
   const [edgeInfo, setEdgeInfo] = useState<AgentEdge | null>(null);
   const [pendingConnection, setPendingConnection] = useState<Connection | null>(null);
   const [relationshipDraft, setRelationshipDraft] = useState<RelationshipDraft>(emptyRelationshipDraft);
   const [relationshipError, setRelationshipError] = useState<string | null>(null);
-  const [sendingRelationship, setSendingRelationship] = useState(false);
   const [relationshipNotice, setRelationshipNotice] = useState<string | null>(null);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [deletingAgent, setDeletingAgent] = useState<string | null>(null);
+  const [deletingProject, setDeletingProject] = useState<{ id: string; kept: string[] } | null>(null);
   const [creationError, setCreationError] = useState<string | null>(null);
   const [submittingAgent, setSubmittingAgent] = useState(false);
   const [providersError, setProvidersError] = useState<string | null>(null);
@@ -143,8 +186,12 @@ function App() {
   const runtime = useMemo(() => new RemoteRuntimeAdapter(api, setRuntimeError), [api]);
   const flow = useReactFlow();
   const preferenceChanges = useMemo(() => new PreferenceChanges<AgentPreferences>(), []);
+  const closings = useMemo(() => new SessionClosings(UNCONFIRMED_AFTER_MS), []);
   // Agents whose new session is still being created: the node does not have it yet.
   const startingAgents = useRef(new Set<string>());
+  // The connection whose dialog is open now, for a send that the backend refuses later.
+  const openConnection = useRef<Connection | null>(null);
+  useEffect(() => { openConnection.current = pendingConnection; }, [pendingConnection]);
   const creatingAgent = useRef(false);
 
   // New agent can be open since before the providers were known.
@@ -152,7 +199,10 @@ function App() {
     setProvidersError(null);
     setCreationDraft((current) => {
       const provider = selectedAfterCheck(current.provider, usable, after) as AgentDraft['provider'];
-      return provider === current.provider ? current : { ...current, provider, model: '', reasoningEffort: '', approvalMode: 'ask' };
+      const models = after.find((item) => item.name === provider)?.configuration.models ?? [];
+      if (provider !== current.provider) return { ...current, provider, ...newAgentPreferences(models, loadDefaultApprovals()) };
+      // The default was chosen before knowing whether the model has it.
+      return { ...current, approvalMode: withModel(current, models, current.model).approvalMode };
     });
   }, []);
   const showHistoryError = useCallback((error: unknown) => setRuntimeError(runtimeErrorMessage(error)), []);
@@ -163,6 +213,8 @@ function App() {
   const onboarding = localLoaded && localBootstraps.length === 0;
   // The onboarding checks the providers itself, and shows its own error.
   const notice = runtimeError ?? (onboarding ? null : providersError);
+  // After the setup of new users, and on the first visit of everyone else.
+  const tour = useTour(localLoaded && !onboarding);
 
   const agentToDelete = nodes.find((node) => node.id === deletingAgent);
   const selectedAgent = nodes.find((node) => node.id === selected);
@@ -172,8 +224,10 @@ function App() {
     : null;
   const projects = useMemo(() => sortProjects(localBootstraps.map((item) => item.project), projectOrder), [localBootstraps, projectOrder]);
   const busyProjects = new Set(nodes.filter((node) => isBusy(node.data)).map((node) => node.data.project));
+  const projectActivity = summarizeActivity(nodes.map((node) => node.data));
   const editedProject = localBootstraps.find((item) => item.project.id === editingProject);
   const projectLabels = new Map(projects.map((item) => [item.id, item.name]));
+  const projectIcons = useMemo(() => new Map(projects.map((item) => [item.id, item.iconUpdatedAt])), [projects]);
   // One stream for all of them, opened again when a project is created or deleted.
   const streamedProjects = localBootstraps.map((item) => item.project.id).sort();
   const projectSubscriptionKey = streamedProjects.join('\u0000');
@@ -194,26 +248,35 @@ function App() {
         : nodes.filter((node) => node.data.project === project),
     [nodes, project],
   );
-  const canvasNodes = useMemo(
-    () => filteredNodes.map((node) => node.data.model ? { ...node, data: { ...node.data, modelName: findModel(modelsOf(node), node.data.model).name } } : node),
-    [filteredNodes, modelsOf],
-  );
+  const waiting = useWaiting(api, nodes, items, relationships);
+  const canvasNodes = useMemo(() => {
+    const names = new Map(nodes.map((node) => [node.id, { name: node.data.name }]));
+    return filteredNodes.map((node) => {
+      const modelName = node.data.model ? findModel(modelsOf(node), node.data.model).name : undefined;
+      const waits = waitingFor(waiting, node.id, names);
+      if (!modelName && waits.length === 0) return node;
+      return { ...node, data: { ...node.data, ...(modelName && { modelName }), ...(waits.length > 0 && { waitingFor: waits }) } };
+    });
+  }, [filteredNodes, modelsOf, nodes, waiting]);
   const filteredEdges = useMemo(() => {
     const visibleIds = new Set(filteredNodes.map((node) => node.id));
-    return [...edges, ...relationshipEdges(relationships), ...itemEdges(items)].filter(
+    return [...edges, ...relationshipEdges(relationships, items), ...itemEdges(items)].filter(
       (edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target),
     );
   }, [edges, filteredNodes, items, relationships]);
   const agentSummaries = useMemo(() => new Map(nodes.map((node) => [node.id, { name: node.data.name, busy: isBusy(node.data) }])), [nodes]);
   // From every project, so nothing is missed while another project is selected.
   const inboxItems = useMemo(() => getInboxItems(nodes, items, promotions), [items, nodes, promotions]);
-  useAttentionSound(inboxItems, { enabled: sound, loaded: localLoaded });
+  useAttentionSound(inboxItems, { preferences: notifications, loaded: localLoaded });
+  useDesktopNotifications(inboxItems, { preferences: notifications, loaded: localLoaded });
   const focusAgent = selectFocusAgent(filteredNodes, selected);
 
   const showWorkspace = useCallback((agentId: string, workspace: AgentWorkspace) => {
     setNodes((current) => current.map((node) => node.id === agentId ? { ...node, data: { ...node.data, workspace } } : node));
   }, []);
-  useAgentWorkspace(api, agent ?? (view === 'Focus' ? focusAgent : undefined), showWorkspace);
+  // Git moved the worktree of an agent: whatever agent is open asks again.
+  const [workspaceRevision, setWorkspaceRevision] = useState(0);
+  useAgentWorkspace(api, agent ?? (view === 'Focus' ? focusAgent : undefined), showWorkspace, workspaceRevision);
 
   useMissingHistory(api, nodes, setNodes, showHistoryError);
 
@@ -226,10 +289,9 @@ function App() {
       setNodes(localCanvas.nodes);
       setEdges(localCanvas.edges);
       setItems(bootstraps.flatMap((bootstrap) => bootstrap.coordination));
-      setClaims(bootstraps.flatMap((bootstrap) => bootstrap.claims));
       setPromotions(bootstraps.flatMap((bootstrap) => bootstrap.promotions ?? []));
       setRelationships(bootstraps.flatMap((bootstrap) => bootstrap.relationships ?? []));
-      setViewport(localCanvas.viewport);
+      setViewports(localCanvas.viewports);
       setLocalLoaded(true);
       setProject((current) => current === ALL_PROJECTS || availableProjects.some((item) => item.id === current) ? current : ALL_PROJECTS);
       for (const bootstrap of bootstraps) {
@@ -245,6 +307,16 @@ function App() {
     return () => { active = false; };
   }, [loadLocalData]);
 
+  // The tour walks over the canvas, so it starts there, with nothing open on top.
+  useEffect(() => {
+    if (!tour.open) return;
+    setView('Canvas');
+    setInspectorOpen(false);
+    setSettings(null);
+    setAboutOpen(false);
+    setMenu(null);
+  }, [tour.open]);
+
   const completeOnboarding = async () => {
     setRuntimeError(null);
     void checkProviders();
@@ -253,22 +325,26 @@ function App() {
 
   useEffect(() => {
     if (!localLoaded || streamedProjects.length === 0) return;
+    const measure = createTimingReporter((samples) => api.reportTiming(samples));
     return runtime.subscribe(streamedProjects, (event) => {
+      measure(event);
+      closings.follow(event);
       setNodes((current) => applyRuntimeEvent(current, event));
       setItems((current) => applyItemEvent(current, event));
-      setClaims((current) => applyClaimEvent(current, event));
       setPromotions((current) => applyPromotionEvent(current, event));
       if (event.type === 'usage.reported' || event.type === 'rate_limit.reported') setUsageRevision((value) => value + 1);
+      if (event.type === 'workspace.changed') setWorkspaceRevision((value) => value + 1);
+      if (event.type.startsWith('knowledge.')) setKnowledgeRevision((value) => value + 1);
     });
-  }, [projectSubscriptionKey, runtime]);
+  }, [closings, projectSubscriptionKey, runtime]);
 
   useEffect(() => {
-    if (localLoaded) saveLocalCanvas(nodes, edges, viewport);
-  }, [edges, localLoaded, nodes, viewport]);
+    if (localLoaded) saveLocalCanvas(nodes, edges, viewports);
+  }, [edges, localLoaded, nodes, viewports]);
 
   useEffect(() => {
-    localStorage.setItem('agentango.sound', JSON.stringify(sound));
-  }, [sound]);
+    savePreferences(notifications);
+  }, [notifications]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -319,7 +395,7 @@ function App() {
     // Without an answer yet, the backend says if there cannot be a worktree.
     const ownWorktree = draft.ownWorktree && worktrees?.available !== false;
     const position = creationPosition ?? flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
-    void api.createAgent(bootstrap.project.id, { repositoryId: repository.id, name: draft.name.trim(), provider: draft.provider, model: draft.model, reasoningEffort: draft.reasoningEffort, approvalMode: draft.approvalMode, workspaceMode: ownWorktree ? 'worktree' : 'folder', baseBranch: ownWorktree ? draft.baseBranch || (worktrees?.currentBranch ?? '') : '', definition: draft.instruction.trim() })
+    void api.createAgent(bootstrap.project.id, { repositoryId: repository.id, name: draft.name.trim(), provider: draft.provider, model: draft.model, reasoningEffort: draft.reasoningEffort, approvalMode: draft.approvalMode, workspaceMode: ownWorktree ? 'worktree' : 'folder', baseBranch: ownWorktree ? draft.baseBranch || (worktrees?.currentBranch ?? '') : '', definition: draft.instruction.trim(), newConversationPerTask: draft.newConversationPerTask })
       .finally(() => {
         creatingAgent.current = false;
         setSubmittingAgent(false);
@@ -331,6 +407,13 @@ function App() {
         setMenu(null);
         setCreationDraft(emptyAgentDraft);
         setCreationPosition(null);
+        setConnectingFrom(null);
+        if (connectingFrom && nodes.some((node) => node.id === connectingFrom)) {
+          setRelationshipNotice(null);
+          setRelationshipError(null);
+          setRelationshipDraft(emptyRelationshipDraft);
+          setPendingConnection({ source: connectingFrom, target: created.id, sourceHandle: null, targetHandle: null });
+        }
         // Stay in the project on screen when the agent belongs to it.
         setProject((current) => current === bootstrap.project.id ? current : ALL_PROJECTS);
         openAgent(created.id);
@@ -347,19 +430,27 @@ function App() {
       .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
   };
 
-  const openCreation = (mode: 'toolbar' | 'canvas', position: XYPosition, projectId = project) => {
+  const openCreation = (mode: 'toolbar' | 'canvas' | 'connection', position: XYPosition, projectId = project, sourceId: string | null = null) => {
     const initialProject = localBootstraps.find((item) => item.project.id === projectId) ?? localBootstraps.find((item) => item.project.id === projects[0]?.id);
+    const provider = providers.find(isReady);
     setCreationDraft({
       ...emptyAgentDraft,
+      ...newAgentPreferences(provider?.configuration.models ?? [], defaultApprovals),
       project: initialProject?.project.name ?? '',
       repository: initialProject?.repositories[0]?.name ?? '',
-      provider: (providers.find(isReady)?.name ?? 'Claude Code') as AgentDraft['provider'],
+      provider: (provider?.name ?? 'Claude Code') as AgentDraft['provider'],
     });
     setCreationError(null);
     setCreationMode(mode);
     setCreationPosition(position);
+    setConnectingFrom(sourceId);
     setMenu(null);
     setCreating(true);
+  };
+
+  const createConnectedAgent = (sourceId: string, position: XYPosition) => {
+    const source = nodes.find((node) => node.id === sourceId);
+    if (source) openCreation('connection', position, source.data.project, sourceId);
   };
 
   const createAgentInView = () => openCreation('toolbar', flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }));
@@ -381,7 +472,6 @@ function App() {
     runtime.setCursor(created.id, bootstrap.cursor);
     setLocalBootstraps((current) => [...current, bootstrap]);
     setItems((current) => [...current, ...bootstrap.coordination]);
-    setClaims((current) => [...current, ...bootstrap.claims]);
     setPromotions((current) => [...current, ...(bootstrap.promotions ?? [])]);
     setProject(created.id);
     setSelectedAction(null);
@@ -393,6 +483,8 @@ function App() {
   };
 
   const closeProjectEdition = useCallback(() => setEditingProject(null), []);
+  const closeKnowledge = useCallback(() => setKnowledgeProject(null), []);
+  const knowledgeOf = projects.find((item) => item.id === knowledgeProject);
 
   const saveProject = async (projectId: string, draft: ProjectDraft) => {
     const { localPath, ...names } = draft;
@@ -429,24 +521,58 @@ function App() {
     return talking && repositories.length > 0 ? 'To change the folder, close the conversations of its agents first, with New conversation.' : undefined;
   };
 
-  const deleteProject = async (projectId: string) => {
-    const name = projectLabels.get(projectId);
+  const askProjectDeletion = async (projectId: string) => {
     const agents = nodes.filter((node) => node.data.project === projectId);
-    const loss = agents.length === 0 ? '' : agents.length === 1 ? ', its agent and all of its history' : `, its ${agents.length} agents and all of their history`;
     const kept = (await Promise.all(agents.map(currentWorkspace))).map(keptWorktree).filter((text) => text !== null);
-    if (!window.confirm([`Delete ${name}${loss} permanently? Your folder and your code are not touched. This cannot be undone.`, ...kept].join('\n\n'))) return;
+    setDeletingProject({ id: projectId, kept });
+  };
+
+  const projectDeletionSummary = (projectId: string) => {
+    const agents = nodes.filter((node) => node.data.project === projectId).length;
+    const loss = agents === 0 ? '' : agents === 1 ? 'Its agent and all of its history go too. ' : `Its ${agents} agents and all of their history go too. `;
+    return `${loss}Your folder and your code are not touched. This cannot be undone.`;
+  };
+
+  const closeProjectDeletion = useCallback(() => setDeletingProject(null), []);
+
+  const deleteProject = (projectId: string) => {
+    setDeletingProject(null);
+    const agents = nodes.filter((node) => node.data.project === projectId);
     setRuntimeError(null);
-    void api.deleteProject(projectId).then(() => {
-      const removed = new Set(agents.map((node) => node.id));
-      setLocalBootstraps((current) => current.filter((item) => item.project.id !== projectId));
-      setNodes((current) => current.filter((node) => node.data.project !== projectId));
-      setEdges((current) => current.filter((edge) => !removed.has(edge.source) && !removed.has(edge.target)));
-      setItems((current) => current.filter((item) => item.projectId !== projectId));
-      setClaims((current) => current.filter((claim) => claim.projectId !== projectId));
-      setRelationships((current) => current.filter((relationship) => relationship.projectId !== projectId));
-      setProject((current) => current === projectId ? ALL_PROJECTS : current);
-      setSelected((current) => current && removed.has(current) ? null : current);
-    }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+    // The project leaves at once. A refusal brings it back; a lost answer asks the backend.
+    const removed = new Set(agents.map((node) => node.id));
+    const bootstrap = localBootstraps.find((item) => item.project.id === projectId);
+    const taken = {
+      edges: edges.filter((edge) => removed.has(edge.source) || removed.has(edge.target)),
+      items: items.filter((item) => item.projectId === projectId),
+      relationships: relationships.filter((relationship) => relationship.projectId === projectId),
+    };
+    const putProjectBack = () => {
+      if (bootstrap) setLocalBootstraps((current) => current.some((item) => item.project.id === projectId) ? current : [...current, bootstrap]);
+      setNodes((current) => putBack(current, agents));
+      setEdges((current) => putBack(current, taken.edges));
+      setItems((current) => putBack(current, taken.items));
+      setRelationships((current) => putBack(current, taken.relationships));
+    };
+    setLocalBootstraps((current) => current.filter((item) => item.project.id !== projectId));
+    setNodes((current) => current.filter((node) => node.data.project !== projectId));
+    setEdges((current) => current.filter((edge) => !removed.has(edge.source) && !removed.has(edge.target)));
+    setItems((current) => current.filter((item) => item.projectId !== projectId));
+    setRelationships((current) => current.filter((relationship) => relationship.projectId !== projectId));
+    setProject((current) => current === projectId ? ALL_PROJECTS : current);
+    setSelected((current) => current && removed.has(current) ? null : current);
+    void settle(() => api.deleteProject(projectId), {
+      refused: (error) => {
+        putProjectBack();
+        setRuntimeError(runtimeErrorMessage(error));
+      },
+      uncertain: () => {
+        setRuntimeError(UNCERTAIN_CHANGE_MESSAGE);
+        void askAgain(() => api.projects()).then((projects) => {
+          if (projects?.some((item) => item.id === projectId)) putProjectBack();
+        });
+      },
+    });
   };
 
   const reorderProjects = (order: string[]) => {
@@ -454,24 +580,71 @@ function App() {
     saveProjectOrder(order);
   };
 
-  const creationItems = (onCreateAgent: () => void): MenuItem[] => [
+  const openTemplates = (projectId: string, position: XYPosition | null) => {
+    setTemplateError(null);
+    setMenu(null);
+    setTemplating({ projectId: projects.some((item) => item.id === projectId) ? projectId : projects[0]?.id ?? '', position });
+  };
+
+  const createFromTemplate = (projectId: string, repositoryId: string, group: AgentGroup) => {
+    const bootstrap = localBootstraps.find((item) => item.project.id === projectId);
+    if (!bootstrap || !templating) return;
+    const existing = nodes.filter((node) => node.data.project === projectId).map((node) => node.position);
+    const start = templating.position ?? freePlace(existing, flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }), group.agents);
+    const { x, y } = groupBounds(group.agents);
+    setTemplateError(null);
+    setSubmittingTemplate(true);
+    void api.createAgentGroup(projectId, { ...group, repositoryId }).then((created) => {
+      const added = created.agents.map((agent, index) => nodeFromApi(agent, bootstrap, { x: start.x + group.agents[index].x - x, y: start.y + group.agents[index].y - y }));
+      setNodes((current) => [...current, ...added]);
+      setRelationships((current) => putBack(current, created.relationships));
+      setProject((current) => current === projectId ? current : ALL_PROJECTS);
+      setView('Canvas');
+      setTemplating(null);
+      void flow.setCenter(...cameraOn(groupBounds(added.map((node) => node.position)), window.innerWidth, window.innerHeight));
+    }, (error: unknown) => setTemplateError(runtimeErrorMessage(error))).finally(() => setSubmittingTemplate(false));
+  };
+
+  const creationItems = (onCreateAgent: () => void, projectId: string = project, position: XYPosition | null = null): MenuItem[] => [
     { label: 'New agent', icon: Bot, onSelect: onCreateAgent },
+    { label: 'New from template', icon: LayoutTemplate, onSelect: () => openTemplates(projectId, position) },
     { label: 'New project', icon: FolderPlus, onSelect: () => setCreatingProject(true) },
   ];
+
+  const moveAgents = (positions: Record<string, XYPosition>) => {
+    setNodes((current) => current.map((node) => (positions[node.id] ? { ...node, position: positions[node.id] } : node)));
+  };
+
+  /** What can be done with several agents that are selected. */
+  const selectionItems = (agentIds: string[]): MenuItem[] => {
+    if (agentIds.length < 2) return [];
+    const selectedNodes = nodes.filter((node) => agentIds.includes(node.id));
+    const projectIds = new Set(selectedNodes.map((node) => node.data.project));
+    const positions = Object.fromEntries(selectedNodes.map((node) => [node.id, node.position]));
+    const tooFew = agentIds.length < 3 ? 'Select at least three agents.' : undefined;
+    return [
+      { label: 'Align in a row', icon: AlignStartHorizontal, onSelect: () => moveAgents(alignAgents(positions, 'horizontal', snap)) },
+      { label: 'Align in a column', icon: AlignStartVertical, onSelect: () => moveAgents(alignAgents(positions, 'vertical', snap)) },
+      { label: 'Distribute horizontally', icon: AlignHorizontalDistributeCenter, disabledReason: tooFew, onSelect: () => moveAgents(distributeAgents(positions, 'horizontal', snap)) },
+      { label: 'Distribute vertically', icon: AlignVerticalDistributeCenter, disabledReason: tooFew, onSelect: () => moveAgents(distributeAgents(positions, 'vertical', snap)) },
+      {
+        label: 'Save as template',
+        icon: BookmarkPlus,
+        disabledReason: projectIds.size > 1 ? 'Select agents of only one project.' : undefined,
+        onSelect: () => setSavingTemplate(agentIds),
+      },
+    ];
+  };
 
   const closeCreation = useCallback(() => {
     setCreating(false);
     setCreationPosition(null);
+    setConnectingFrom(null);
   }, []);
 
-  const changeSound = (enabled: boolean) => {
-    setSound(enabled);
-    if (!enabled) return;
-    unlockSound();
-    playAttentionSound();
-  };
-
   const closeContextMenu = useCallback(() => setMenu(null), []);
+  const closeTemplates = useCallback(() => setTemplating(null), []);
+  const closeSaveTemplate = useCallback(() => setSavingTemplate(null), []);
   const closeInspector = useCallback(() => setInspectorOpen(false), []);
   const closeRelationship = useCallback(() => setEdgeInfo(null), []);
   const cancelRelationship = useCallback(() => {
@@ -494,87 +667,129 @@ function App() {
     [nodes],
   );
 
-  const sendRelationship = ({ source, target }: Connection, kind: 'message' | 'handoff' | 'review') => {
-    const sender = nodes.find((node) => node.id === source);
-    if (!sender || !target || sendingRelationship) return;
-    setRelationshipError(null);
-    setSendingRelationship(true);
-    void api.sendItem(sender.data.project, { commandId: crypto.randomUUID(), kind, senderId: source, recipientId: target, content: relationshipDraft.summary.trim(), artifacts: parseArtifacts(relationshipDraft.artifacts) })
-      .then(({ item, problem }) => {
-        setItems((current) => mergeItem(current, item));
-        setPendingConnection(null);
-        setRelationshipDraft(emptyRelationshipDraft);
-        if (problem) setRuntimeError(`It was sent, but the agent could not start. ${problem}`);
-      })
-      .catch((error: unknown) => setRelationshipError(runtimeErrorMessage(error)))
-      .finally(() => setSendingRelationship(false));
+  /** Asks the backend what a project has now, after a request whose answer was lost. */
+  const reconcileProject = async (projectId: string): Promise<ProjectBootstrap | null> => {
+    const bootstrap = await askAgain(() => api.bootstrap(projectId));
+    if (!bootstrap) return null;
+    setItems((current) => [...current.filter((item) => item.projectId !== projectId), ...bootstrap.coordination]);
+    setRelationships((current) => [...current.filter((relationship) => relationship.projectId !== projectId), ...(bootstrap.relationships ?? [])]);
+    return bootstrap;
   };
 
-  const createLastingRelationship = ({ source, target }: Connection, kind: Relationship['kind']) => {
-    const sender = nodes.find((node) => node.id === source);
-    if (!sender || !target || sendingRelationship) return;
+  /** Shows the status that the backend has for a session, after a request whose answer was lost. */
+  const reconcileSession = (agentId: string, projectId: string, sessionId: string, shown: RuntimeStatus) => {
+    setRuntimeError(UNCERTAIN_CHANGE_MESSAGE);
+    void reconcileProject(projectId).then((bootstrap) => {
+      const saved = bootstrap?.sessions.find((session) => session.id === sessionId);
+      if (saved) changeAgentData(agentId, (data) => showSessionStatus(data, sessionId, saved.status, shown));
+    });
+  };
+
+  const showUncertainChange = (projectId: string) => {
+    setRuntimeError(UNCERTAIN_CHANGE_MESSAGE);
+    void reconcileProject(projectId);
+  };
+
+  /** The dialog closes at once. If the backend refuses, it opens again with what was written,
+   * unless the user already opened another one. */
+  const sendFromDialog = <T,>(connection: Connection, projectId: string, request: () => Promise<T>, done: (value: T) => void) => {
+    const draft = relationshipDraft;
+    setPendingConnection(null);
+    setRelationshipDraft(emptyRelationshipDraft);
     setRelationshipError(null);
-    setSendingRelationship(true);
-    void api.createRelationship(sender.data.project, { kind, sourceId: sender.id, targetId: target, instructions: relationshipDraft.summary.trim() })
-      .then((created) => {
-        setRelationships((current) => [...current, created]);
-        setPendingConnection(null);
-        setRelationshipDraft(emptyRelationshipDraft);
-      })
-      .catch((error: unknown) => setRelationshipError(runtimeErrorMessage(error)))
-      .finally(() => setSendingRelationship(false));
+    void settle(request, {
+      done,
+      refused: (error) => {
+        if (openConnection.current) {
+          setRuntimeError(runtimeErrorMessage(error));
+          return;
+        }
+        setPendingConnection(connection);
+        setRelationshipDraft(draft);
+        setRelationshipError(runtimeErrorMessage(error));
+      },
+      uncertain: () => showUncertainChange(projectId),
+    });
+  };
+
+  const sendRelationship = (connection: Connection, kind: 'message' | 'handoff' | 'review') => {
+    const { source, target } = connection;
+    const sender = nodes.find((node) => node.id === source);
+    if (!sender || !target) return;
+    const item = { commandId: crypto.randomUUID(), kind, senderId: source, recipientId: target, content: relationshipDraft.summary.trim(), artifacts: parseArtifacts(relationshipDraft.artifacts) };
+    sendFromDialog(connection, sender.data.project, () => api.sendItem(sender.data.project, item), ({ item: sent, problem }) => {
+      setItems((current) => mergeItem(current, sent));
+      if (problem) setRuntimeError(`It was sent, but the agent could not start. ${problem}`);
+    });
+  };
+
+  const createLastingRelationship = (connection: Connection, kind: Relationship['kind']) => {
+    const { source, target } = connection;
+    const sender = nodes.find((node) => node.id === source);
+    if (!sender || !target) return;
+    const relationship = { kind, sourceId: sender.id, targetId: target, instructions: relationshipDraft.summary.trim(), maxRounds: canCycle(kind) ? relationshipDraft.maxRounds : null };
+    sendFromDialog(connection, sender.data.project, () => api.createRelationship(sender.data.project, relationship), (created) => {
+      setRelationships((current) => putBack(current, [created]));
+      setNodes((current) => afterRelationshipCreated(current, created));
+    });
   };
 
   const pauseRelationship = (relationship: Relationship, paused: boolean) => {
     setRuntimeError(null);
-    setChangingRelationship(true);
-    void api.changeRelationship(relationship.projectId, relationship.id, { paused })
-      .then((changed) => setRelationships((current) => current.map((candidate) => candidate.id === changed.id ? changed : candidate)))
-      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)))
-      .finally(() => setChangingRelationship(false));
+    const show = (value: boolean) => setRelationships((current) => current.map((candidate) => candidate.id === relationship.id ? { ...candidate, paused: value } : candidate));
+    show(paused);
+    void settle(() => api.changeRelationship(relationship.projectId, relationship.id, { paused }), {
+      done: (changed) => setRelationships((current) => current.map((candidate) => candidate.id === changed.id ? changed : candidate)),
+      refused: (error) => {
+        // Only if nothing changed it again since.
+        setRelationships((current) => current.map((candidate) => candidate.id === relationship.id && candidate.paused === paused ? { ...candidate, paused: !paused } : candidate));
+        setRuntimeError(runtimeErrorMessage(error));
+      },
+      uncertain: () => showUncertainChange(relationship.projectId),
+    });
+  };
+
+  /** The dialog stays open, so what the user wrote is there if the backend refuses it. */
+  const editRelationship = (relationship: Relationship, change: RelationshipChange) => {
+    setRuntimeError(null);
+    void settle(() => api.changeRelationship(relationship.projectId, relationship.id, change), {
+      done: (changed) => setRelationships((current) => current.map((candidate) => candidate.id === changed.id ? changed : candidate)),
+      refused: (error) => setRuntimeError(runtimeErrorMessage(error)),
+      uncertain: () => showUncertainChange(relationship.projectId),
+    });
   };
 
   const deleteLastingRelationship = (relationship: Relationship) => {
     setRuntimeError(null);
-    setChangingRelationship(true);
-    void api.deleteRelationship(relationship.projectId, relationship.id)
-      .then(() => {
-        setRelationships((current) => current.filter((candidate) => candidate.id !== relationship.id));
-        // What it sent stays, without it.
-        setItems((current) => current.map((item) => item.relationshipId === relationship.id ? { ...item, relationshipId: null } : item));
-        setEdgeInfo(null);
-      })
-      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)))
-      .finally(() => setChangingRelationship(false));
+    setRelationships((current) => current.filter((candidate) => candidate.id !== relationship.id));
+    setEdgeInfo(null);
+    void settle(() => api.deleteRelationship(relationship.projectId, relationship.id), {
+      // What it sent stays, without it.
+      done: () => setItems((current) => current.map((item) => item.relationshipId === relationship.id ? { ...item, relationshipId: null } : item)),
+      refused: (error) => {
+        setRelationships((current) => putBack(current, [relationship]));
+        setRuntimeError(runtimeErrorMessage(error));
+      },
+      uncertain: () => showUncertainChange(relationship.projectId),
+    });
   };
 
   const changeItem = (itemId: string, action: ItemAction) => {
     const target = items.find((item) => item.id === itemId);
     if (!target) return;
     setRuntimeError(null);
-    void api.changeItem(target.projectId, itemId, action)
-      .then(({ item, problem }) => {
+    setItems((current) => showItemAction(current, itemId, action));
+    void settle(() => api.changeItem(target.projectId, itemId, action), {
+      done: ({ item, problem }) => {
         setItems((current) => mergeItem(current, item));
         if (problem) setRuntimeError(`It still waits, because the agent could not start. ${problem}`);
-      })
-      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
-  };
-
-  const releaseClaim = (claimId: string) => {
-    const target = claims.find((claim) => claim.id === claimId);
-    if (!target) return;
-    setRuntimeError(null);
-    void api.releaseClaim(target.projectId, claimId)
-      .then(() => setClaims((current) => current.filter((claim) => claim.id !== claimId)))
-      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
-  };
-
-  const claimIssue = async (agentId: string, issue: number): Promise<string | null> => {
-    const projectId = nodes.find((node) => node.id === agentId)?.data.project;
-    if (!projectId) throw new Error('This agent is not loaded.');
-    const { claim, warning } = await api.claimIssue(projectId, agentId, issue);
-    setClaims((current) => current.some((known) => known.id === claim.id) ? current : [...current, claim]);
-    return warning;
+      },
+      refused: (error) => {
+        setItems((current) => takeBackItemAction(current, target, action));
+        setRuntimeError(runtimeErrorMessage(error));
+      },
+      uncertain: () => showUncertainChange(target.projectId),
+    });
   };
 
   const createPendingRelationship = () => {
@@ -618,7 +833,62 @@ function App() {
       next: preferences,
       request: () => api.changeAgentPreferences(target.data.project, agentId, preferences),
       onRevert: show,
-    }).catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+      revertsOn: isRefusal,
+      readSaved: async () => {
+        const bootstrap = await reconcileProject(target.data.project);
+        const saved = bootstrap && nodesFromBootstrap(bootstrap).find((node) => node.id === agentId);
+        return saved ? preferencesOf(saved.data) : null;
+      },
+    }).catch((error: unknown) => setRuntimeError(isRefusal(error) ? runtimeErrorMessage(error) : UNCERTAIN_CHANGE_MESSAGE));
+  };
+
+  /** Shows what the backend has for an agent, after a request whose answer was lost. `apply`
+   * decides what to take, so it does not undo a later change. */
+  const reconcileAgent = (projectId: string, agentId: string, apply: (data: AgentNode['data'], saved: AgentNode['data']) => AgentNode['data']) => {
+    setRuntimeError(UNCERTAIN_CHANGE_MESSAGE);
+    void reconcileProject(projectId).then((bootstrap) => {
+      const saved = bootstrap && nodesFromBootstrap(bootstrap).find((node) => node.id === agentId);
+      if (saved) changeAgentData(agentId, (data) => apply(data, saved.data));
+    });
+  };
+
+  const changeTaskSetting = (agentId: string, setting: keyof TaskSettings, value: boolean) => {
+    const target = nodes.find((node) => node.id === agentId);
+    if (!target) return;
+    // Only if nothing changed it again since.
+    const replace = (from: boolean, to: boolean) => changeAgentData(agentId, (data) => (data[setting] ?? false) === from ? { ...data, [setting]: to } : data);
+    setRuntimeError(null);
+    changeAgentData(agentId, (data) => ({ ...data, [setting]: value }));
+    void settle(() => api.changeTaskSetting(target.data.project, agentId, { [setting]: value }), {
+      refused: (error) => {
+        replace(value, !value);
+        setRuntimeError(runtimeErrorMessage(error));
+      },
+      uncertain: () => reconcileAgent(target.data.project, agentId, (data, saved) => (data[setting] ?? false) === value ? { ...data, [setting]: saved[setting] ?? false } : data),
+    });
+  };
+
+  /** The new name shows at once, and goes back only if the backend refuses it. */
+  const renameAgent = async (agentId: string, name: string) => {
+    const target = nodes.find((node) => node.id === agentId);
+    if (!target) return;
+    const previous = target.data.name;
+    setRuntimeError(null);
+    changeAgentData(agentId, (data) => ({ ...data, name }));
+    // Only if nothing renamed it again since.
+    const replace = (from: string, to: string) => changeAgentData(agentId, (data) => data.name === from ? { ...data, name: to } : data);
+    void settle(() => api.renameAgent(target.data.project, agentId, name), {
+      done: (renamed) => replace(name, renamed.name),
+      refused: (error) => {
+        replace(name, previous);
+        setRuntimeError(runtimeErrorMessage(error));
+      },
+      uncertain: () => reconcileAgent(target.data.project, agentId, (data, saved) => data.name === name ? { ...data, name: saved.name } : data),
+    });
+  };
+
+  const changeAgentData = (agentId: string, change: (data: AgentNode['data']) => AgentNode['data']) => {
+    setNodes((current) => current.map((node) => node.id === agentId ? { ...node, data: change(node.data) } : node));
   };
 
   const submitInstruction = (agentId: string, instruction: string, attachments?: File[]) => {
@@ -637,40 +907,82 @@ function App() {
       return;
     }
     const preferencesSaved = preferenceChanges.settled(agentId);
-    if (needsNewSession(target.data)) {
-      if (startingAgents.current.has(agentId)) {
-        // Later, because the composer clears the draft right after this.
-        queueMicrotask(() => handleRejection(new Error('This agent is still starting. Send the message again in a moment.')));
-        return;
-      }
-      startingAgents.current.add(agentId);
-      void preferencesSaved.then(() => runtime.start({ projectId: target.data.project, agentId, provider: target.data.provider, instruction, attachments }))
-        .then((session) => setNodes((current) => current.map((candidate) => candidate.id === agentId ? {
-          ...candidate,
-          data: applyStartedSession(candidate.data, session, messageSummary(instruction, attachments)),
-        } : candidate)))
-        .catch(handleRejection)
-        .finally(() => startingAgents.current.delete(agentId));
+    const starting = needsNewSession(target.data);
+    if (starting && startingAgents.current.has(agentId)) {
+      // Later, because the composer clears the draft right after this.
+      queueMicrotask(() => handleRejection(new Error('This agent is still starting. Send the message again in a moment.')));
       return;
     }
-    void preferencesSaved.then(() => runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId!, commandId: crypto.randomUUID(), instruction, attachments }))
-      .catch(handleRejection);
+    // The message shows at once as sent, also the first one of a conversation, and the one that the
+    // backend writes replaces it.
+    const commandId = crypto.randomUUID();
+    changeAgentData(agentId, (data) => addSendingMessage(data, commandId, instruction, attachments));
+    const unconfirmed = setTimeout(() => changeAgentData(agentId, (data) => markMessageUnconfirmed(data, commandId)), UNCONFIRMED_AFTER_MS);
+    if (starting) startingAgents.current.add(agentId);
+    let requested = false;
+    void preferencesSaved.then(async () => {
+      requested = true;
+      if (!starting) return runtime.send({ projectId: target.data.project, agentId, sessionId: target.data.sessionId!, commandId, instruction, attachments });
+      await closings.closed(agentId, async (closingId) => {
+        const bootstrap = await askAgain(() => api.bootstrap(target.data.project));
+        if (!bootstrap) return null;
+        const session = bootstrap.sessions.find((candidate) => candidate.id === closingId);
+        return session ? !isSessionEnded(session.status) : false;
+      });
+      const session = await runtime.start({ projectId: target.data.project, agentId, provider: target.data.provider, instruction, attachments, commandId });
+      setNodes((current) => current.map((candidate) => candidate.id === agentId ? {
+        ...candidate,
+        data: applyStartedSession(candidate.data, session, messageSummary(instruction, attachments)),
+      } : candidate));
+    })
+      // A message stays unconfirmed until its event arrives, also after the backend accepted it.
+      .catch((error: unknown) => {
+        clearTimeout(unconfirmed);
+        if (sendWasRefused(error, requested)) {
+          changeAgentData(agentId, (data) => dropSendingMessage(data, commandId));
+          handleRejection(error);
+          return;
+        }
+        // Its event can still replace it, or it can already have.
+        changeAgentData(agentId, (data) => markMessageUnconfirmed(data, commandId));
+        setRuntimeError(UNCERTAIN_SEND_MESSAGE);
+      })
+      .finally(() => { if (starting) startingAgents.current.delete(agentId); });
+  };
+
+  /** Shows a session status at once, as its event would. A refusal puts back the one before, only
+   * while nothing changed it; a lost answer shows what the backend has. */
+  const changeSession = (agentId: string, to: RuntimeStatus, request: (projectId: string, sessionId: string) => Promise<void>) => {
+    const target = nodes.find((node) => node.id === agentId);
+    if (!target?.data.sessionId) return;
+    const { project: projectId, sessionId, sessionStatus: before } = target.data;
+    setRuntimeError(null);
+    changeAgentData(agentId, (data) => showSessionStatus(data, sessionId, to));
+    void settle(() => request(projectId, sessionId), {
+      refused: (error) => {
+        if (before) changeAgentData(agentId, (data) => showSessionStatus(data, sessionId, before, to));
+        setRuntimeError(runtimeErrorMessage(error));
+      },
+      uncertain: () => reconcileSession(agentId, projectId, sessionId, to),
+    });
   };
 
   const stopAgent = (agentId: string) => {
-    const target = nodes.find((node) => node.id === agentId);
-    if (!target?.data.sessionId) return;
-    setRuntimeError(null);
-    void runtime.stop({ projectId: target.data.project, sessionId: target.data.sessionId })
-      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+    changeSession(agentId, 'cancelling', (projectId, sessionId) => runtime.stop({ projectId, sessionId }));
   };
 
+  /** Shows the conversation closed at once. The provider takes a moment to close it, and the first
+   * message of the next one waits for that (`closings`). */
   const closeConversation = (agentId: string) => {
-    const target = nodes.find((node) => node.id === agentId);
-    if (!target?.data.sessionId) return;
-    setRuntimeError(null);
-    void runtime.cancel({ projectId: target.data.project, agentId, sessionId: target.data.sessionId, commandId: crypto.randomUUID() })
-      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+    changeSession(agentId, 'cancelled', (projectId, sessionId) => {
+      closings.begin(agentId, sessionId);
+      return runtime.cancel({ projectId, agentId, sessionId, commandId: crypto.randomUUID() })
+        .catch((error: unknown) => {
+          // Refused, nothing closes. Otherwise the backend may close it, and its event says when.
+          if (isRefusal(error)) closings.end(sessionId);
+          throw error;
+        });
+    });
   };
 
   const continueConversation = async (agentId: string, sessionId: string) => {
@@ -684,7 +996,6 @@ function App() {
     setNodes((current) => current.filter((node) => node.id !== agentId));
     setEdges((current) => current.filter((edge) => edge.source !== agentId && edge.target !== agentId));
     setItems((current) => current.filter((item) => !involves(item, agentId)));
-    setClaims((current) => current.filter((claim) => claim.agentId !== agentId));
     setRelationships((current) => current.filter((relationship) => relationship.sourceId !== agentId && relationship.targetId !== agentId));
     setSelected((current) => current === agentId ? null : current);
     setSelectedAction(null);
@@ -698,48 +1009,95 @@ function App() {
     return { ...node.data, workspace };
   };
 
-  const archiveAgent = async (agentId: string) => {
-    const target = nodes.find((node) => node.id === agentId);
-    if (!target) return;
-    setRuntimeError(null);
-    const kept = keptWorktree(await currentWorkspace(target));
-    void api.archiveAgent(target.data.project, agentId)
-      .then(() => {
-        removeAgentFromView(agentId);
-        setMessage(kept);
-      })
-      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+  const putAgentBack = ({ node, edges: agentEdges, items: agentItems, relationships: agentRelationships }: RemovedAgent) => {
+    setNodes((current) => putBack(current, [node]));
+    setEdges((current) => putBack(current, agentEdges));
+    setItems((current) => putBack(current, agentItems));
+    setRelationships((current) => putBack(current, agentRelationships));
   };
 
-  const deleteAgent = async (agentId: string, deleteWorktree: boolean) => {
-    const target = nodes.find((node) => node.id === agentId);
-    if (!target) return;
-    await api.deleteAgent(target.data.project, agentId, deleteWorktree);
+  /** The agent leaves the canvas at once. A refusal brings it back; a lost answer asks the backend,
+   * and brings it back only if the backend still has it. */
+  const removeAgent = (agentId: string, request: (projectId: string) => Promise<unknown>, done: () => void) => {
+    const removed = removedAgent(agentId, { nodes, edges, items, relationships });
+    if (!removed) return;
+    const { project: projectId } = removed.node.data;
+    setRuntimeError(null);
     removeAgentFromView(agentId);
+    void settle(() => request(projectId), {
+      done,
+      refused: (error) => {
+        putAgentBack(removed);
+        setRuntimeError(runtimeErrorMessage(error));
+      },
+      uncertain: () => {
+        setRuntimeError(UNCERTAIN_CHANGE_MESSAGE);
+        void reconcileProject(projectId).then((bootstrap) => {
+          if (bootstrap && agentRemains(bootstrap, agentId)) putAgentBack(removed);
+          else if (bootstrap) { setRuntimeError(null); done(); }
+        });
+      },
+    });
+  };
+
+  const archiveAgent = (agentId: string) => {
+    const target = nodes.find((node) => node.id === agentId);
+    if (!target) return;
+    // Asked now, while the agent is still there.
+    const kept = currentWorkspace(target).then(keptWorktree);
+    removeAgent(agentId, (projectId) => api.archiveAgent(projectId, agentId), () => void kept.then(setMessage));
+  };
+
+  const deleteAgent = (agentId: string, deleteWorktree: boolean) => {
     setDeletingAgent(null);
+    removeAgent(agentId, (projectId) => api.deleteAgent(projectId, agentId, deleteWorktree), () => undefined);
   };
 
-  const restoreWorkspace = (agentId: string) => {
+  const restoreWorkspace = async (agentId: string) => {
     const target = nodes.find((node) => node.id === agentId);
-    if (!target || !window.confirm(`Create the folder of ${target.data.name} again? What was not committed in it does not come back. If you moved the folder, move it back instead.`)) return;
-    setRuntimeError(null);
-    void api.restoreWorkspace(target.data.project, agentId)
-      .then((workspace) => showWorkspace(agentId, workspace))
-      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
-  };
-
-  const resolveQuestion = async (agentId: string, questionId: string, reply: QuestionReply): Promise<boolean> => {
-    const target = nodes.find((node) => node.id === agentId);
-    if (!target?.data.sessionId) return false;
-    setRuntimeError(null);
+    if (!target) return;
     try {
-      await runtime.respondToQuestion({ projectId: target.data.project, agentId, sessionId: target.data.sessionId, commandId: crypto.randomUUID(), questionId, ...reply });
-      setSelectedAction(null);
-      return true;
-    } catch (error: unknown) {
-      setRuntimeError(runtimeErrorMessage(error));
-      return false;
+      showWorkspace(agentId, await api.restoreWorkspace(target.data.project, agentId));
+    } catch (error) {
+      // The folder can be back even when its ignored files could not be copied.
+      setWorkspaceRevision((current) => current + 1);
+      throw new Error(runtimeErrorMessage(error));
     }
+  };
+
+  /** An approval or question goes away as soon as it is answered. A refusal shows it again. A lost
+   * answer leaves it hidden while its event can still come, and shows it again if none did. */
+  const answerAction = (agentId: string, actionId: string, applying: NonNullable<AgentAction['applying']>, request: (projectId: string, sessionId: string) => Promise<void>) => {
+    const target = nodes.find((node) => node.id === agentId);
+    const action = target?.data.actions?.find((candidate) => candidate.id === actionId);
+    if (!target?.data.sessionId || !action || action.applying) return;
+    const { project: projectId, sessionId } = target.data;
+    setRuntimeError(null);
+    changeAgentData(agentId, (data) => markApplying(data, actionId, applying));
+    setSelectedAction((current) => current === actionId ? null : current);
+    const showAgain = () => changeAgentData(agentId, (data) => markApplying(data, actionId, undefined));
+    void settle(() => request(projectId, sessionId), {
+      // The backend wrote the answer before it replied: its event only confirms it.
+      done: () => changeAgentData(agentId, (data) => removeAction(data, actionId)),
+      refused: (error) => {
+        showAgain();
+        setRuntimeError(runtimeErrorMessage(error));
+      },
+      // Shown again only if the backend says that it still waits. If the backend does not answer,
+      // it stays hidden: the stream, or the next load, says how it ended.
+      uncertain: () => {
+        setRuntimeError(UNCERTAIN_ANSWER_MESSAGE);
+        void reconcileProject(projectId).then((bootstrap) => {
+          if (!bootstrap) return;
+          const waiting = [...bootstrap.approvals, ...bootstrap.questions].some((pending) => pending.id === actionId && pending.status === 'pending');
+          changeAgentData(agentId, (data) => settleAction(data, actionId, waiting));
+        });
+      },
+    });
+  };
+
+  const resolveQuestion = (agentId: string, questionId: string, reply: QuestionReply) => {
+    answerAction(agentId, questionId, reply.resolution, (projectId, sessionId) => runtime.respondToQuestion({ projectId, agentId, sessionId, commandId: crypto.randomUUID(), questionId, ...reply }));
   };
 
   /** Takes back a message that waits for its turn, and with `edit` puts it in the composer again.
@@ -766,12 +1124,7 @@ function App() {
   };
 
   const resolveApproval = (agentId: string, approvalId: string, resolution: 'approved' | 'rejected') => {
-    const target = nodes.find((node) => node.id === agentId);
-    if (!target?.data.sessionId) return;
-    setRuntimeError(null);
-    void runtime.respondToApproval({ projectId: target.data.project, agentId, sessionId: target.data.sessionId, commandId: crypto.randomUUID(), approvalId, resolution })
-      .then(() => setSelectedAction(null))
-      .catch((error: unknown) => setRuntimeError(runtimeErrorMessage(error)));
+    answerAction(agentId, approvalId, resolution, (projectId, sessionId) => runtime.respondToApproval({ projectId, agentId, sessionId, commandId: crypto.randomUUID(), approvalId, resolution }));
   };
 
   return (
@@ -783,6 +1136,7 @@ function App() {
             <button
               className={view === nextView ? 'active' : ''}
               key={nextView}
+              data-tour={nextView.toLowerCase()}
               onClick={() => {
                 setView(nextView);
                 setInspectorOpen(false);
@@ -799,19 +1153,22 @@ function App() {
         <div className="right">
           {/* The first project comes with its first agent, from the onboarding. */}
           {localBootstraps.length > 0 && (
-            <MenuButton className="primary" label="Create" items={creationItems(createAgentInView)}>
-              <Plus size={17} aria-hidden="true" /> New <ChevronDown size={15} aria-hidden="true" />
-            </MenuButton>
+            <div className="tour-target" data-tour="new">
+              <MenuButton className="primary" label="Create" items={creationItems(createAgentInView)}>
+                <Plus size={17} aria-hidden="true" /> New <ChevronDown size={15} aria-hidden="true" />
+              </MenuButton>
+            </div>
           )}
-          <button aria-label="Settings" onClick={() => setSettings(true)}>
-            <Settings size={20} />
-          </button>
+          <div className="tour-target" data-tour="settings">
+            <AppMenu onSettings={() => setSettings('general')} onTour={tour.start} onAbout={() => setAboutOpen(true)} />
+          </div>
         </div>
       </header>
       <ProjectList
         projects={projects}
         selected={project}
         busyProjects={busyProjects}
+        activity={projectActivity}
         onSelect={(projectId) => {
           setProject(projectId);
           setSelectedAction(null);
@@ -819,7 +1176,8 @@ function App() {
         }}
         onCreate={() => setCreatingProject(true)}
         onEdit={setEditingProject}
-        onDelete={deleteProject}
+        onKnowledge={setKnowledgeProject}
+        onDelete={(projectId) => void askProjectDeletion(projectId)}
         onReorder={reorderProjects}
       />
       <main>
@@ -830,26 +1188,24 @@ function App() {
           <Onboarding api={api} onComplete={completeOnboarding} />
         ) : view === 'Canvas' ? (
           <AgentCanvas
-            // XYFlow reads defaultViewport only when it mounts, and the stored one arrives later.
-            key={localLoaded ? 'loaded' : 'loading'}
+            // XYFlow reads the viewport only when it mounts: the stored one arrives later, and each project has its own.
+            key={localLoaded ? `loaded:${project}` : 'loading'}
             agents={canvasNodes}
+            projectIcons={projectIcons}
             edges={filteredEdges}
             theme={theme}
-            defaultViewport={viewport ?? defaultViewport}
-            onAgentPositionsChange={(positions) => {
-              setNodes((current) =>
-                current.map((node) =>
-                  positions[node.id] ? { ...node, position: positions[node.id] } : node,
-                ),
-              );
-            }}
+            initialViewport={viewports[project]}
+            snap={snap}
+            onSnapChange={setSnap}
+            onAgentPositionsChange={moveAgents}
             onEdgesChange={handleEdgesChange}
             onConnect={handleConnect}
+            onConnectToNewAgent={createConnectedAgent}
             onAgentClick={openAgent}
             onEdgeClick={setEdgeInfo}
             onPaneClick={() => setMenu(null)}
             onPaneContextMenu={(contextMenu) => setMenu(contextMenu)}
-            onViewportChange={setViewport}
+            onViewportChange={(viewport) => setViewports((current) => ({ ...current, [project]: viewport }))}
           >
             {localLoaded && filteredNodes.length === 0 && (
               <div className="canvas-empty">
@@ -871,6 +1227,7 @@ function App() {
             onAction={dispatchInspector}
             onInstruction={submitInstruction}
             onPreferencesChange={changePreferences}
+            onRename={renameAgent}
             onStop={stopAgent}
             onNewConversation={closeConversation}
             onContinueConversation={continueConversation}
@@ -905,7 +1262,7 @@ function App() {
               }
               if (promotions.some((promotion) => promotionActionId(promotion) === actionId)) {
                 setSelectedAction(null);
-                dispatchInspector({ type: 'set-tab', agentId, tab: 'Environments' });
+                dispatchInspector({ type: 'set-tab', agentId, tab: 'Promotions' });
                 setInspectorOpen(true);
                 return;
               }
@@ -925,7 +1282,10 @@ function App() {
           clientX={menu.clientX}
           clientY={menu.clientY}
           onClose={closeContextMenu}
-          items={creationItems(() => openCreation('canvas', { x: menu.flowX, y: menu.flowY }, menu.projectId))}
+          items={[
+            ...selectionItems(menu.selectedIds),
+            ...(menu.onSelection ? [] : creationItems(() => openCreation('canvas', { x: menu.flowX, y: menu.flowY }, menu.projectId), menu.projectId, { x: menu.flowX, y: menu.flowY })),
+          ]}
         />
       )}
       {agent && !inspectorState.docked && (
@@ -935,7 +1295,7 @@ function App() {
         <AgentInspector
           api={api}
           agent={agent}
-          coordination={{ items, claims, agents: agentSummaries, onItemAction: changeItem, onReleaseClaim: releaseClaim, onClaimIssue: claimIssue }}
+          coordination={{ items, relationships, agents: agentSummaries, onItemAction: changeItem }}
           promotions={promotions}
           onPromotionChange={showPromotion}
           docked={inspectorState.docked}
@@ -945,6 +1305,8 @@ function App() {
           onClose={closeInspector}
           onInstruction={submitInstruction}
           onPreferencesChange={changePreferences}
+          onTaskSettingChange={changeTaskSetting}
+          onRename={renameAgent}
           onStop={stopAgent}
           onNewConversation={closeConversation}
           onContinueConversation={continueConversation}
@@ -967,7 +1329,9 @@ function App() {
           draft={creationDraft}
           projects={creationProjects}
           creationMode={creationMode}
+          connectedFrom={nodes.find((node) => node.id === connectingFrom)?.data.name}
           providers={providers}
+          defaultApprovals={defaultApprovals}
           worktrees={worktrees}
           sharedWith={sharedWith}
           error={creationError}
@@ -977,6 +1341,46 @@ function App() {
           onCreate={addAgent}
           onAddFolder={() => setEditingProject(projects.find((item) => item.name === creationDraft.project)?.id ?? null)}
         />
+      )}
+      {templating && (
+        <TemplateDialog
+          api={api}
+          projects={projects.map(({ id, name }) => ({
+            id,
+            name,
+            repositories: localBootstraps.find((item) => item.project.id === id)?.repositories ?? [],
+            agentNames: nodes.filter((node) => node.data.project === id).map((node) => node.data.name),
+          }))}
+          initialProject={templating.projectId}
+          providers={providers}
+          defaultApprovals={defaultApprovals}
+          submitting={submittingTemplate}
+          error={templateError}
+          onCreate={createFromTemplate}
+          onCancel={closeTemplates}
+        />
+      )}
+      {savingTemplate && (
+        <SaveTemplateDialog
+          api={api}
+          agents={nodes.filter((node) => savingTemplate.includes(node.id))}
+          relationships={relationships}
+          onSaved={(name) => { setSavingTemplate(null); setMessage(`Saved. ${name} is now in New from template.`); }}
+          onCancel={closeSaveTemplate}
+        />
+      )}
+      {deletingProject && (
+        <ConfirmDialog
+          title={`Delete ${projectLabels.get(deletingProject.id) ?? 'this project'}?`}
+          summary={projectDeletionSummary(deletingProject.id)}
+          confirmLabel="Delete project"
+          icon={Trash2}
+          tone="danger"
+          onCancel={closeProjectDeletion}
+          onConfirm={() => deleteProject(deletingProject.id)}
+        >
+          {deletingProject.kept.map((text) => <p key={text} className="confirm-detail">{text}</p>)}
+        </ConfirmDialog>
       )}
       {agentToDelete && <DeleteAgentDialog key={agentToDelete.id} agent={agentToDelete} api={api} onCancel={closeAgentDeletion} onDelete={(deleteWorktree) => deleteAgent(agentToDelete.id, deleteWorktree)} />}
       {creatingProject && (
@@ -992,13 +1396,15 @@ function App() {
           api={api}
           projectId={editedProject.project.id}
           project={{ ...editedProject.project, localPath: editedProject.repositories[0]?.localPath ?? '' }}
+          iconUpdatedAt={editedProject.project.iconUpdatedAt}
+          onIconChange={(changed) => setLocalBootstraps((current) => current.map((item) => item.project.id === changed.id ? { ...item, project: changed } : item))}
           folderLockedReason={folderLockedReason(editedProject.project.id)}
           existingProjects={projects.filter((item) => item.id !== editedProject.project.id)}
           onSave={(draft) => saveProject(editedProject.project.id, draft)}
           onCancel={closeProjectEdition}
           onOpenSettings={() => {
             closeProjectEdition();
-            setSettings(true);
+            setSettings('brainbro');
           }}
         />
       )}
@@ -1011,24 +1417,28 @@ function App() {
             target={target}
             draft={relationshipDraft}
             error={relationshipError}
-            submitting={sendingRelationship}
+            submitting={false}
             onChange={(draft) => { setRelationshipDraft(draft); setRelationshipError(null); }}
-            // Its answer would close the dialog of another connection.
-            onCancel={() => { if (!sendingRelationship) cancelRelationship(); }}
+            onCancel={cancelRelationship}
             onCreate={createPendingRelationship}
           />
         ) : null;
       })()}
-      {settings && <SettingsDialog api={api} theme={theme} sound={sound} onThemeChange={setTheme} onSoundChange={changeSound} onClose={() => setSettings(false)} />}
+      {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
+      {knowledgeOf && <KnowledgeDialog api={api} projectId={knowledgeOf.id} projectName={knowledgeOf.name} revision={knowledgeRevision} onClose={closeKnowledge} />}
+      {settings && <SettingsDialog api={api} page={settings} theme={theme} notifications={notifications} defaultApprovals={defaultApprovals} onThemeChange={setTheme} onNotificationsChange={setNotifications} onDefaultApprovalsChange={setDefaultApprovals} onClose={() => setSettings(null)} />}
       {edgeInfo?.data?.itemId && <CoordinationDialog item={items.find((item) => item.id === edgeInfo.data?.itemId)} agents={agentSummaries} onAction={(itemId, action) => { closeRelationship(); changeItem(itemId, action); }} onClose={closeRelationship} />}
       {edgeInfo?.data?.relationshipId && (() => {
         const relationship = relationships.find((candidate) => candidate.id === edgeInfo.data?.relationshipId);
         return relationship ? (
           <LastingRelationshipDetails
+            key={relationship.id}
             relationship={relationship}
+            cycle={cycleState(relationship, items)}
+            onChange={(change) => editRelationship(relationship, change)}
             runs={itemsOfRelationship(items, relationship.id)}
             agents={agentSummaries}
-            busy={changingRelationship}
+            busy={false}
             onPause={(paused) => pauseRelationship(relationship, paused)}
             onDelete={() => deleteLastingRelationship(relationship)}
             onAction={changeItem}
@@ -1037,12 +1447,17 @@ function App() {
         ) : null;
       })()}
       {edgeInfo && !edgeInfo.data?.itemId && !edgeInfo.data?.relationshipId && <RelationshipDetails edge={edgeInfo} agents={nodes} onDelete={() => deleteRelationship(edgeInfo.id)} onClose={closeRelationship} />}
+      {/* It mounts once the canvas is showing, so the steps are measured on the real view. */}
+      {tour.open && view === 'Canvas' && <Tour steps={tourSteps} onClose={tour.close} />}
     </div>
   );
 }
 
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('Agentango root element was not found.');
+
+keepBackspaceFromGoingBack();
+if (inDesktopApp()) openLinksInBrowser();
 
 createRoot(rootElement).render(
   <ReactFlowProvider>

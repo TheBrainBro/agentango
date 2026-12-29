@@ -45,8 +45,10 @@
 .agent-face .face-pupil { fill: #10061f; }
 .agent-face .face-mouth { fill: none; stroke: #10061f; stroke-width: 1.6; stroke-linecap: round; opacity: .55; }
 
+/* Endless animations that the browser has to paint move in steps: smooth ones paint every frame of
+   the screen, and one working agent used about 20% of a processor core. */
 @media (prefers-reduced-motion: no-preference) {
-  .agent-face.is-working .face-eyes { animation: face-look 3.6s ease-in-out infinite; }
+  .agent-face.is-working .face-eyes { animation: face-look 3.6s steps(4) infinite; }
 }
 
 /* Reads from side to side, like following the lines of a file. */
@@ -115,6 +117,9 @@
 .canvas-agent .agent-activity { margin-top: 5px; color: #746a81; font-size: 11px; }
 .canvas-agent.status-working .agent-activity { color: #147451; }
 .canvas-agent.status-blocked .agent-activity { color: #b4232a; }
+.canvas-agent .agent-waiting { display: flex; align-items: center; gap: 5px; margin-top: 5px; color: #8a5a00; font-size: 11px; }
+.canvas-agent .agent-waiting span { overflow: hidden; text-overflow: ellipsis; }
+.canvas-agent .agent-waiting svg { flex: none; }
 
 .canvas-agent-content footer {
   display: flex;
@@ -229,6 +234,8 @@
 
 .project-icon {
   display: grid;
+  overflow: hidden;
+  flex: none;
   width: 34px;
   height: 34px;
   place-items: center;
@@ -238,6 +245,12 @@
   color: hsl(var(--project-hue) 42% 42%);
   font-size: 11px;
   font-weight: 800;
+}
+
+.project-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .project-group strong,
@@ -318,6 +331,7 @@
 
 .react-flow__edge.animated path {
   animation-duration: 1.8s;
+  animation-timing-function: steps(10);
 }
 
 .relationship-path {
@@ -374,6 +388,9 @@ html[data-theme='dark'] .relationship-label {
 .react-flow__controls-button {
   border-bottom-color: rgba(112, 103, 125, 0.12);
 }
+
+/* The icons of XYFlow are filled, and this one is drawn with lines. */
+.react-flow__controls .snap-to-grid svg { fill: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .canvas-agent,
@@ -473,6 +490,9 @@ html[data-theme='dark'] .canvas-agent.status-working .agent-activity { color: #6
 html:not([data-theme]) .canvas-agent.status-blocked .agent-activity,
 html[data-theme='dark'] .canvas-agent.status-blocked .agent-activity { color: #f7999d; }
 
+html:not([data-theme]) .canvas-agent .agent-waiting,
+html[data-theme='dark'] .canvas-agent .agent-waiting { color: #f0c46b; }
+
 html:not([data-theme]) .canvas-agent:not(.accepts-connection) .react-flow__handle.target,
 html[data-theme='dark'] .canvas-agent:not(.accepts-connection) .react-flow__handle.target { border-color: #5e5669; background: #1f1829; }
 
@@ -483,4 +503,25 @@ html[data-theme='dark'] .canvas-agent .react-flow__handle.source:not(:hover, .co
 html:not([data-theme]) .relationship-label.waits-for-user,
 html[data-theme='dark'] .relationship-label.waits-for-user { border-color: #cf9235; }
 .relationship-label.paused { opacity: .55; border-style: dashed; }
-.relationship-path.paused { stroke-dasharray: 5 5; opacity: .55; }
+.relationship-path.paused { opacity: .55; }
+
+/* A cycle: the work goes back until it is right. */
+.cycle-mark { display: inline-flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
+.relationship-condition { opacity: .75; font-weight: 500; }
+.relationship-path.cycle { stroke-width: 2.2; }
+.relationship-path.cycle-running { stroke-dasharray: 7 5; }
+.relationship-path.cycle-stopped { stroke: #e5484d; }
+.relationship-label.cycle-stopped,
+html:not([data-theme]) .relationship-label.cycle-stopped,
+html[data-theme='dark'] .relationship-label.cycle-stopped { border-color: #e5484d; color: #e5484d; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .relationship-path.cycle-running { animation: cycle-flow 1.2s steps(12) infinite; }
+}
+
+@keyframes cycle-flow { to { stroke-dashoffset: -24; } }
+
+.react-flow__controls .react-flow__controls-button.snap-to-grid[aria-pressed='true'] {
+  background: rgb(var(--violet-rgb) / 0.22);
+  color: var(--violet);
+}

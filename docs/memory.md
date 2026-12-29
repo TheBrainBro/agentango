@@ -4,11 +4,15 @@ Agentango can give its agents a [BrainBro](https://github.com/TheBrainBro/brainb
 search the notes there and save what they learn. It is optional and off until you connect one.
 Without it, Agentango works the same, and nobody needs a BrainBro account.
 
+BrainBro is the personal memory of the user. What the agents of one project share with each other is
+the [knowledge](coordination.md#knowledge) of the project, which lives in Agentango and does not need
+BrainBro.
+
 ## Connect BrainBro
 
 You connect it once, for every project.
 
-1. In Agentango, open *Settings*, *BrainBro memory*, and enter the MCP address of your BrainBro,
+1. In Agentango, open *Settings*, *BrainBro*, and enter the MCP address of your BrainBro,
    such as `https://brainbro.example.com/api/mcp`.
 2. Keep *Sign in* chosen and press *Connect*: BrainBro opens in a new tab. Sign in there if you
    are not, choose what Agentango may do and which collections it reaches, and allow it.
@@ -33,9 +37,15 @@ some permissions and collections, and you can disconnect it in BrainBro at any t
 ### Disconnect
 
 *Disconnect* in Agentango forgets the tokens, and the agents stop using BrainBro at once, also in
-the conversations that are open. BrainBro does not let an app remove itself, so Agentango stays
-under *Connected apps* in BrainBro until you disconnect it there too. What each project chose stays,
-for when you connect it again.
+the conversations that are open. With a sign-in, Agentango also asks BrainBro to end it, so it
+leaves *Connected apps* in BrainBro. Signing in again, or switching to a personal token, ends the
+old sign-in the same way, so no connection is left behind. What each project chose stays, for when
+you connect it again.
+
+When BrainBro cannot end it (it cannot be reached, it answers with an error, or it is a version
+without a revocation endpoint), Agentango still disconnects, and Settings asks you to disconnect it
+in BrainBro under *Connected apps* too. A sign-in made before Agentango supported this is not ended
+either: connect again once to fix it.
 
 Disconnecting Agentango in BrainBro also stops it. Settings then says that the sign-in expired or
 was disconnected in BrainBro, and the agents stop using it until you connect again.
@@ -51,13 +61,14 @@ can choose instead:
   The list comes from BrainBro.
 
 A collection is an instruction to the agent, not a limit: BrainBro limits a token, not a project,
-so an agent could still read or write elsewhere. Anything that writes still waits for your approval,
+so an agent could still read or write elsewhere. Agentango cannot enforce it either: agents run as
+your user and could read the token from the data folder. Anything that writes still waits for your approval,
 so you see where before it happens. For a hard limit, use a token limited to some collections in
 BrainBro: it limits every project.
 
 The instruction is appended to the system prompt of Claude Code and goes to Codex as developer instructions.
-For Codex, it takes the place of `developer_instructions` in your Codex configuration, for these
-conversations only.
+Codex takes those in place of the `developer_instructions` of your Codex configuration, so Agentango
+reads yours and sends them first, followed by its own.
 
 A new collection reaches the next conversation of each agent: conversations that are already open
 keep the one they were told. Turning BrainBro off for a project, or disconnecting it, stops it in
@@ -94,7 +105,10 @@ token before it expires, or when BrainBro refuses it, so conversations that last
 working. It renews one at a time, because BrainBro replaces both tokens every time.
 
 The address must use `https`, because the token travels with every request. Plain `http` is only
-accepted for a BrainBro on this computer (`localhost` or `127.0.0.1`). After signing in, BrainBro
+accepted for a BrainBro on this computer (`localhost` or `127.0.0.1`). A redirect from the address of
+BrainBro is followed only within the same scheme, host and port, so the token never goes to
+another address: when BrainBro moved, enter its new address. The requests of the sign-in, which
+do not carry the token, follow redirects to any `https` address. After signing in, BrainBro
 sends the browser back to `http://127.0.0.1:<port>/api/v1/settings/brainbro/sign-in/callback/`,
 the backend on this computer.
 

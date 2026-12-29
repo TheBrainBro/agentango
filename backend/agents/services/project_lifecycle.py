@@ -14,6 +14,7 @@ from agents.models import (
     EnvironmentGraph,
     EnvironmentTransition,
     Event,
+    KnowledgeEntry,
     Message,
     Project,
     ProjectEventCursor,
@@ -30,6 +31,7 @@ from agents.models import (
 from agents.models.session import TERMINAL_RUNTIME_STATUSES
 
 from .attachments import delete_project_attachments
+from .project_icons import delete_project_icon, forget_detected_icon
 
 
 def create_project_with_codebase(project, local_path):
@@ -54,8 +56,8 @@ def update_project(*, project_id, local_path=None, **fields):
             setattr(project, field, value)
         project.full_clean()
         project.save()
-        if path is not None:
-            _change_codebase(project, path)
+        if path is not None and _change_codebase(project, path):
+            forget_detected_icon(project)
     return project
 
 
@@ -68,9 +70,11 @@ def delete_project(*, project_id):
     if _open_sessions(project_id).exists():
         raise ValidationError({"project": "Stop the agents of this project before deleting it."})
     delete_project_attachments(project_id=project_id)
+    delete_project_icon(project_id)
     # In this order because the rows protect what they point to.
     for model in (
         CoordinationItem,
+        KnowledgeEntry,
         Relationship,
         Artifact,
         TaskClaim,
@@ -118,7 +122,7 @@ def _change_codebase(project, path):
         raise ValidationError({"localPath": "This project has more than one codebase."})
     repository = repositories[0] if repositories else Repository(project=project)
     if repository.local_path == str(path):
-        return
+        return False
     if _open_sessions(project.id).exists():
         # The provider keeps each conversation with the folder where it began.
         reason = "Close the conversations of this project before changing its folder."
@@ -133,6 +137,7 @@ def _change_codebase(project, path):
         )
         raise ValidationError({"localPath": reason})
     _save_codebase(repository, path)
+    return True
 
 
 def _save_codebase(repository, path):

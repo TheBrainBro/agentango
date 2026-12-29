@@ -7,13 +7,14 @@ seconds to answer."""
 import json
 import os
 import re
-import shutil
 import signal
 import subprocess
 import time
 from contextlib import suppress
 from dataclasses import dataclass
 from urllib.parse import quote
+
+from agents.runtime.environment import find_executable
 
 from .git import GitError, run_git
 
@@ -110,7 +111,7 @@ def run_gh(path, **fields):
 
 
 def _call_gh(path, method, fields, body):
-    executable = shutil.which("gh")
+    executable = find_executable("gh")
     if executable is None:
         raise GitHubError(
             "gh_missing", "Install the GitHub CLI (gh) and sign in to see GitHub here."
@@ -177,6 +178,16 @@ def _error(code, errors):
 def _last_line(text):
     lines = [line for line in text.splitlines() if line.strip()]
     return lines[-1][:300] if lines else ""
+
+
+def github_account():
+    """The account that the GitHub CLI signed in with, or the problem that hides it."""
+    try:
+        data = run_gh("user")
+    except GitHubError as error:
+        problem = {"code": error.code, "message": error.message}
+        return {"login": None, "url": None, "problem": problem}
+    return {"login": data.get("login"), "url": data.get("html_url"), "problem": None}
 
 
 def repository_details(github):

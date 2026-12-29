@@ -63,7 +63,7 @@ transitions:
 
 When the file breaks a rule, Edit project shows why, and the saved environments do not change.
 
-The Environments tab of each agent shows these promotions for its codebase: what each one would
+The Promotions tab of each agent shows these promotions for its codebase: what each one would
 move, its checks and its pull request, and asks for it. A promotion that needs approval waits for you
 in the Inbox, and approving it opens its pull request. Agentango never merges it.
 
@@ -90,7 +90,5 @@ transitions:
 
 ## Without the file
 
-While a project has no environments, Edit project offers templates to start from, the file, and the
-`Branch flow:` line of `.claude/workflow.md` as
-[dotclaude](https://github.com/CarlosLugones/dotclaude) writes it, such as
-``- **Branch flow:** `develop` -> `staging` -> `main`.`` Neither file is needed.
+While a project has no environments, Edit project offers templates to start from, and the file
+when the codebase has one. The file is not needed.

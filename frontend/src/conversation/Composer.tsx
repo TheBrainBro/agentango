@@ -6,7 +6,7 @@ import { PreferencePicker } from '../preferences/PreferencePicker';
 import type { AgentPreferences } from '../preferences/preferences';
 import { CommandList, commandOptionId } from './CommandList';
 import { commandQuery, matchCommands } from './commands';
-import { AttachedImages, AttachImagesButton, useImageAttachments } from './ImageAttachments';
+import { ATTACH_TITLE, AttachedFiles, AttachFilesButton, useAttachments } from './FileAttachments';
 import { useCommands } from './useCommands';
 
 type ComposerProps = {
@@ -18,7 +18,7 @@ type ComposerProps = {
   answersQuestion: boolean;
   /** Only for a provider that has commands. */
   loadCommands?: () => Promise<ApiCommand[]>;
-  /** The images that go with the message. Without `onAttachmentsChange`, it only takes text. */
+  /** The files that go with the message. Without `onAttachmentsChange`, it only takes text. */
   attachments?: File[];
   onAttachmentsChange?: (attachments: File[]) => void;
   onDraftChange: (value: string) => void;
@@ -31,18 +31,18 @@ const NO_ATTACHMENTS: File[] = [];
 
 /**
  * Enter sends and Shift+Enter adds a line. With `/`, it offers the commands of the provider.
- * Images can be chosen, pasted or dropped, and removed before sending.
+ * Images, PDFs and text files can be chosen, pasted or dropped, and removed before sending.
  */
 export function Composer({ draft, preferences, models, provider, startsNewSession, answersQuestion, loadCommands, attachments = NO_ATTACHMENTS, onAttachmentsChange, onDraftChange, onPreferencesChange, onSubmit }: ComposerProps) {
   const inputId = useId();
   const listId = useId();
   // An answer to a question is only text.
   const canAttach = onAttachmentsChange !== undefined && !answersQuestion;
-  // `rejected` also says why the message cannot be sent with its images.
-  const { rejected, setRejected, dragging, attach, remove, paste, dropTarget } = useImageAttachments({
+  // `rejected` also says why the message cannot be sent with its files.
+  const { rejected, setRejected, dragging, attach, remove, paste, dropTarget } = useAttachments({
     attachments,
     onChange: onAttachmentsChange,
-    blocked: answersQuestion ? 'Answer the question of the agent before you send images.' : null,
+    blocked: answersQuestion ? 'Answer the question of the agent before you send files.' : null,
   });
   const [active, setActive] = useState(0);
   // The text for which the user closed the list.
@@ -68,9 +68,9 @@ export function Composer({ draft, preferences, models, provider, startsNewSessio
     if (attachments.length === 0) {
       onSubmit(instruction);
     } else if (answersQuestion) {
-      setRejected('Answer the question of the agent before you send images.');
+      setRejected('Answer the question of the agent before you send files.');
     } else if (instruction.startsWith('/')) {
-      setRejected('A command cannot have images.');
+      setRejected('A command cannot have files.');
     } else {
       setRejected(null);
       onSubmit(instruction, attachments);
@@ -124,7 +124,7 @@ export function Composer({ draft, preferences, models, provider, startsNewSessio
       {...dropTarget}
     >
       {listed && <CommandList id={listId} commands={matches} active={selected} notice={notice} onActiveChange={setActive} onPick={pick} />}
-      <AttachedImages files={attachments} onRemove={remove} />
+      <AttachedFiles files={attachments} onRemove={remove} />
       {rejected && <p className="composer-rejected" role="alert">{rejected}</p>}
       <label className="sr-only" htmlFor={inputId}>What should this agent do next?</label>
       <textarea
@@ -144,9 +144,9 @@ export function Composer({ draft, preferences, models, provider, startsNewSessio
       <div className="composer-footer">
         <div className="composer-tools">
         {onAttachmentsChange && (
-          <AttachImagesButton
+          <AttachFilesButton
             disabled={!canAttach}
-            title={canAttach ? 'Attach images. You can also paste or drop them.' : 'Answer the question of the agent first'}
+            title={canAttach ? ATTACH_TITLE : 'Answer the question of the agent first'}
             onAttach={attach}
           />
         )}

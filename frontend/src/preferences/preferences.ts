@@ -4,6 +4,11 @@ import type { AgentData } from '../types/canvas';
 /** How an agent runs. An empty model or effort leaves the choice to the provider. */
 export type AgentPreferences = { model: string; reasoningEffort: string; approvalMode: ApprovalMode };
 
+export const approvalOptions: Array<{ value: ApprovalMode; name: string; description: string }> = [
+  { value: 'ask', name: 'Ask every time', description: 'You approve what the agent wants to run' },
+  { value: 'auto_review', name: 'Auto review', description: 'The provider approves what it considers safe, inside its sandbox' },
+];
+
 export function preferencesOf({ model, reasoningEffort, approvalMode }: Partial<Pick<AgentData, 'model' | 'reasoningEffort' | 'approvalMode'>>): AgentPreferences {
   return { model: model ?? '', reasoningEffort: reasoningEffort ?? '', approvalMode: approvalMode ?? 'ask' };
 }
@@ -28,4 +33,9 @@ export function withModel(preferences: AgentPreferences, models: ModelOption[], 
     reasoningEffort: model.reasoningEfforts.some((effort) => effort.id === preferences.reasoningEffort) ? preferences.reasoningEffort : '',
     approvalMode: model.approvalModes.includes(preferences.approvalMode) ? preferences.approvalMode : 'ask',
   };
+}
+
+/** What a new agent starts with, or *Ask* if the default model of its provider has no automatic review. */
+export function newAgentPreferences(models: ModelOption[], approvalMode: ApprovalMode): AgentPreferences {
+  return withModel({ model: '', reasoningEffort: '', approvalMode }, models, '');
 }

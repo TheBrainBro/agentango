@@ -23,7 +23,7 @@ from agents.models import (
 from agents.models.session import TERMINAL_RUNTIME_STATUSES
 from agents.services.active_session import require_no_other_active_session
 from agents.services.brainbro import memory_for
-from agents.services.coordination import next_work
+from agents.services.coordination import is_return, next_work, report_waiting
 from agents.services.event_writer import EventInput, append_events
 from agents.services.relationships import follow_relationships
 from agents.services.runtime_simulator import (
@@ -33,7 +33,12 @@ from agents.services.runtime_simulator import (
     start_simulated_session,
     stop_simulated_session,
 )
-from agents.services.workspace import open_workspace, restore_worktree
+from agents.services.waiting import gathers
+from agents.services.workspace import (
+    begin_from_base_after_close,
+    open_workspace,
+    restore_worktree,
+)
 
 from .preferences import Preferences
 from .questions import QuestionReply, check_answers, recorded_answers
@@ -76,7 +81,7 @@ def start_session(*, project_id, agent_id, instruction, command_id, item_id=None
     # These run provider CLIs and Git, and can take seconds: never inside a transaction, which
     # would hold the database write lock and stop every other agent.
     _require_available_provider(agent)
-    open_workspace(agent)
+    open_workspace(agent, new_conversation=True)
     with transaction.atomic():
         require_no_other_active_session(agent.id)
         session = Session.objects.create(
@@ -144,14 +149,17 @@ def send_instruction(
     )
 
 
-def deliver_work(*, project_id, agent_id, by_user=False):
-    """Give a free agent the oldest handoff or review that waits for it.
+def deliver_work(*, project_id, agent_id, by_user=False, item_id=None):
+    """Give a free agent the oldest handoff or review that waits for it, or `item_id` when the user
+    wants that one now, even if it waits for more work.
 
     Does nothing if it is not free: its provider calls again when the turn ends. After a failure it
     only starts again because of the user, or it could fail for ever."""
     with _delivery_locks[agent_id]:
-        item = next_work(agent_id)
+        item = _chosen_work(agent_id, item_id) if item_id else next_work(agent_id)
         if item is None:
+            # It can wait for work that is not going to come.
+            report_waiting(project_id=project_id, agent_id=agent_id)
             return
         sessions = Session.objects.for_project(project_id).filter(agent_id=agent_id)
         session = sessions.exclude(status__in=TERMINAL_RUNTIME_STATUSES).first()
@@ -163,6 +171,12 @@ def deliver_work(*, project_id, agent_id, by_user=False):
             "command_id": item.id,
             "item_id": item.id,
         }
+        if session is not None and _wants_new_conversation(item):
+            # The work waits until the conversation is closed, and the delivery that follows the
+            # close gives it a conversation of its own.
+            if session.status not in IDLE_STATUSES or _close_for_work(session):
+                return
+            session = None
         if session is not None:
             if session.status == RuntimeStatus.WAITING_FOR_INPUT:
                 send_instruction(session_id=session.id, **command)
@@ -170,6 +184,61 @@ def deliver_work(*, project_id, agent_id, by_user=False):
         last = sessions.order_by("-ended_at", "id").first()
         if by_user or last is None or last.status != RuntimeStatus.FAILED:
             start_session(**command)
+
+
+def _chosen_work(agent_id, item_id):
+    return (
+        CoordinationItem.objects.filter(
+            id=item_id, recipient_id=agent_id, status=CoordinationStatus.PENDING
+        )
+        .exclude(kind=CoordinationKind.MESSAGE)
+        .select_related("recipient", "relationship")
+        .first()
+    )
+
+
+def _wants_new_conversation(item):
+    # The changes that a cycle asks for are of the work that the agent has open.
+    return item.recipient.new_conversation_per_task and not is_return(item)
+
+
+def _close_for_work(session):
+    """End an idle conversation so the next task starts a new one.
+
+    Returns True while its provider is still closing: the work is delivered when it ends."""
+    future = cancel_session(
+        project_id=session.project_id,
+        agent_id=session.agent_id,
+        session_id=session.id,
+        command_id=uuid.uuid4(),
+    )
+    if future is None:
+        return False
+    future.add_done_callback(
+        lambda _done: _deliveries.submit(
+            _deliver_after_close, session.project_id, session.agent_id, session.id
+        )
+    )
+    return True
+
+
+def _deliver_after_close(project_id, agent_id, session_id):
+    """Give the agent its work once the conversation closed for it. If it did not close, the work
+    waits for the end of its next turn, instead of trying to close it for ever."""
+    try:
+        closed = Session.objects.filter(
+            id=session_id, project_id=project_id, status__in=TERMINAL_RUNTIME_STATUSES
+        ).exists()
+        if closed:
+            deliver_work(project_id=project_id, agent_id=agent_id)
+        else:
+            logger.warning("Work waits for agent %s: its conversation did not close", agent_id)
+    except ValidationError as error:
+        logger.warning("Work still waits for agent %s: %s", agent_id, " ".join(error.messages))
+    except Exception:
+        logger.exception("Could not give its work to agent %s", agent_id)
+    finally:
+        connection.close()
 
 
 def deliver_work_soon(project_id, agent_id):
@@ -204,8 +273,48 @@ def follow_relationships_soon(*, project_id, agent_id, session_id, item_id, comm
             work = [item for item in sent if item.kind != CoordinationKind.MESSAGE]
             for recipient_id in {item.recipient_id for item in work}:
                 deliver_work_soon(project_id, recipient_id)
+            # The turn can have settled or stopped what other agents wait for: a review that said
+            # that the work is right, a cycle that stopped, or work that was rejected.
+            chains = {item.chain for item in sent} | set(
+                CoordinationItem.objects.filter(id=item_id).values_list("chain", flat=True)
+            )
+            deliver_waiting_soon(project_id, chains, skip={item.recipient_id for item in work})
         except Exception:
             logger.exception("Could not follow the relationships of agent %s", agent_id)
+        finally:
+            connection.close()
+
+    return _deliveries.submit(run)
+
+
+def deliver_waiting_soon(project_id, chains, skip=()):
+    """Look again at the agents that wait for more work of these chains."""
+    held = (
+        CoordinationItem.objects.for_project(project_id)
+        .filter(chain__in=[chain for chain in chains if chain], status=CoordinationStatus.PENDING)
+        .exclude(recipient_id__in=skip)
+        .select_related("recipient", "relationship")
+    )
+    for agent_id in {item.recipient_id for item in held if gathers(item)}:
+        deliver_work_soon(project_id, agent_id)
+
+
+def waiting_after_failure_soon(project_id, agent_id):
+    """An agent failed: the ones that wait for the work of its chains learn it."""
+
+    def run():
+        try:
+            chains = (
+                CoordinationItem.objects.for_project(project_id)
+                .filter(
+                    recipient_id=agent_id,
+                    status__in=(CoordinationStatus.DELIVERED, CoordinationStatus.ACCEPTED),
+                )
+                .values_list("chain", flat=True)
+            )
+            deliver_waiting_soon(project_id, set(chains))
+        except Exception:
+            logger.exception("Could not look at the work that waits for agent %s", agent_id)
         finally:
             connection.close()
 
@@ -357,6 +466,39 @@ def restore_workspace(*, project_id, agent_id):
     return agent
 
 
+def close_conversation(*, project_id, agent_id, session_id, command_id):
+    """End the conversation, as New conversation does. Once its provider process left the folder,
+    move the worktree to its base, so the interface stops showing the branch of the last one."""
+    future = cancel_session(
+        project_id=project_id, agent_id=agent_id, session_id=session_id, command_id=command_id
+    )
+    if future is None:
+        _deliveries.submit(_begin_from_base_after_close, project_id, agent_id, session_id)
+    else:
+        future.add_done_callback(
+            lambda _done: _deliveries.submit(
+                _begin_from_base_after_close, project_id, agent_id, session_id
+            )
+        )
+
+
+def _begin_from_base_after_close(project_id, agent_id, session_id):
+    """If the conversation did not close, its next one moves the worktree when it begins."""
+    try:
+        closed = Session.objects.filter(
+            id=session_id, project_id=project_id, status__in=TERMINAL_RUNTIME_STATUSES
+        ).exists()
+        if closed:
+            agent = Agent.objects.select_related("repository").get(
+                id=agent_id, project_id=project_id
+            )
+            begin_from_base_after_close(agent)
+    except Exception:
+        logger.exception("Could not move agent %s to its base", agent_id)
+    finally:
+        connection.close()
+
+
 def cancel_session(*, project_id, agent_id, session_id, command_id):
     """End the conversation. Returns a future when a provider process has to close first."""
     session = Session.objects.get(id=session_id, project_id=project_id, agent_id=agent_id)
@@ -458,7 +600,7 @@ def resolve_question(
 def _answer_with_message(session, instruction, command_id, attachments=()):
     """Answer the oldest pending question with a message. Returns False when there is none.
 
-    An answer is only text, so a message with images cannot be one."""
+    An answer is only text, so a message with files cannot be one."""
     pending = (
         Question.objects.select_for_update()
         .select_related("session", "requested_event")
@@ -473,7 +615,7 @@ def _answer_with_message(session, instruction, command_id, attachments=()):
         raise ValidationError({"instruction": "Answer the secret question in its card."})
     if attachments:
         raise ValidationError(
-            {"attachments": "Answer the question of the agent before you send images."}
+            {"attachments": "Answer the question of the agent before you send files."}
         )
     message = EventInput(
         type="message.created",
@@ -571,6 +713,7 @@ def _connect(session, instruction, command_id, resume=False, item_id=None, attac
             item_id=item_id,
             command_id=command_id,
         )
+        provider.on_failed = lambda: waiting_after_failure_soon(session.project_id, agent.id)
         return provider
 
     def start(provider):

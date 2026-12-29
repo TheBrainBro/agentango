@@ -1,7 +1,8 @@
 name: Release
 
 # Tags and publishes a GitHub release when a release/x.y.z or hotfix/x.y.z PR is merged into
-# main. It runs the same script as by hand: scripts/release.sh <pr>.
+# main. It runs the same script as by hand: scripts/release.sh <pr>. Only branches of this
+# repository count: a fork can also name a branch release/x.y.z.
 on:
   pull_request:
     types: [closed]
@@ -13,6 +14,7 @@ jobs:
   release:
     if: >-
       github.event.pull_request.merged &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
       (startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'hotfix/'))
     runs-on: ubuntu-latest
     # Push the tag and create the release; read the PR and the issues it references.

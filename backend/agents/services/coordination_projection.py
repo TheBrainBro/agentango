@@ -5,6 +5,7 @@ The rules of the protocol are here, so no path can skip them. See docs/coordinat
 from django.core.exceptions import ValidationError
 
 from agents.models import (
+    Agent,
     Artifact,
     CoordinationItem,
     CoordinationKind,
@@ -19,8 +20,15 @@ TRANSITIONS = {
     S.REQUESTED: {S.PENDING, S.DECLINED, S.CANCELLED},
     S.PENDING: {S.DELIVERED, S.CANCELLED},
     # Back to pending only when the user sends it again.
-    S.DELIVERED: {S.ACCEPTED, S.REJECTED, S.COMPLETED, S.CANCELLED, S.PENDING},
-    S.ACCEPTED: {S.COMPLETED, S.CANCELLED},
+    S.DELIVERED: {
+        S.ACCEPTED,
+        S.REJECTED,
+        S.COMPLETED,
+        S.NEEDS_CHANGES,
+        S.CANCELLED,
+        S.PENDING,
+    },
+    S.ACCEPTED: {S.COMPLETED, S.NEEDS_CHANGES, S.CANCELLED},
 }
 # Nobody answers a message.
 MESSAGE_TRANSITIONS = {S.PENDING: {S.DELIVERED, S.CANCELLED}}
@@ -58,6 +66,8 @@ def _item_created(event, payload):
         sender_response=payload.get("senderResponse", ""),
         relationship_id=payload.get("relationshipId"),
         chain=payload.get("chain"),
+        # Events before version 4 do not have it.
+        round=payload.get("round", 1),
         status=payload["status"],
         created_at=event.occurred_at,
         updated_at=event.occurred_at,
@@ -124,10 +134,24 @@ def _task_released(event, payload):
     claim.save(update_fields=["released_at"])
 
 
+def _focus_changed(event, payload):
+    focus, conversation_id = payload.get("focus"), payload.get("conversationId")
+    if not isinstance(focus, str) or not (
+        conversation_id is None or isinstance(conversation_id, str)
+    ):
+        raise ValidationError({"payload": "Invalid focus."})
+    agent = Agent.objects.get(id=event.agent_id, project_id=event.project_id)
+    agent.focus = focus
+    agent.focus_session_id = conversation_id if focus else None
+    agent.full_clean()
+    agent.save(update_fields=["focus", "focus_session_id", "updated_at"])
+
+
 COORDINATION_EVENTS = {
     "coordination.created": _item_created,
     "coordination.status_changed": _item_changed,
     "artifact.published": _artifact_published,
     "task.claimed": _task_claimed,
     "task.released": _task_released,
+    "agent.focus_changed": _focus_changed,
 }

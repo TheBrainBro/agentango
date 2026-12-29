@@ -41,6 +41,13 @@ class RuntimeSupervisor:
         future.add_done_callback(lambda done: self._settle(provider, done))
         return future
 
+    def close(self):
+        """Stop the loop and release its thread and files. The app keeps its one supervisor
+        until it exits, but tests make hundreds, and each loop holds open files."""
+        self._loop.call_soon_threadsafe(self._loop.stop)
+        self._thread.join()
+        self._loop.close()
+
     def _settle(self, provider, future):
         if not future.cancelled() and future.exception():
             logger.error(

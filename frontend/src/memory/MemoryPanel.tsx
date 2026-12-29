@@ -73,8 +73,8 @@ export function MemoryPanel({ editor, onOpenSettings }: { editor: MemoryEditor; 
           {(collections ?? []).map((item) => <option key={item.id} value={item.id}>{labels.get(item.id)}</option>)}
         </select>
         <small id="memory-choice-help">
-          With a collection, the agents are told to keep to it and the collections inside it. New conversations use the
-          choice.
+          With a collection, the agents are told to keep to it and the collections inside it. It organizes their notes but
+          does not stop them from reaching the rest of BrainBro. New conversations use the choice.
         </small>
       </div>
       {collectionsError && <div className="environments-notice is-error" role="alert"><span>{collectionsError}</span></div>}

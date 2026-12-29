@@ -84,7 +84,7 @@ class ToolTests(ToolTestCase):
         self.assertNotIn("Private", json.dumps(agents))
         self.assertEqual((agents["Frontend"]["state"], agents["Frontend"]["you"]), ("idle", True))
 
-    def test_does_not_tell_the_task_of_a_conversation_that_ended(self):
+    def test_an_agent_that_was_asked_nothing_has_no_task(self):
         Message.objects.all().delete()
         end_session(self.session)
         agents = self.call("list_agents")["agents"]

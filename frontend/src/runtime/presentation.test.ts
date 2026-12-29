@@ -50,10 +50,14 @@ describe('progress', () => {
 });
 
 describe('message summary', () => {
-  it('is the text, or how many images a message without text has', () => {
-    expect(messageSummary('Look at this', [{}])).toBe('Look at this');
-    expect(messageSummary('', [{}])).toBe('Image');
-    expect(messageSummary('', [{}, {}])).toBe('2 images');
+  it('is the text, or how many files a message without text has', () => {
+    const png = { mediaType: 'image/png' };
+    const pdf = { mediaType: 'application/pdf' };
+    expect(messageSummary('Look at this', [png])).toBe('Look at this');
+    expect(messageSummary('', [png])).toBe('Image');
+    expect(messageSummary('', [png, { type: 'image/jpeg' }])).toBe('2 images');
+    expect(messageSummary('', [pdf])).toBe('File');
+    expect(messageSummary('', [png, pdf])).toBe('2 files');
     expect(messageSummary('')).toBe('');
   });
 });
@@ -125,6 +129,8 @@ describe('context usage', () => {
       label: 'Context 6%',
       detail: '15,594 of 258,400 tokens, after the last turn.',
       almostFull: false,
+      fill: 0.06,
+      level: 'low',
     });
   });
 
@@ -134,10 +140,21 @@ describe('context usage', () => {
     expect(presentContextUsage({ ...open, contextUsage: almostFull })).toMatchObject({
       label: 'Context 80%, almost full',
       almostFull: true,
+      level: 'high',
       hint: 'Start a new conversation to keep working with room to spare.',
     });
     expect(presentContextUsage({ ...open, provider: 'Claude Code', contextUsage: almostFull })?.hint).toBe('Start a new conversation, or send /compact to summarize this one.');
     expect(presentContextUsage({ ...open, contextUsage: { ...almostFull, percentage: 79.9 } })?.almostFull).toBe(false);
+  });
+
+  it('colors the ring as the context fills, and never overflows it', () => {
+    const at = (percentage: number) => presentContextUsage({ ...open, contextUsage: { usedTokens: 1, maxTokens: 1, percentage } });
+
+    expect(at(49.9)?.level).toBe('low');
+    expect(at(50)?.level).toBe('medium');
+    expect(at(79.9)?.level).toBe('medium');
+    expect(at(80)?.level).toBe('high');
+    expect(at(104)?.fill).toBe(1);
   });
 
   it('shows what the provider did not report as unavailable, never as a number', () => {
@@ -145,6 +162,8 @@ describe('context usage', () => {
       label: 'Context unavailable',
       detail: 'Codex did not say how full the context is.',
       almostFull: false,
+      fill: null,
+      level: 'unknown',
     });
     expect(presentContextUsage({ ...open, contextUsage: undefined })).toMatchObject({ label: 'Context unavailable', detail: 'It is known after the first turn ends.' });
   });

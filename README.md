@@ -7,6 +7,8 @@ one place.
 Agentango is part of the BrainBro ecosystem, and BrainBro is optional. It is in early
 development.
 
+[![Watch the Agentango demo](https://img.youtube.com/vi/F1_ntDumlXs/maxresdefault.jpg)](https://www.youtube.com/watch?v=F1_ntDumlXs)
+
 ## What works today
 
 - **Agents on a canvas.** Claude Code and Codex agents, each with its own codebase, model,
@@ -25,25 +27,31 @@ development.
 - **Low memory.** The process of an agent that is idle for 10 minutes closes, unless it left something
   running in the background. Your next message continues the same conversation.
 - **Approvals.** Commands and file changes that need permission wait for you in Inbox, Focus and
-  the canvas inspector. Nothing is approved on its own unless you choose `Auto review safe
-  actions`, which uses the provider's own review mode.
+  the canvas inspector, and you can approve the ones of an agent at once. Claude Code searches and
+  reads the web without asking. Nothing else is approved on its own unless you choose `Auto review`,
+  which uses the provider's own review mode. Settings has the mode that new agents start with.
 - **Focus and Inbox.** One agent at a time, or everything that needs your attention: approvals
   and sessions that stopped with an error. On the canvas, those agents say
   `Blocked` and have a pulsing red border.
 - **Agents that work together.** Connect two agents on the canvas to send a message, a handoff or a
-  review. They can also ask for it themselves: a handoff or a review waits in Inbox until you allow it.
-- **GitHub.** The Environments tab of an agent shows the pull request of its branch, its checks and
-  every file it changed, committed or not, with the diff. In the Handoff tab you give it an issue,
-  and GitHub confirms that it exists. It uses your `gh` login and only reads.
-- **Sounds.** Optional, when an agent needs your approval, is blocked or stops with an error, while Agentango
-  is open in the browser.
+  review. Drop the connection on empty canvas to create the agent it goes to. An agent created
+  without a first task stays idle until you or another agent give it work. Agents can also ask for
+  a handoff or a review themselves: it waits in Inbox until you allow it.
+- **GitHub.** The Changes tab of an agent shows the pull request of its branch, its checks and
+  every file it changed, committed or not, with the diff. Agents reserve the issues they work on, so
+  two of them never take the same one. It uses your `gh` login. Settings, Integrations shows whether
+  GitHub, Claude Code and Codex are installed and signed in.
+- **Sounds and notifications.** Optional sounds when an agent needs your approval, is blocked or
+  stops with an error, while Agentango is open. The [desktop app](#the-desktop-app) also shows a
+  notification of macOS. In *Settings*, *Notifications* you choose the sound (Tango included),
+  which kinds of alert you get, and turn on *Do not disturb* for an hour, eight hours or until
+  you turn it off.
 
-Not available yet: environments, promotions and native notifications. Dependencies drawn on the canvas are
-visual only. The [issues](https://github.com/TheBrainBro/agentango/issues) are the roadmap.
+Dependencies drawn on the canvas are visual only. The [issues](https://github.com/TheBrainBro/agentango/issues) are the roadmap.
 
-> Agents that work directly in the project folder share it: the ones created before worktrees, the
-> ones you create without their own branch, and all of them when the folder is not a Git repository.
-> Avoid running two of those at once on the same codebase.
+> Only one agent works directly in the project folder, so two agents never overwrite each other's
+> files. The others need their own branch and folder, which is not possible when the folder is not a
+> Git repository: archive the agent there to give the folder to another.
 
 ### Branches and worktrees
 
@@ -95,6 +103,34 @@ Agentango runs while `make start` runs. Closing the browser tab does not stop th
 with `Ctrl+C` in the terminal: agents that were working stop too, and wait for you when it starts
 again.
 
+### The desktop app
+
+On macOS, Agentango can also run as an app, with its own window and an icon in the menu bar:
+
+```sh
+make desktop
+```
+
+It needs [Rust](https://rustup.rs) to build, and installs `Agentango.app` in `/Applications`. The
+app is built on your Mac and is not signed, which macOS allows for apps that were not downloaded.
+
+- Opening it runs `make start` from this folder, through your shell, so it uses the same Node.js and
+  Python as the terminal. If `make start` is already running in a terminal, the app uses it.
+- Closing the window keeps Agentango and the agents working. Open it again from the menu bar icon
+  or the Dock. **Quit Agentango** in the menu bar icon stops the agents, as `Ctrl+C` does, unless
+  the backend was started in a terminal.
+- macOS shows a notification when an agent needs your approval, is blocked or stops with an
+  error, and the window is not in front. The app asks for permission the first time it opens; to
+  change it later, use System Settings, Notifications. To turn them off in Agentango only, use
+  *Desktop notifications* in *Settings*, *Notifications*.
+- To update, `git pull` and open the app again: it builds what changed when it starts. Run
+  `make desktop` again only when the app itself changes.
+- What the backend prints goes to `~/.agentango/desktop.log`.
+- If macOS says that the app uses significant energy, `make energy` shows which of its processes does.
+- If the backend stops while the app is open, the window shows the end of that log and **Try
+  again**. If it was started in a terminal and stops answering, the window offers to start it in
+  the app. When the window is not in front, a notification says so.
+
 ### Your data
 
 Everything is stored in `~/.agentango`, outside this folder, so updating the code never touches it:
@@ -102,7 +138,7 @@ Everything is stored in `~/.agentango`, outside this folder, so updating the cod
 - `agentango.sqlite3`, the database.
 - `backups/`, a copy of the database from before each update that changes it. The last five stay.
 - `secret_key`, created the first time. Only your user can read it.
-- `worktrees/` and `attachments/`, the folders of the agents and the images sent to them.
+- `worktrees/` and `attachments/`, the folders of the agents and the files sent to them.
 
 If you used `make dev` before, the first `make start` copies its database, `backend/db.sqlite3`,
 and leaves the original where it was. From then on, use only `make start` for your real work: both
@@ -122,7 +158,8 @@ when something changed.
 
 - **Port 8765 is in use**: another program uses it. Close it, or choose another port with
   `AGENTANGO_PORT=8766 make start`.
-- **Agentango is already running**: it is open in another terminal. Use that one, or stop it first.
+- **Agentango is already running**: it is open in another terminal or in the desktop app. Use
+  that one, or stop it first.
 - **Node.js or Python is missing or too old**: install the versions in
   [Requirements](#requirements) and run `make start` again.
 - **The database could not be updated**: the message says where the copy from before the update
@@ -138,7 +175,8 @@ The defaults work as they are. The backend reads these environment variables:
 | `AGENTANGO_DATA_DIR` | `~/.agentango` with `make start` | Where the database, its backups and the secret key are stored |
 | `AGENTANGO_ALLOWED_ORIGINS` | the address of `make start`, or of the frontend in `make dev` | Local origins that can use the API, separated by commas |
 | `AGENTANGO_WORKTREES_DIR` | `~/.agentango/worktrees` | Where the worktrees of new agents are created |
-| `AGENTANGO_ATTACHMENTS_DIR` | `~/.agentango/attachments` | Where the images sent with messages are kept, while their agent exists |
+| `AGENTANGO_ATTACHMENTS_DIR` | `~/.agentango/attachments` | Where the files sent with messages are kept, while their agent exists |
+| `AGENTANGO_TIMING` | off | `1` logs how long each action and event takes, without their content |
 | `DJANGO_DEBUG` | `false` | Django debug mode |
 | `DJANGO_SECRET_KEY` | the one in the data folder, or a development value in `make dev` | Django secret key |
 
@@ -160,8 +198,13 @@ make format     # format the backend
 - [docs/environments.md](docs/environments.md): the environments file of a project
 - [docs/memory.md](docs/memory.md): optional memory with BrainBro
 - [docs/adapters.md](docs/adapters.md): add a provider adapter
+- [docs/branding.md](docs/branding.md): the Agentango brand and provider logos
+- [SECURITY.md](SECURITY.md): what Agentango protects and how to report a vulnerability
 - [docs/PRODUCT_CONTEXT.md](docs/PRODUCT_CONTEXT.md): product vision and decisions
 
 ## License
 
-Not decided yet. See [#29](https://github.com/TheBrainBro/agentango/issues/29).
+[Apache-2.0](LICENSE). The Agentango name and logo are not covered by it: see
+[docs/branding.md](docs/branding.md). The files made by others, such as the provider logos, are
+listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Report vulnerabilities as [SECURITY.md](SECURITY.md) explains, and follow the
+[code of conduct](CODE_OF_CONDUCT.md).

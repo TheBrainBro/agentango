@@ -109,7 +109,12 @@ for raw_line in sys.stdin:
         thread_id = params.get("threadId", "thread-mock")
         send({"id": request_id, "result": {"thread": {"id": thread_id}}})
     elif method == "config/read":
-        send({"id": request_id, "result": {"config": {"model": None}, "origins": {}}})
+        if os.environ.get("MOCK_CODEX_CONFIG_FAILS"):
+            send({"id": request_id, "error": {"code": -32603, "message": "Bad config.toml"}})
+            continue
+        own = os.environ.get("MOCK_CODEX_DEVELOPER_INSTRUCTIONS")
+        config = {"model": None, "developer_instructions": own}
+        send({"id": request_id, "result": {"config": config, "origins": {}}})
     elif method == "model/list":
         models = [
             {
@@ -238,7 +243,8 @@ for raw_line in sys.stdin:
         elif instruction.startswith("report token usage"):
             report_token_usage(active_turn_id, instruction)
             complete_turn(active_turn_id)
-        elif instruction in ("say the input", ""):
+        # The paths of attached files may follow the instruction.
+        elif instruction == "" or instruction.startswith("say the input"):
             complete_turn(active_turn_id, json.dumps(params["input"]))
         elif instruction == "say the model":
             complete_turn(active_turn_id, f"Model: {params['model']}")

@@ -1,6 +1,6 @@
 import type { AnswerDraft } from '../conversation/answers';
 
-export const inspectorTabs = ['Activity', 'Environments', 'Handoff'] as const;
+export const inspectorTabs = ['Activity', 'Changes', 'Promotions', 'Handoff'] as const;
 export type InspectorTab = (typeof inspectorTabs)[number];
 
 export type AgentInspectorSession = {

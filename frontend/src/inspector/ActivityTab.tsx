@@ -14,14 +14,14 @@ type ActivityTabProps = {
   attachments: File[];
   answerDrafts: Record<string, AnswerDraft[]>;
   models: ModelOption[];
-  onRestoreWorkspace: () => void;
+  onRestoreWorkspace: () => Promise<void>;
   onDraftChange: (value: string) => void;
   onAttachmentsChange: (attachments: File[]) => void;
   onPreferencesChange: (preferences: AgentPreferences) => void;
   onSubmit: (instruction: string, attachments?: File[]) => void;
   onResolveApproval: (approvalId: string, resolution: 'approved' | 'rejected') => void;
   onAnswersChange: (questionId: string, drafts: AnswerDraft[]) => void;
-  onResolveQuestion: (questionId: string, reply: QuestionReply) => Promise<boolean>;
+  onResolveQuestion: (questionId: string, reply: QuestionReply) => void;
   onQueuedMessage: (entry: TimelineEntry, action: QueuedMessageAction) => void;
 };
 

@@ -25,7 +25,7 @@ from agents.services.relationships import (
     follow_relationships,
 )
 
-from .factories import create_domain, end_session
+from .factories import create_domain, end_session, separate_codebase
 from .test_claude_code import FakeClaudeClient
 from .test_delivery import DeliveryTestCase
 
@@ -43,6 +43,10 @@ class OwnSessionClient(FakeClaudeClient):
 class RelationshipTestCase(DeliveryTestCase):
     def setUp(self):
         super().setUp()
+        # The fake agent answers with all it reads: these tests compare its answers.
+        quiet = patch("agents.runtime.base.activity_text", return_value=None)
+        quiet.start()
+        self.addCleanup(quiet.stop)
         end_session(Session.objects.get(agent=self.sender))
         Agent.objects.filter(id=self.sender.id).update(provider="Claude Code")
         self.turns = []
@@ -87,8 +91,10 @@ class RelationshipTestCase(DeliveryTestCase):
             self.providers[agent.id] = provider
         return self.providers[agent.id]
 
-    async def turn(self, agent, instruction="", item=None):
-        """A turn of the user, or one that receives an item. Returns what followed from it."""
+    async def turn(self, agent, instruction="", item=None, answers=None, status=None, note=""):
+        """A turn of the user, or one that receives an item. Returns what followed from it.
+
+        With `status`, the agent answers in that turn `answers`, or the item that it receives."""
         provider = await sync_to_async(self.provider_of)(agent)
         command_id = item.id if item else uuid.uuid4()
         item_id = item.id if item else None
@@ -96,6 +102,14 @@ class RelationshipTestCase(DeliveryTestCase):
             await provider.send(instruction, command_id, Preferences(), item_id=item_id)
         else:
             await provider.start(instruction, command_id, None, item_id)
+        if status:
+            await sync_to_async(respond_to_item)(
+                project_id=self.project.id,
+                agent_id=agent.id,
+                item_id=(answers or item).id,
+                status=status,
+                note=note,
+            )
         return await sync_to_async(follow_relationships)(**self.turns.pop())
 
     def play(self, scenario):
@@ -297,6 +311,23 @@ class RelationshipApiTests(RelationshipTestCase):
 
         self.assertEqual(self.client.delete(path).status_code, 204)
         self.assertFalse(Relationship.objects.exists())
+
+    def test_a_reviewer_starts_a_new_conversation_for_each_review(self):
+        other = Agent.objects.create(
+            project=self.project,
+            repository=separate_codebase(self, self.project, "planner"),
+            name="Planner",
+            provider="Simulator",
+        )
+        self.assertEqual(self.create(kind="handoff", targetId=str(other.id)).status_code, 201)
+        other.refresh_from_db()
+        self.assertFalse(other.new_conversation_per_task)
+
+        self.assertEqual(self.create().status_code, 201)
+        self.recipient.refresh_from_db()
+        self.assertTrue(self.recipient.new_conversation_per_task)
+        self.sender.refresh_from_db()
+        self.assertFalse(self.sender.new_conversation_per_task)
 
     def test_rejects_what_is_not_allowed(self):
         self.create()

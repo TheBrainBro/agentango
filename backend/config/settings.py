@@ -37,6 +37,12 @@ AGENTANGO_WORKTREES_DIR = os.path.abspath(
 AGENTANGO_ATTACHMENTS_DIR = os.path.abspath(
     os.path.expanduser(os.environ.get("AGENTANGO_ATTACHMENTS_DIR") or "~/.agentango/attachments")
 )
+# The icons of the projects, found in their folders or uploaded by the user.
+AGENTANGO_PROJECT_ICONS_DIR = os.path.abspath(
+    os.path.expanduser(
+        os.environ.get("AGENTANGO_PROJECT_ICONS_DIR") or "~/.agentango/project-icons"
+    )
+)
 CSRF_TRUSTED_ORIGINS = sorted(AGENTANGO_ALLOWED_ORIGINS)
 ROOT_URLCONF = "config.urls"
 INSTALLED_APPS = [
@@ -45,11 +51,24 @@ INSTALLED_APPS = [
     "rest_framework",
     "agents.apps.AgentsConfig",
 ]
+# Logs how long the actions of the user take to reach the interface. See docs/architecture.md.
+AGENTANGO_TIMING = os.environ.get("AGENTANGO_TIMING", "") == "1"
 MIDDLEWARE = [
+    *(["agents.api.timing.TimingMiddleware"] if AGENTANGO_TIMING else []),
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
 ]
+if AGENTANGO_TIMING:
+    LOGGING = {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "formatters": {"timing": {"format": "%(asctime)s timing %(message)s"}},
+        "handlers": {"timing": {"class": "logging.StreamHandler", "formatter": "timing"}},
+        "loggers": {
+            "agentango.timing": {"handlers": ["timing"], "level": "INFO", "propagate": False}
+        },
+    }
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
@@ -61,6 +80,9 @@ DATABASES = {
         # IMMEDIATE takes the write lock when a transaction starts, so concurrent agents wait for
         # each other. A deferred one that reads before writing fails with "database is locked".
         "OPTIONS": {"timeout": 20, "transaction_mode": "IMMEDIATE"},
+        # A file, like the real database: an in-memory one shares its cache between threads and
+        # fails at once with "database table is locked" instead of waiting for the timeout.
+        "TEST": {"NAME": BASE_DIR / "test.sqlite3"},
     }
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

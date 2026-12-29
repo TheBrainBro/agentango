@@ -1,5 +1,7 @@
+import logging
 from uuid import UUID
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Count, F, JSONField, OuterRef, Q, RowRange, Subquery, Window
@@ -24,6 +26,7 @@ from agents.api.serializers import (
     CoordinationItemSerializer,
     EnvironmentGraphSerializer,
     EventSerializer,
+    KnowledgeEntrySerializer,
     MessageSerializer,
     ProjectSerializer,
     PromotionSerializer,
@@ -38,6 +41,7 @@ from agents.models import (
     ACTIVE_PROMOTION_STATUSES,
     Agent,
     Approval,
+    ApprovalMode,
     Attachment,
     CoordinationActor,
     CoordinationItem,
@@ -45,22 +49,27 @@ from agents.models import (
     CoordinationStatus,
     EnvironmentGraph,
     Event,
+    KnowledgeEntry,
+    KnowledgeKind,
     Message,
     Project,
     ProjectEventCursor,
+    ProjectIconSource,
     Promotion,
     Question,
     Relationship,
     Repository,
     Session,
     TaskClaim,
+    Template,
     WorkspaceMode,
 )
 from agents.runtime import (
     agent_commands,
     apply_preferences,
-    cancel_session,
+    close_conversation,
     close_idle_sessions,
+    deliver_waiting_soon,
     deliver_work,
     provider_catalog,
     reopen_session,
@@ -77,30 +86,33 @@ from agents.services.agent_lifecycle import (
     delete_agent,
     delete_agent_worktree,
 )
-from agents.services.attachments import attachment_path, received_attachments
+from agents.services.attachments import IMAGE_TYPES, attachment_path, received_attachments
 from agents.services.brainbro import (
     BrainBroError,
     account,
     check_connection,
     clean_url,
-    delete_account,
     list_collections,
     project_memory,
-    save_account,
     save_project_memory,
 )
 from agents.services.brainbro_auth import (
     call_with_credentials,
+    connect_with_token,
+    disconnect,
     start_sign_in,
 )
 from agents.services.changes import agent_changes, agent_file_diff
 from agents.services.coordination import (
+    MAX_CONTENT_LENGTH,
     OPEN,
     change_item,
     create_item,
     describe_work,
+    is_waiting_blocker,
     last_turn_of,
     release_issue,
+    settle_waiting,
 )
 from agents.services.environment_graphs import (
     active_graph,
@@ -111,7 +123,18 @@ from agents.services.environment_graphs import (
     suggestions,
 )
 from agents.services.event_stream import stream_events
+from agents.services.github import github_account
 from agents.services.github_sync import agent_github, reserve_issue
+from agents.services.knowledge import MAX_ENTRIES as MAX_KNOWLEDGE_ENTRIES
+from agents.services.knowledge import delete_entry, save_entry, search_entries
+from agents.services.project_icons import (
+    detect_icon,
+    detect_missing_icons,
+    forget_detected_icon,
+    icon_path,
+    remove_icon,
+    upload_icon,
+)
 from agents.services.project_lifecycle import (
     create_project_with_codebase,
     delete_project,
@@ -131,13 +154,18 @@ from agents.services.relationships import (
     create_relationship,
     delete_relationship,
 )
+from agents.services.templates import check_group, list_templates, save_template
+from agents.services.timing import log_shown
 from agents.services.usage import usage_summary
+from agents.services.waiting import waiting_in
 from agents.services.workspace import (
     describe_removal,
     describe_repository,
     require_worktree_support,
     workspace_status,
 )
+
+logger = logging.getLogger(__name__)
 
 # How much of each conversation the interface loads at first.
 BOOTSTRAP_EVENTS = 500
@@ -190,7 +218,7 @@ class CommandSerializer(serializers.Serializer):
 
 
 class InstructionSerializer(CommandSerializer):
-    # Empty when the message only has images, which come apart in a multipart request.
+    # Empty when the message only has files, which come apart in a multipart request.
     instruction = serializers.CharField(allow_blank=True)
 
 
@@ -235,14 +263,23 @@ class ProviderListView(APIView):
         return Response({"results": provider_catalog()})
 
 
+class GitHubAccountView(APIView):
+    """Asks the GitHub CLI each time, so a new sign-in shows at once."""
+
+    def get(self, request):
+        return Response(github_account())
+
+
 class ProjectFolderSerializer(serializers.Serializer):
     localPath = serializers.CharField(source="local_path", required=False, max_length=1024)
 
 
 class ProjectListView(APIView):
     def get(self, request):
-        queryset = Project.objects.all().order_by("name", "id")[: page_limit(request)]
-        return Response({"results": ProjectSerializer(queryset, many=True).data})
+        projects = list(Project.objects.all().order_by("name", "id")[: page_limit(request)])
+        if detect_missing_icons(projects):
+            projects = list(Project.objects.all().order_by("name", "id")[: page_limit(request)])
+        return Response({"results": ProjectSerializer(projects, many=True).data})
 
     def post(self, request):
         serializer = ProjectSerializer(data=request.data)
@@ -255,6 +292,8 @@ class ProjectListView(APIView):
             )
         else:
             project = serializer.save()
+        if detect_missing_icons([project]):
+            project.refresh_from_db()
         return Response(ProjectSerializer(project).data, status=status.HTTP_201_CREATED)
 
 
@@ -271,6 +310,8 @@ class ProjectDetailView(APIView):
         project = update_project(
             project_id=project_id, **serializer.validated_data, **folder.validated_data
         )
+        if detect_missing_icons([project]):
+            project.refresh_from_db()
         return Response(ProjectSerializer(project).data)
 
     def delete(self, request, project_id):
@@ -278,6 +319,55 @@ class ProjectDetailView(APIView):
         close_idle_sessions(project_id=project_id)
         delete_project(project_id=project_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ProjectIconView(APIView):
+    """The icon of a project: read it, upload one or go back to the initials."""
+
+    def get(self, request, project_id):
+        project = project_or_404(project_id)
+        if not project.icon_media_type:
+            raise Http404("This project has no icon.")
+        try:
+            file = icon_path(project.id).open("rb")
+        except FileNotFoundError:
+            raise Http404("The file of this icon is gone.") from None
+        response = FileResponse(file, content_type=project.icon_media_type)
+        response["X-Content-Type-Options"] = "nosniff"
+        # An SVG can carry scripts: they never run, even when the file is opened on its own.
+        response["Content-Security-Policy"] = (
+            "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+        )
+        # Its address changes with the icon.
+        response["Cache-Control"] = "private, max-age=31536000, immutable"
+        return response
+
+    def put(self, request, project_id):
+        project_or_404(project_id)
+        file = request.FILES.get("icon")
+        if file is None:
+            raise ValidationError({"icon": "Choose an image."})
+        upload_icon(project_id, file)
+        return Response(ProjectSerializer(project_or_404(project_id)).data)
+
+    def delete(self, request, project_id):
+        project_or_404(project_id)
+        remove_icon(project_id)
+        return Response(ProjectSerializer(project_or_404(project_id)).data)
+
+
+class ProjectIconDetectionView(APIView):
+    """Look for the icon in the folder of the project again, replacing the current one."""
+
+    def post(self, request, project_id):
+        project_or_404(project_id)
+        if not detect_icon(project_id, replace_upload=True):
+            return error_response(
+                "icon_not_found",
+                "No icon was found in the folder of this project.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(ProjectSerializer(project_or_404(project_id)).data)
 
 
 class BrainBroInputSerializer(serializers.Serializer):
@@ -324,12 +414,14 @@ class BrainBroView(APIView):
     def put(self, request):
         data = BrainBroInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)
-        save_account(url=data.validated_data.get("url", ""), token=data.validated_data.get("token"))
+        connect_with_token(
+            url=data.validated_data.get("url", ""), token=data.validated_data.get("token")
+        )
         return Response(brainbro_state())
 
     def delete(self, request):
-        delete_account()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        # `revoked`: BrainBro ended the sign-in, so it no longer lists Agentango.
+        return Response({"revoked": disconnect()})
 
 
 class BrainBroSignInView(APIView):
@@ -487,6 +579,10 @@ class RepositoryListView(APIView):
         serializer = RepositorySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         repository = serializer.save(project=project)
+        # A project without a folder had nowhere to find its icon.
+        if project.icon_source == ProjectIconSource.NONE:
+            forget_detected_icon(project)
+            detect_missing_icons([project])
         return Response(RepositorySerializer(repository).data, status=status.HTTP_201_CREATED)
 
 
@@ -558,6 +654,12 @@ class AgentDetailView(APIView):
         agent = serializer.save()
         if serializer.validated_data.keys() & {"model", "reasoning_effort", "approval_mode"}:
             apply_preferences(agent)
+        if serializer.validated_data.get("wait_for_all") is False:
+            # What it held starts now. A problem to start it is not an error of the request.
+            try:
+                deliver_work(project_id=project_id, agent_id=agent.id)
+            except ValidationError:
+                logger.warning("Work still waits for agent %s", agent.id, exc_info=True)
         return Response(AgentSerializer(agent).data)
 
     def delete(self, request, project_id, agent_id):
@@ -673,10 +775,10 @@ class SessionResumeView(APIView):
 
 
 def _attachments(request, project_id, agent_id, serializer):
-    """The images sent with the instruction, in a multipart request. They go if it fails."""
+    """The files sent with the instruction, in a multipart request. They go if it fails."""
     files = request.FILES.getlist("attachments")
     if not serializer.validated_data["instruction"] and not files:
-        raise serializers.ValidationError({"instruction": ["Write a message or attach an image."]})
+        raise serializers.ValidationError({"instruction": ["Write a message or attach a file."]})
     return received_attachments(
         files,
         project_id=project_id,
@@ -686,15 +788,20 @@ def _attachments(request, project_id, agent_id, serializer):
 
 
 class AttachmentDetailView(APIView):
-    """The file of an image that the user sent."""
+    """A file that the user sent. Images show in the page, other files download."""
 
     def get(self, request, project_id, attachment_id):
         attachment = get_object_or_404(Attachment.objects.for_project(project_id), id=attachment_id)
         try:
             file = attachment_path(attachment).open("rb")
         except FileNotFoundError:
-            raise Http404("The file of this image is gone.") from None
-        response = FileResponse(file, content_type=attachment.media_type)
+            raise Http404("This file is gone.") from None
+        response = FileResponse(
+            file,
+            content_type=attachment.media_type,
+            as_attachment=attachment.media_type not in IMAGE_TYPES,
+            filename=attachment.name,
+        )
         response["X-Content-Type-Options"] = "nosniff"
         # It never changes.
         response["Cache-Control"] = "private, max-age=31536000, immutable"
@@ -740,7 +847,7 @@ class SessionCancelView(APIView):
         session = get_object_or_404(Session.objects.for_project(project_id), id=session_id)
         serializer = CommandSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        cancel_session(
+        close_conversation(
             project_id=project_id,
             agent_id=session.agent_id,
             session_id=session.id,
@@ -813,13 +920,19 @@ class ItemActionSerializer(serializers.Serializer):
     note = serializers.CharField(required=False, allow_blank=True, default="")
 
 
-def delivered_response(item, status_code=status.HTTP_200_OK):
-    """Give the item to its agent if it is free. It is already saved, so a problem to start the
+def delivered_response(item, status_code=status.HTTP_200_OK, now=False):
+    """Give the item to its agent if it is free, and that one first when the user asked for it
+    `now`, even if its agent waits for more work. It is already saved, so a problem to start the
     agent is not an error of the request."""
     problem = None
     if item.status == CoordinationStatus.PENDING and item.kind != CoordinationKind.MESSAGE:
         try:
-            deliver_work(project_id=item.project_id, agent_id=item.recipient_id, by_user=True)
+            deliver_work(
+                project_id=item.project_id,
+                agent_id=item.recipient_id,
+                by_user=True,
+                item_id=item.id if now else None,
+            )
         except ValidationError as error:
             problem = " ".join(error.messages)
         item.refresh_from_db()
@@ -855,7 +968,10 @@ class CoordinationItemView(APIView):
         item = get_object_or_404(CoordinationItem.objects.for_project(project_id), id=item_id)
         serializer = ItemActionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        new_status = ITEM_ACTIONS[serializer.validated_data["action"]]
+        action = serializer.validated_data["action"]
+        if is_waiting_blocker(item) and action in ("deliver", "complete", "cancel"):
+            return self._settle_waiting(item, start=action != "cancel")
+        new_status = ITEM_ACTIONS[action]
         if new_status is not None:
             item = change_item(
                 project_id=project_id,
@@ -864,7 +980,24 @@ class CoordinationItemView(APIView):
                 by=CoordinationActor.USER,
                 note=serializer.validated_data["note"],
             )
-        return delivered_response(item)
+        if item.chain and new_status in (CoordinationStatus.CANCELLED, CoordinationStatus.DECLINED):
+            # Other agents can wait for this work.
+            deliver_waiting_soon(project_id, {item.chain})
+        return delivered_response(item, now=action == "deliver")
+
+    def _settle_waiting(self, blocker, start):
+        """Start the agent that waits with the work that arrived, or stop waiting."""
+        blocker = settle_waiting(project_id=blocker.project_id, blocker_id=blocker.id, start=start)
+        problem = None
+        if start:
+            try:
+                deliver_work(
+                    project_id=blocker.project_id, agent_id=blocker.sender_id, by_user=True
+                )
+            except ValidationError as error:
+                problem = " ".join(error.messages)
+        data = {"item": CoordinationItemSerializer(blocker).data, "problem": problem}
+        return Response(data)
 
 
 class NewRelationshipSerializer(serializers.Serializer):
@@ -872,11 +1005,21 @@ class NewRelationshipSerializer(serializers.Serializer):
     sourceId = serializers.UUIDField(source="source_id")
     targetId = serializers.UUIDField(source="target_id")
     instructions = serializers.CharField()
+    maxRounds = serializers.IntegerField(source="max_rounds", required=False, allow_null=True)
 
 
 class RelationshipChangeSerializer(serializers.Serializer):
     instructions = serializers.CharField(required=False)
+    maxRounds = serializers.IntegerField(source="max_rounds", required=False, allow_null=True)
     paused = serializers.BooleanField(required=False)
+
+
+class WaitingListView(APIView):
+    """The agents that wait for more work, so the canvas can say for what."""
+
+    def get(self, request, project_id):
+        project_or_404(project_id)
+        return Response({"results": waiting_in(project_id)})
 
 
 class RelationshipListView(APIView):
@@ -901,6 +1044,168 @@ class RelationshipDetailView(APIView):
     def delete(self, request, project_id, relationship_id):
         get_object_or_404(Relationship.objects.for_project(project_id), id=relationship_id)
         delete_relationship(project_id=project_id, relationship_id=relationship_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class TemplateAgentSerializer(serializers.Serializer):
+    """An agent of a template. Without a provider, the user chooses it each time."""
+
+    key = serializers.CharField(max_length=64)
+    name = serializers.CharField(max_length=200)
+    provider = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    model = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    reasoningEffort = serializers.CharField(max_length=32, required=False, allow_blank=True)
+    approvalMode = serializers.ChoiceField(choices=ApprovalMode.choices, required=False)
+    newConversationPerTask = serializers.BooleanField(required=False)
+    x = serializers.FloatField(default=0)
+    y = serializers.FloatField(default=0)
+
+
+class TemplateRelationshipSerializer(serializers.Serializer):
+    source = serializers.CharField(max_length=64)
+    target = serializers.CharField(max_length=64)
+    kind = serializers.ChoiceField(choices=Relationship.KINDS)
+    instructions = serializers.CharField(max_length=MAX_CONTENT_LENGTH)
+    maxRounds = serializers.IntegerField(required=False, allow_null=True, default=None)
+
+
+class AgentGroupSerializer(serializers.Serializer):
+    agents = TemplateAgentSerializer(many=True)
+    relationships = TemplateRelationshipSerializer(many=True, default=list)
+
+
+class NewTemplateSerializer(AgentGroupSerializer):
+    name = serializers.CharField(max_length=100)
+    description = serializers.CharField(max_length=300, allow_blank=True, default="")
+
+
+class NewAgentGroupSerializer(AgentGroupSerializer):
+    repositoryId = serializers.UUIDField()
+    baseBranch = serializers.CharField(max_length=255, allow_blank=True, default="")
+
+
+class TemplateListView(APIView):
+    """The templates are for every project."""
+
+    def get(self, request):
+        return Response({"results": list_templates()})
+
+    def post(self, request):
+        serializer = NewTemplateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        template = save_template(**serializer.validated_data)
+        return Response(template, status=status.HTTP_201_CREATED)
+
+
+class TemplateDetailView(APIView):
+    def delete(self, request, template_id):
+        get_object_or_404(Template, id=template_id).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class AgentGroupView(APIView):
+    """Create the agents of a template and their relationships, all of them or none."""
+
+    def post(self, request, project_id):
+        project = project_or_404(project_id)
+        serializer = NewAgentGroupSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        check_group(data["agents"], data["relationships"])
+        repository = get_object_or_404(
+            Repository.objects.for_project(project_id), id=data["repositoryId"]
+        )
+        # They work at the same time, so each one needs its own folder.
+        require_worktree_support(repository, data["baseBranch"])
+        with transaction.atomic():
+            agents = {}
+            for agent in data["agents"]:
+                fields = {key: agent[key] for key in agent if key not in ("key", "x", "y")}
+                new = AgentSerializer(
+                    data={
+                        **fields,
+                        "repositoryId": str(repository.id),
+                        "workspaceMode": WorkspaceMode.WORKTREE,
+                        "baseBranch": data["baseBranch"],
+                    },
+                    context={"project": project},
+                )
+                new.is_valid(raise_exception=True)
+                agents[agent["key"]] = new.save(project=project)
+            relationships = [
+                create_relationship(
+                    project_id=project_id,
+                    kind=relationship["kind"],
+                    source_id=agents[relationship["source"]].id,
+                    target_id=agents[relationship["target"]].id,
+                    instructions=relationship["instructions"],
+                    max_rounds=relationship["maxRounds"],
+                )
+                for relationship in data["relationships"]
+            ]
+            for agent in agents.values():
+                # A review relationship changes its target.
+                agent.refresh_from_db()
+        return Response(
+            {
+                # In the order of the request.
+                "agents": AgentSerializer(agents.values(), many=True).data,
+                "relationships": RelationshipSerializer(relationships, many=True).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class KnowledgeEntryInputSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=KnowledgeKind.choices)
+    # The rules and their messages are in `services/knowledge.py`.
+    title = serializers.CharField(allow_blank=True, trim_whitespace=False)
+    content = serializers.CharField(allow_blank=True, trim_whitespace=False)
+
+
+class KnowledgeListView(APIView):
+    """The knowledge of the project, the latest first. With `query`, what has its words."""
+
+    def get(self, request, project_id):
+        project_or_404(project_id)
+        kind = request.query_params.get("kind") or None
+        if kind and kind not in KnowledgeKind.values:
+            raise ValidationError({"kind": "Choose decision, finding, convention or pitfall."})
+        entries = search_entries(
+            project_id=project_id,
+            query=request.query_params.get("query", ""),
+            kind=kind,
+            limit=MAX_KNOWLEDGE_ENTRIES,
+        )
+        return Response({"results": KnowledgeEntrySerializer(entries, many=True).data})
+
+    def post(self, request, project_id):
+        project_or_404(project_id)
+        serializer = KnowledgeEntryInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        entry = save_entry(project_id=project_id, **serializer.validated_data)
+        return Response(KnowledgeEntrySerializer(entry).data, status=status.HTTP_201_CREATED)
+
+
+class KnowledgeDetailView(APIView):
+    """The user edits or deletes any entry, also what an agent wrote."""
+
+    def patch(self, request, project_id, entry_id):
+        entry = get_object_or_404(KnowledgeEntry.objects.for_project(project_id), id=entry_id)
+        serializer = KnowledgeEntryInputSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        fields = {
+            "kind": entry.kind,
+            "title": entry.title,
+            "content": entry.content,
+            **serializer.validated_data,
+        }
+        entry = save_entry(project_id=project_id, entry_id=entry.id, **fields)
+        return Response(KnowledgeEntrySerializer(entry).data)
+
+    def delete(self, request, project_id, entry_id):
+        entry = get_object_or_404(KnowledgeEntry.objects.for_project(project_id), id=entry_id)
+        delete_entry(project_id=project_id, entry_id=entry.id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -1200,3 +1505,28 @@ async def event_stream_view(request):
     response["Cache-Control"] = "no-cache, no-transform"
     response["X-Accel-Buffering"] = "no"
     return response
+
+
+class TimingSampleSerializer(serializers.Serializer):
+    projectId = serializers.UUIDField(source="project_id")
+    projectSequence = serializers.IntegerField(source="project_sequence", min_value=1)
+    type = serializers.CharField(max_length=64)
+    receivedMs = serializers.IntegerField(source="received_ms")
+    shownMs = serializers.IntegerField(source="shown_ms")
+
+
+class TimingReportSerializer(serializers.Serializer):
+    samples = TimingSampleSerializer(many=True, max_length=200)
+
+
+class TimingReportView(APIView):
+    """What the interface measured for each event, written in the log with `AGENTANGO_TIMING=1`."""
+
+    def post(self, request):
+        if not settings.AGENTANGO_TIMING:
+            raise Http404
+        serializer = TimingReportSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        for sample in serializer.validated_data["samples"]:
+            log_shown(sample)
+        return Response(status=status.HTTP_204_NO_CONTENT)

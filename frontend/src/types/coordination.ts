@@ -1,5 +1,5 @@
 export type CoordinationKind = 'message' | 'handoff' | 'review' | 'blocker';
-export type CoordinationStatus = 'requested' | 'pending' | 'delivered' | 'accepted' | 'completed' | 'rejected' | 'declined' | 'cancelled';
+export type CoordinationStatus = 'requested' | 'pending' | 'delivered' | 'accepted' | 'completed' | 'needs_changes' | 'rejected' | 'declined' | 'cancelled';
 export type ArtifactKind = 'branch' | 'commit' | 'file' | 'pull_request' | 'issue' | 'url' | 'other';
 export type ArtifactReference = { kind: ArtifactKind; title: string; reference: string };
 
@@ -20,6 +20,8 @@ export type CoordinationItem = {
   senderResponse: string;
   /** The relationship that sent it, while it exists. */
   relationshipId: string | null;
+  /** The work that it belongs to: what followed from one message of the user. */
+  chainId?: string | null;
   status: CoordinationStatus;
   /** What the last change of status said: a result, or the reason. */
   note: string;
@@ -35,6 +37,8 @@ export type Relationship = {
   sourceId: string;
   targetId: string;
   instructions: string;
+  /** With it, the work goes back until it is right, at most this many times in the same work. */
+  maxRounds?: number | null;
   paused: boolean;
   createdAt: string;
 };

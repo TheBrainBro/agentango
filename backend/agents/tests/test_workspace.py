@@ -15,8 +15,14 @@ from django.db import connection
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 
-from agents.models import Agent, Project, Repository, RuntimeStatus, Session
-from agents.runtime.service import restore_workspace, send_instruction, start_session
+from agents.models import Agent, Event, Project, Repository, RuntimeStatus, Session
+from agents.runtime.service import (
+    close_conversation,
+    close_idle_sessions,
+    restore_workspace,
+    send_instruction,
+    start_session,
+)
 from agents.services import workspace
 from agents.services.git import GitError, run_git
 from agents.services.workspace import (
@@ -92,9 +98,10 @@ class WorkspaceTestCase(TransactionTestCase):
         )
         return project, agent
 
-    def open(self, agent=None):
+    def open(self, agent=None, new_conversation=False):
         """As a new request does, without what another one already loaded."""
-        return open_workspace(Agent.objects.get(id=(agent or self.agent).id))
+        agent = Agent.objects.get(id=(agent or self.agent).id)
+        return open_workspace(agent, new_conversation=new_conversation)
 
     def assert_rejected(self, text, agent=None):
         with self.assertRaises(ValidationError) as caught:
@@ -390,6 +397,7 @@ class ExistingWorktreeTests(WorkspaceTestCase):
                 "uncommittedChanges": 0,
                 "problem": None,
                 "canRestore": False,
+                "kept": None,
             },
         )
         git(self.path, "switch", "--quiet", "--create", "feat/cart")
@@ -433,6 +441,167 @@ class ExistingWorktreeTests(WorkspaceTestCase):
 
         self.assert_rejected("The codebase folder does not exist")
         self.assertIn("does not exist", workspace_status(self.agent)["problem"])
+
+
+class NewConversationTests(WorkspaceTestCase):
+    def setUp(self):
+        super().setUp()
+        git(self.code, "branch", "develop")
+        Agent.objects.filter(id=self.agent.id).update(base_branch="develop")
+        self.path = self.open()
+
+    def merge(self, branch):
+        """Merge a branch of the agent into develop, as a pull request does."""
+        git(self.code, "switch", "--quiet", "develop")
+        git(self.code, "merge", "--quiet", "--no-ff", "--message", "Merge", branch)
+        tip = git(self.code, "rev-parse", "HEAD")
+        git(self.code, "switch", "--quiet", "main")
+        return tip
+
+    def assert_stays(self, branch, head, reason):
+        self.open(new_conversation=True)
+        self.assertEqual(git(self.path, "branch", "--show-current"), branch)
+        self.assertEqual(git(self.path, "rev-parse", "HEAD"), head)
+        self.assertEqual(self.kept(), reason)
+
+    def kept(self):
+        return workspace_status(Agent.objects.get(id=self.agent.id))["kept"]
+
+    def test_begins_from_the_base_when_the_last_work_was_merged(self):
+        git(self.path, "switch", "--quiet", "--create", "feat/cart")
+        commit(self.path, cart="1")
+        tip = self.merge("feat/cart")
+        # Reopening a conversation keeps it where it was.
+        self.open()
+        self.assertEqual(git(self.path, "branch", "--show-current"), "feat/cart")
+
+        self.assertEqual(self.open(new_conversation=True), self.path)
+
+        self.assertEqual(git(self.path, "branch", "--show-current"), "agentango/dev")
+        self.assertEqual(git(self.path, "rev-parse", "HEAD"), tip)
+        self.assertEqual((self.path / "cart").read_text(), "1")
+        self.agent.refresh_from_db()
+        self.assertEqual(self.agent.base_commit, tip)
+        # The branch of the work stays, for whoever deletes it.
+        self.assertIn("feat/cart", git(self.code, "branch", "--list", "feat/cart"))
+
+    def test_keeps_the_work_that_is_not_merged_or_not_committed(self):
+        git(self.path, "switch", "--quiet", "--create", "feat/cart")
+        tip = commit(self.path, cart="1")
+        self.assert_stays(
+            "feat/cart",
+            tip,
+            "This conversation keeps branch feat/cart because it has commits that are not in "
+            "develop yet.",
+        )
+
+        self.merge("feat/cart")
+        write(self.path, {"draft": "1"})
+        self.assert_stays(
+            "feat/cart",
+            tip,
+            "This conversation keeps branch feat/cart because it has uncommitted changes.",
+        )
+        self.assertEqual((self.path / "draft").read_text(), "1")
+
+    def test_keeps_the_commits_that_are_only_in_the_branch_of_the_agent(self):
+        own = commit(self.path, own="1")
+        git(self.path, "switch", "--quiet", "--create", "feat/cart", "develop")
+        tip = commit(self.path, cart="1")
+        self.merge("feat/cart")
+
+        self.assert_stays(
+            "feat/cart",
+            tip,
+            "This conversation keeps branch feat/cart because branch agentango/dev has commits "
+            "that are not in develop.",
+        )
+        self.assertEqual(git(self.code, "rev-parse", "agentango/dev"), own)
+
+    def test_says_why_it_kept_the_branch_only_while_it_is_there(self):
+        git(self.path, "switch", "--quiet", "--create", "feat/cart")
+        commit(self.path, cart="1")
+        self.open(new_conversation=True)
+        self.assertIn("feat/cart", self.kept())
+        changed = Event.objects.filter(type="workspace.changed")
+        self.assertEqual(
+            changed.get().payload,
+            {
+                "branch": "feat/cart",
+                "keptReason": "This conversation keeps branch feat/cart because it has commits "
+                "that are not in develop yet.",
+            },
+        )
+        # The same reason again says nothing new.
+        self.open(new_conversation=True)
+        self.assertEqual(changed.count(), 1)
+
+        # The agent went to another branch, where the reason does not apply.
+        git(self.path, "switch", "--quiet", "--create", "feat/other")
+        self.assertIsNone(self.kept())
+        self.assertEqual(changed.last().payload, {"branch": "feat/other", "keptReason": None})
+        # Nor when it comes back: it was about a conversation that is over.
+        git(self.path, "switch", "--quiet", "feat/cart")
+        self.assertIsNone(self.kept())
+        self.assertEqual(changed.count(), 2)
+        self.open(new_conversation=True)
+
+        # Once it is merged, the next conversation begins from the base and forgets it.
+        self.merge("feat/cart")
+        self.open(new_conversation=True)
+        self.assertEqual(git(self.path, "branch", "--show-current"), "agentango/dev")
+        self.assertIsNone(self.kept())
+        self.agent.refresh_from_db()
+        self.assertEqual((self.agent.kept_branch, self.agent.kept_reason), ("", ""))
+        self.assertEqual(changed.last().payload, {"branch": "agentango/dev", "keptReason": None})
+        # Already in its base, a new conversation has nothing to say.
+        count = changed.count()
+        self.open(new_conversation=True)
+        self.assertEqual(changed.count(), count)
+
+    def test_keeps_the_worktree_when_the_base_no_longer_has_its_folder(self):
+        commit(self.code, web__index="1")
+        git(self.code, "branch", "--force", "develop")
+        _, agent = self.create_agent("Web", self.code / "web", "Web", base_branch="develop")
+        path = self.open(agent)
+        head = git(path, "rev-parse", "HEAD")
+        git(self.code, "switch", "--quiet", "develop")
+        git(self.code, "rm", "--quiet", "-r", "web")
+        git(self.code, "commit", "--quiet", "--message", "Move")
+        git(self.code, "switch", "--quiet", "main")
+
+        self.assertEqual(self.open(agent, new_conversation=True), path)
+
+        self.assertEqual(git(path, "rev-parse", "HEAD"), head)
+        self.assertEqual((path / "index").read_text(), "1")
+
+    def test_begins_from_the_remote_when_the_local_base_is_behind(self):
+        remote = self.folder / "remote.git"
+        git(self.folder, "init", "--quiet", "--bare", str(remote))
+        git(self.code, "remote", "add", "org", str(remote))
+        git(self.code, "push", "--quiet", "org", "develop")
+        other = self.folder / "other"
+        git(self.folder, "clone", "--quiet", "--branch", "develop", str(remote), str(other))
+        tip = commit(other, merged="1")
+        git(other, "push", "--quiet", "origin", "develop")
+        # The local develop does not follow the remote, and it is behind.
+
+        self.open(new_conversation=True)
+
+        self.assertEqual(git(self.path, "rev-parse", "HEAD"), tip)
+        self.assertEqual(git(self.code, "rev-parse", "org/develop"), tip)
+
+    def test_without_a_connection_begins_from_what_git_has(self):
+        git(self.code, "remote", "add", "org", str(self.folder / "gone.git"))
+        git(self.code, "update-ref", "refs/remotes/org/develop", "develop")
+        tip = commit(self.path, merged="1")
+        git(self.code, "update-ref", "refs/heads/develop", tip)
+        git(self.path, "switch", "--quiet", "--detach", "HEAD~1")
+
+        self.open(new_conversation=True)
+
+        self.assertEqual(git(self.path, "branch", "--show-current"), "agentango/dev")
+        self.assertEqual(git(self.path, "rev-parse", "HEAD"), tip)
 
 
 class RemoveWorktreeTests(WorkspaceTestCase):
@@ -655,6 +824,105 @@ class WorkspaceSessionTests(WorkspaceTestCase):
 
         self.assertEqual(len(set(folders)), 3)
         self.assertEqual(folders[2], self.code)
+
+    def test_a_new_conversation_begins_from_the_base(self):
+        path = self.open()
+        git(path, "switch", "--quiet", "--create", "feat/cart")
+        commit(path, cart="1")
+        git(self.code, "merge", "--quiet", "--no-ff", "--message", "Merge", "feat/cart")
+
+        self.start(self.agent)
+
+        self.assertEqual(git(path, "branch", "--show-current"), "agentango/dev")
+        self.assertEqual(git(path, "rev-parse", "HEAD"), git(self.code, "rev-parse", "main"))
+
+    def merged_work(self):
+        """A worktree in a branch that is already merged, and an idle conversation."""
+        path = self.open()
+        git(path, "switch", "--quiet", "--create", "feat/cart")
+        commit(path, cart="1")
+        git(self.code, "merge", "--quiet", "--no-ff", "--message", "Merge", "feat/cart")
+        session = Session.objects.create(
+            project=self.project,
+            agent=self.agent,
+            provider="Codex",
+            status=RuntimeStatus.WAITING_FOR_INPUT,
+            started_at=timezone.now(),
+        )
+        return path, session
+
+    def close(self, session):
+        """New conversation, with a provider process that closes when `closed` is resolved."""
+        closed = Future()
+        self.supervisor.get.return_value = MagicMock()
+        self.supervisor.submit.return_value = closed
+        moves = []
+        # Until the end of the test: the process closes later.
+        deliveries = self.enterContext(patch("agents.runtime.service._deliveries"))
+        deliveries.submit.side_effect = lambda function, *args: moves.append((function, args))
+        close_conversation(
+            project_id=self.project.id,
+            agent_id=self.agent.id,
+            session_id=session.id,
+            command_id=uuid.uuid4(),
+        )
+        return closed, moves
+
+    def move(self, moves):
+        for function, args in moves:
+            function(*args)
+
+    def test_new_conversation_moves_the_worktree_once_its_process_closed(self):
+        path, session = self.merged_work()
+        closed, moves = self.close(session)
+        # The process is still in the folder.
+        self.assertEqual(moves, [])
+        self.assertEqual(git(path, "branch", "--show-current"), "feat/cart")
+
+        Session.objects.filter(id=session.id).update(status=RuntimeStatus.CANCELLED)
+        closed.set_result(None)
+        self.move(moves)
+
+        self.assertEqual(git(path, "branch", "--show-current"), "agentango/dev")
+        self.assertEqual(git(path, "rev-parse", "HEAD"), git(self.code, "rev-parse", "main"))
+        self.assertTrue(Event.objects.filter(type="workspace.changed").exists())
+
+    def test_new_conversation_leaves_the_worktree_to_a_conversation_that_began(self):
+        path, session = self.merged_work()
+        closed, moves = self.close(session)
+        Session.objects.filter(id=session.id).update(status=RuntimeStatus.CANCELLED)
+        Session.objects.create(
+            project=self.project,
+            agent=self.agent,
+            provider="Codex",
+            status=RuntimeStatus.RUNNING,
+            started_at=timezone.now(),
+        )
+        closed.set_result(None)
+        self.move(moves)
+
+        self.assertEqual(git(path, "branch", "--show-current"), "feat/cart")
+
+    def test_a_conversation_that_did_not_close_does_not_move_the_worktree(self):
+        path, session = self.merged_work()
+        closed, moves = self.close(session)
+        closed.set_result(None)
+        self.move(moves)
+
+        self.assertEqual(git(path, "branch", "--show-current"), "feat/cart")
+
+    def test_closing_to_remove_an_agent_does_not_move_the_worktree(self):
+        path, session = self.merged_work()
+        closed = Future()
+        closed.set_result(None)
+        self.supervisor.get.return_value = MagicMock()
+        self.supervisor.submit.return_value = closed
+
+        with patch("agents.runtime.service._deliveries") as deliveries:
+            close_idle_sessions(project_id=self.project.id, agent_id=self.agent.id)
+
+        deliveries.submit.assert_not_called()
+        self.assertEqual(git(path, "branch", "--show-current"), "feat/cart")
 
     def test_a_worktree_that_fails_does_not_start_a_session(self):
         Agent.objects.update(base_branch="gone")
@@ -913,3 +1181,67 @@ class WorkspaceApiTests(WorkspaceTestCase):
         Repository.objects.update(local_path=str(plain))
         data = self.client.get(url).json()
         self.assertEqual((data["branch"], data["problem"]), (None, None))
+
+
+class OneAgentPerFolderTests(WorkspaceTestCase):
+    """Two agents in the folder of a project at the same time overwrite each other's files."""
+
+    url = WorkspaceApiTests.url
+    send = WorkspaceApiTests.send
+    create = WorkspaceApiTests.create
+
+    def setUp(self):
+        super().setUp()
+        Agent.objects.filter(id=self.agent.id).update(workspace_mode="folder")
+
+    def test_a_second_agent_cannot_work_in_the_folder(self):
+        response = self.create(workspaceMode="folder")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Dev already works in this folder", str(response.json()))
+        self.assertFalse(Agent.objects.filter(name="New").exists())
+        self.assertEqual(self.create(workspaceMode="worktree").status_code, 201)
+
+    def test_an_archived_agent_leaves_the_folder(self):
+        Agent.objects.filter(id=self.agent.id).update(status="archived", archived_at=timezone.now())
+
+        self.assertEqual(self.create(workspaceMode="folder").status_code, 201)
+
+    def test_an_agent_of_another_project_in_the_same_folder_counts(self):
+        project, _ = self.create_agent("Other", self.code, workspace_mode="worktree")
+
+        response = self.client.post(
+            self.url("agents/", project),
+            {
+                "name": "New",
+                "provider": "Codex",
+                "repositoryId": str(project.repositories.get().id),
+            },
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("An agent of another project already works", str(response.json()))
+
+    def test_an_agent_cannot_move_to_a_folder_that_another_uses(self):
+        other_code = self.create_repository("other")
+        other = Repository.objects.create(project=self.project, name="other", local_path=other_code)
+        moved = self.send(
+            "post", "agents/", {"name": "New", "provider": "Codex", "repositoryId": str(other.id)}
+        ).json()
+
+        response = self.send(
+            "patch", f"agents/{moved['id']}/", {"repositoryId": str(self.agent.repository_id)}
+        )
+
+        self.assertEqual(response.status_code, 400)
+        renamed = self.send("patch", f"agents/{moved['id']}/", {"name": "B"})
+        self.assertEqual(renamed.status_code, 200)
+
+    def test_of_two_agents_already_in_the_folder_only_the_first_one_works(self):
+        _, second = self.create_agent(
+            "Shop", self.code, name="Second", project=self.project, workspace_mode="folder"
+        )
+
+        self.assertEqual(self.open(), self.code)
+        self.assert_rejected("Dev already works in this folder", second)

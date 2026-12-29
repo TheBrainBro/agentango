@@ -1,9 +1,9 @@
 import json
-import shutil
 import subprocess
 from dataclasses import dataclass
 
 from .codex_cli import NOT_INSTALLED, find_codex, login_command
+from .environment import find_executable
 
 
 @dataclass(frozen=True)
@@ -43,7 +43,7 @@ CODEX_CAPABILITIES = {
 
 
 def claude_code_availability() -> ProviderAvailability:
-    executable = shutil.which("claude")
+    executable = find_executable("claude")
     if not executable:
         return ProviderAvailability(
             "claude-code",

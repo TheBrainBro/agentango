@@ -1,4 +1,4 @@
-import type { PromotionStatus, TokenCounts, TurnOutcome } from '../api/contracts';
+import type { KnowledgeDraft, PromotionStatus, TokenCounts, TurnOutcome } from '../api/contracts';
 import type { AgentQuestion, ToolCall, ToolResult } from '../types/canvas';
 import type { CoordinationItem, CoordinationKind, CoordinationStatus } from '../types/coordination';
 
@@ -60,6 +60,8 @@ type EventBase = {
   agentId: string;
   sessionId: string;
   origin: DataOrigin;
+  /** When the backend sent it, only with `AGENTANGO_TIMING=1`. */
+  sentAt?: string;
 };
 
 export type RuntimeEvent =
@@ -93,19 +95,30 @@ type CoordinationEventBase = Omit<EventBase, 'sessionId' | 'sequence'> & { sessi
 
 export type CoordinationEvent =
   // `agentId` is the agent that sends it.
-  | (CoordinationEventBase & { type: 'coordination.created'; itemId: string } & Pick<CoordinationItem, 'kind' | 'recipientId' | 'requestedBy' | 'content' | 'artifacts' | 'uncommittedChanges' | 'status'> & Partial<Pick<CoordinationItem, 'senderRequest' | 'senderResponse' | 'relationshipId'>>)
+  | (CoordinationEventBase & { type: 'coordination.created'; itemId: string } & Pick<CoordinationItem, 'kind' | 'recipientId' | 'requestedBy' | 'content' | 'artifacts' | 'uncommittedChanges' | 'status'> & Partial<Pick<CoordinationItem, 'senderRequest' | 'senderResponse' | 'relationshipId'>> & { chain?: string | null })
   | (CoordinationEventBase & { type: 'coordination.status_changed'; itemId: string; previousStatus: CoordinationStatus; status: CoordinationStatus; by: 'user' | 'agent' | 'system'; note: string })
   | (CoordinationEventBase & { type: 'artifact.published'; artifactId: string })
   | (CoordinationEventBase & { type: 'task.claimed'; claimId: string; repositoryId: string; issue: number; title?: string; url?: string; by?: 'user' | 'agent' })
   | (CoordinationEventBase & { type: 'task.released'; claimId: string; issue: number })
+  // What the agent says that it does, for its conversation `conversationId`. Empty clears it.
+  | (CoordinationEventBase & { type: 'agent.focus_changed'; focus: string; conversationId: string | null })
   // What changed of the pull request of the branch of an agent, the last time that someone looked.
   | (CoordinationEventBase & { type: 'github.pull_request.changed'; repositoryId: string; number: number; title: string; url: string; state: 'open' | 'merged' | 'closed'; previousState: 'open' | 'merged' | 'closed' | null; draft: boolean; baseBranch: string; headBranch: string; headSha: string })
+  // The worktree of the agent went back to its base, or a new conversation kept it, and why.
+  | (CoordinationEventBase & { type: 'workspace.changed'; branch: string | null; keptReason: string | null })
   | (CoordinationEventBase & { type: 'github.checks.changed'; repositoryId: string; number: number; headSha: string; state: 'passing' | 'failing' | 'pending' | 'none'; previousState: 'passing' | 'failing' | 'pending' | 'none'; failing: string[] })
   // `agentId` is the agent that asked for it, or for which the user asked.
   | (CoordinationEventBase & { type: 'promotion.requested'; promotionId: string; repositoryId: string; transitionId: string; sourceBranch: string; targetBranch: string; sourceName: string; targetName: string; requiresApproval: boolean; requestedBy: 'user' | 'agent'; summary: string; status: PromotionStatus })
   | (CoordinationEventBase & { type: 'promotion.status_changed'; promotionId: string; sourceBranch: string; targetBranch: string; previousStatus: PromotionStatus; status: PromotionStatus; by: 'user' | 'system'; note: string; pullRequest: { number: number; url: string } | null });
 
-export type StreamEvent = RuntimeEvent | CoordinationEvent;
+/** The knowledge of the project. Without `agentId`, the user wrote it. */
+type KnowledgeEventBase = Omit<CoordinationEventBase, 'agentId'> & { agentId: string | null; entryId: string; by: 'user' | 'agent'; authorName: string };
+
+export type KnowledgeEvent =
+  | (KnowledgeEventBase & { type: 'knowledge.created' | 'knowledge.updated' } & KnowledgeDraft)
+  | (KnowledgeEventBase & { type: 'knowledge.deleted' });
+
+export type StreamEvent = RuntimeEvent | CoordinationEvent | KnowledgeEvent;
 
 export type StartSessionInput = {
   projectId: string;
@@ -113,6 +126,8 @@ export type StartSessionInput = {
   provider: string;
   instruction: string;
   attachments?: File[];
+  /** Matches the first message with the one that this browser shows while it starts. */
+  commandId?: string;
 };
 
 export type SessionCommandInput = {

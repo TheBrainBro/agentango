@@ -44,14 +44,18 @@ class FakeAuthorizationServer(FakeBrainBro):
     PKCE, and refresh tokens that are replaced, with the access token, on every renewal.
 
     `revoke()` is the user disconnecting Agentango in BrainBro, and `expire()` an access token
-    that ran out of time."""
+    that ran out of time. Agentango ends its own sign-in at the revocation endpoint (RFC 7009),
+    unless `revocation` is False; `revocation_status` makes that endpoint fail."""
 
-    def __init__(self, oauth=True, expires_in=3600):
+    def __init__(self, oauth=True, expires_in=3600, revocation=True, revocation_status=200):
         super().__init__()
         self.oauth = oauth
         self.expires_in = expires_in
+        self.revocation = revocation
+        self.revocation_status = revocation_status
         self.registrations = []
         self.token_requests = []
+        self.revocations = []
         self.codes = {}
         self.issued = 0
         self.access = None
@@ -83,6 +87,11 @@ class FakeAuthorizationServer(FakeBrainBro):
                     "token_endpoint": f"{self.base}/oauth/token/",
                     "registration_endpoint": f"{self.base}/oauth/register/",
                     "code_challenge_methods_supported": ["S256"],
+                    **(
+                        {"revocation_endpoint": f"{self.base}/oauth/revoke/"}
+                        if self.revocation
+                        else {}
+                    ),
                 },
             )
         return self.reply(handler, 404, {})
@@ -100,6 +109,10 @@ class FakeAuthorizationServer(FakeBrainBro):
             form = {key: values[0] for key, values in parse_qs(body.decode()).items()}
             self.token_requests.append(form)
             return self.reply(handler, *self.tokens(form))
+        if path == "/oauth/revoke/":
+            form = {key: values[0] for key, values in parse_qs(body.decode()).items()}
+            self.revocations.append(form)
+            return self.end_sign_in(handler, form)
         message = json.loads(body or b"{}")
         self.requests.append((message, handler.headers))
         if handler.headers.get("Authorization") != f"Bearer {self.access}":
@@ -144,6 +157,16 @@ class FakeAuthorizationServer(FakeBrainBro):
                 "refresh_token": self.refresh,
                 "scope": "brainbro",
             }
+
+    def end_sign_in(self, handler, form):
+        if self.revocation_status != 200:
+            return self.reply(handler, self.revocation_status, {"error": "server_error"})
+        # As the RFC asks, an unknown token also gets 200, and changes nothing.
+        if form.get("token") in {self.refresh, self.access} and form.get("client_id"):
+            self.revoke()
+        handler.send_response(200)
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
 
     def revoke(self):
         self.revoked = True
@@ -310,6 +333,111 @@ class SignInTests(TestCase):
         connected = account()
         self.assertEqual((connected.auth, connected.token), ("token", "personal"))
         self.assertEqual((connected.refresh_token, connected.client_id), ("", ""))
+
+
+class DisconnectTests(TestCase):
+    """Disconnecting in Agentango ends the sign-in in BrainBro too, when BrainBro allows it."""
+
+    def setUp(self):
+        sign_ins.clear()
+        known_port(self)
+
+    def disconnect(self):
+        client = Client(enforce_csrf_checks=True)
+        csrf = client.get("/api/v1/csrf/", HTTP_ORIGIN=ORIGIN).json()["csrfToken"]
+        return client.delete(
+            "/api/v1/settings/brainbro/", HTTP_ORIGIN=ORIGIN, HTTP_X_CSRFTOKEN=csrf
+        )
+
+    def test_ends_the_sign_in_in_brainbro(self):
+        with FakeAuthorizationServer() as brainbro:
+            sign_in(brainbro)
+            response = self.disconnect()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"revoked": True})
+        self.assertFalse(BrainBroAccount.objects.exists())
+        self.assertEqual(
+            brainbro.revocations,
+            [{"token": "refresh-1", "token_type_hint": "refresh_token", "client_id": "client-1"}],
+        )
+        self.assertTrue(brainbro.revoked)
+
+    def test_disconnects_even_when_brainbro_fails(self):
+        with FakeAuthorizationServer(revocation_status=503) as brainbro:
+            sign_in(brainbro)
+            response = self.disconnect()
+
+        self.assertEqual(response.json(), {"revoked": False})
+        self.assertFalse(BrainBroAccount.objects.exists())
+        self.assertEqual(len(brainbro.revocations), 1)
+        self.assertFalse(brainbro.revoked)
+
+    def test_disconnects_when_brainbro_cannot_be_reached(self):
+        with FakeAuthorizationServer() as brainbro:
+            sign_in(brainbro)
+        # The server is gone.
+        response = self.disconnect()
+
+        self.assertEqual(response.json(), {"revoked": False})
+        self.assertFalse(BrainBroAccount.objects.exists())
+
+    def test_a_brainbro_without_revocation_keeps_the_old_behavior(self):
+        with FakeAuthorizationServer(revocation=False) as brainbro:
+            sign_in(brainbro)
+            response = self.disconnect()
+
+        self.assertEqual(response.json(), {"revoked": False})
+        self.assertFalse(BrainBroAccount.objects.exists())
+        self.assertEqual(account(), None)
+        self.assertEqual(brainbro.revocations, [])
+
+    def test_a_signed_out_sign_in_is_not_revoked(self):
+        with FakeAuthorizationServer() as brainbro:
+            sign_in(brainbro)
+            BrainBroAccount.objects.update(signed_out=True)
+            response = self.disconnect()
+
+        self.assertEqual(response.json(), {"revoked": False})
+        self.assertEqual(brainbro.revocations, [])
+
+    def test_a_personal_token_is_not_revoked(self):
+        with FakeAuthorizationServer() as brainbro:
+            save_account(url=brainbro.url, token="personal")
+            response = self.disconnect()
+
+        self.assertEqual(response.json(), {"revoked": False})
+        self.assertEqual(brainbro.revocations, [])
+
+    def test_signing_in_again_ends_the_old_sign_in(self):
+        with FakeAuthorizationServer() as brainbro:
+            sign_in(brainbro)
+            sign_in(brainbro)
+
+            found = call_with_credentials(check_connection)
+
+        self.assertEqual([form["token"] for form in brainbro.revocations], ["refresh-1"])
+        # The new sign-in still works.
+        self.assertEqual(found["readOnlyTools"], ["get_item", "search_items"])
+        self.assertEqual(account().refresh_token, "refresh-2")
+
+    def test_a_personal_token_ends_the_sign_in_it_replaces(self):
+        client = Client(enforce_csrf_checks=True)
+        csrf = client.get("/api/v1/csrf/", HTTP_ORIGIN=ORIGIN).json()["csrfToken"]
+        with FakeAuthorizationServer() as brainbro:
+            sign_in(brainbro)
+            response = client.put(
+                "/api/v1/settings/brainbro/",
+                data=json.dumps({"url": brainbro.url, "token": "personal"}),
+                content_type="application/json",
+                HTTP_ORIGIN=ORIGIN,
+                HTTP_X_CSRFTOKEN=csrf,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["auth"], "token")
+        self.assertEqual([form["token"] for form in brainbro.revocations], ["refresh-1"])
+        self.assertTrue(brainbro.revoked)
 
 
 class RefreshTests(TestCase):

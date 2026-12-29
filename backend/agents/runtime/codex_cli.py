@@ -2,7 +2,8 @@
 
 import os
 import shlex
-import shutil
+
+from .environment import find_executable
 
 NOT_INSTALLED = "Codex is not installed."
 
@@ -13,7 +14,7 @@ CHATGPT_APP_CODEX = "Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/c
 def find_codex() -> str | None:
     """The Codex in the PATH or, without one, the one in the ChatGPT app."""
     for command in ("codex", *_bundled_paths()):
-        if executable := shutil.which(command):
+        if executable := find_executable(command):
             return executable
     return None
 

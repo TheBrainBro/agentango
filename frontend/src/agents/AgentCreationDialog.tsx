@@ -1,11 +1,13 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { FolderPlus, Sparkles, X } from 'lucide-react';
-import type { ApiProvider, RepositoryWorktrees } from '../api/contracts';
-import { AttachedImages, AttachImagesButton, useImageAttachments } from '../conversation/ImageAttachments';
+import type { ApiProvider, ApprovalMode, RepositoryWorktrees } from '../api/contracts';
+import { ATTACH_TITLE, AttachedFiles, AttachFilesButton, useAttachments } from '../conversation/FileAttachments';
 import { useEscape } from '../menu/useEscape';
 import { PreferencePicker } from '../preferences/PreferencePicker';
+import { newAgentPreferences } from '../preferences/preferences';
 import { WorkspaceField } from '../workspace/WorkspaceField';
 import { ProviderPicker } from './ProviderPicker';
+import { TaskConversationToggle } from './TaskConversationToggle';
 import { isReady } from './providers';
 
 import {
@@ -17,8 +19,12 @@ import {
 type AgentCreationDialogProps = {
   draft: AgentDraft;
   projects: Array<{ name: string; repositories: string[] }>;
-  creationMode: 'toolbar' | 'canvas';
+  creationMode: 'toolbar' | 'canvas' | 'connection';
+  /** The agent that the new one is connected from, which keeps it in its project. */
+  connectedFrom?: string;
   providers: ApiProvider[];
+  /** The approvals that a new agent starts with. */
+  defaultApprovals: ApprovalMode;
   worktrees: RepositoryWorktrees | null;
   /** The agents that already work in the folder of the chosen codebase. */
   sharedWith: string[];
@@ -36,7 +42,9 @@ export function AgentCreationDialog({
   draft,
   projects,
   creationMode,
+  connectedFrom,
   providers,
+  defaultApprovals,
   worktrees,
   sharedWith,
   error,
@@ -53,7 +61,7 @@ export function AgentCreationDialog({
   const instructionRef = useRef<HTMLTextAreaElement>(null);
 
   useEscape(onCancel);
-  const images = useImageAttachments({
+  const files = useAttachments({
     attachments: draft.attachments,
     onChange: (attachments) => onChange({ ...draft, attachments }),
   });
@@ -62,6 +70,9 @@ export function AgentCreationDialog({
   const selectedProvider = providers.find((provider) => provider.name === draft.provider);
   const providerReady = selectedProvider !== undefined && isReady(selectedProvider);
   const codebases = selectedProject?.repositories ?? [];
+  // Only one agent works in the folder of a project: the backend rejects a second one.
+  const folderTaken = codebases.length > 0 && sharedWith.length > 0 && !(draft.ownWorktree && worktrees?.available !== false);
+  const startsWorking = draft.instruction.trim() !== '' || draft.attachments.length > 0;
 
   const update = <Key extends keyof AgentDraft>(key: Key, value: AgentDraft[Key]) => {
     onChange({ ...draft, [key]: value });
@@ -110,9 +121,11 @@ export function AgentCreationDialog({
           <span>
             <strong id="new-agent-title">New agent</strong>
             <small>
-              {creationMode === 'canvas'
-                ? 'Create at the selected canvas position'
-                : 'Create at the center of the current view'}
+              {creationMode === 'connection' && connectedFrom
+                ? `Connected from ${connectedFrom}`
+                : creationMode === 'canvas' || creationMode === 'connection'
+                  ? 'Create at the selected canvas position'
+                  : 'Create at the center of the current view'}
             </small>
           </span>
           <button type="button" aria-label="Close" onClick={onCancel}>
@@ -121,37 +134,42 @@ export function AgentCreationDialog({
         </header>
         <form className="body creation-form" onSubmit={submit} noValidate>
           <ProviderPicker providers={providers} value={draft.provider} onChange={(provider) => {
-            onChange({ ...draft, provider, model: '', reasoningEffort: '', approvalMode: 'ask' });
+            const models = providers.find((item) => item.name === provider)?.configuration.models ?? [];
+            onChange({ ...draft, provider, ...newAgentPreferences(models, defaultApprovals) });
             setErrors((current) => ({ ...current, provider: undefined }));
           }} />
           {errors.provider && !providerReady && <span className="field-error" role="alert">{errors.provider}</span>}
           <div className="form-field">
-            <label htmlFor="agent-instruction">What should this agent do first?</label>
-            <div className={`task-box${images.dragging ? ' is-dropping' : ''}`} {...images.dropTarget}>
-              <AttachedImages files={draft.attachments} onRemove={images.remove} />
+            <label htmlFor="agent-instruction">First task <span className="field-optional">(optional)</span></label>
+            <div className={`task-box${files.dragging ? ' is-dropping' : ''}`} {...files.dropTarget}>
+              <AttachedFiles files={draft.attachments} onRemove={files.remove} />
               <textarea
                 ref={instructionRef}
                 id="agent-instruction"
                 value={draft.instruction}
                 onChange={(event) => update('instruction', event.target.value)}
                 onKeyDown={submitWithKeys}
-                onPaste={images.paste}
+                onPaste={files.paste}
                 aria-invalid={Boolean(errors.instruction)}
-                aria-describedby={errors.instruction ? 'agent-instruction-error' : undefined}
+                aria-describedby={errors.instruction ? 'agent-instruction-error' : 'agent-instruction-effect'}
                 autoFocus
                 placeholder="Review the open issues and propose what to do next"
               />
               <div className="composer-tools">
-                <AttachImagesButton title="Attach images. You can also paste or drop them." onAttach={images.attach} />
+                <AttachFilesButton title={ATTACH_TITLE} onAttach={files.attach} />
                 <PreferencePicker preferences={draft} models={selectedProvider?.configuration.models ?? []} onChange={({ model, reasoningEffort, approvalMode }) => onChange({ ...draft, model, reasoningEffort, approvalMode })} />
               </div>
             </div>
-            {images.rejected && <p className="composer-rejected" role="alert">{images.rejected}</p>}
+            {files.rejected && <p className="composer-rejected" role="alert">{files.rejected}</p>}
             {errors.instruction ? (
               <span id="agent-instruction-error" className="field-error" role="alert">
                 {errors.instruction}
               </span>
-            ) : <small>Optional. Without it, the agent waits for you or for work from other agents.</small>}
+            ) : <small id="agent-instruction-effect" aria-live="polite">{startsWorking
+              ? 'The agent starts working on this as soon as it is created.'
+              : connectedFrom
+                ? `Leave it empty and the agent stays idle until ${connectedFrom} sends it work, or you write to it.`
+                : 'Leave it empty and the agent stays idle until you write to it or another agent sends it work.'}</small>}
           </div>
           <div className="form-pair">
             <div className="form-field">
@@ -169,7 +187,7 @@ export function AgentCreationDialog({
             </div>
             <div className="form-field">
               <label htmlFor="agent-project">Project</label>
-              <select ref={projectRef} id="agent-project" value={draft.project} onChange={(event) => {
+              <select ref={projectRef} id="agent-project" value={draft.project} disabled={creationMode === 'connection'} onChange={(event) => {
                 const nextProject = projects.find((project) => project.name === event.target.value);
                 onChange({ ...draft, project: event.target.value, repository: nextProject?.repositories[0] ?? '', baseBranch: '' });
               }} aria-invalid={Boolean(errors.project)} aria-describedby={errors.project ? 'agent-project-error' : undefined}>
@@ -210,12 +228,13 @@ export function AgentCreationDialog({
             )}
           </div>}
           {codebases.length > 0 && <WorkspaceField ownWorktree={draft.ownWorktree} baseBranch={draft.baseBranch} worktrees={worktrees} sharedWith={sharedWith} onChange={(change) => onChange({ ...draft, ...change })} />}
+          <TaskConversationToggle checked={draft.newConversationPerTask} onChange={(newConversationPerTask) => onChange({ ...draft, newConversationPerTask })} />
           {error && <p className="creation-error" role="alert">{error}</p>}
           <div className="dialog-actions">
             <button type="button" onClick={onCancel}>Cancel</button>
-            <button className="primary" type="submit" disabled={submitting}>
+            <button className="primary" type="submit" disabled={submitting || folderTaken}>
               <Sparkles size={15} />
-              {submitting ? 'Creating…' : 'Create agent'}
+              {submitting ? 'Creating…' : startsWorking ? 'Create and start' : 'Create agent'}
             </button>
           </div>
         </form>

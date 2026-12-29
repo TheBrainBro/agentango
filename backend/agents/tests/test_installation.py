@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import re
 import socket
 import sqlite3
 import stat
@@ -146,11 +147,13 @@ class DatabaseImportTests(SimpleTestCase):
                 copied = import_development_database(source, destination)
 
             self.assertTrue(copied)
-            self.assertEqual(read_database(destination), ["first", "in the wal"])
-            self.assertEqual(read_database(source), ["first", "in the wal"])
+            # Before reading it: closing a connection to a database in WAL mode can leave its
+            # -wal and -shm files, depending on the version of SQLite.
             self.assertEqual(
                 [path.name for path in destination.parent.iterdir()], [destination.name]
             )
+            self.assertEqual(read_database(destination), ["first", "in the wal"])
+            self.assertEqual(read_database(source), ["first", "in the wal"])
 
     def test_it_never_replaces_the_data_of_the_installed_app(self):
         with TemporaryDirectory() as folder:
@@ -213,6 +216,32 @@ class PortTests(SimpleTestCase):
 
         self.assertIsNone(port_problem("127.0.0.1", port))
 
+    def test_a_port_free_again_right_after_a_restart(self):
+        server = socket.socket()
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        port = server.getsockname()[1]
+        client = socket.create_connection(("127.0.0.1", port))
+        connection, _ = server.accept()
+        # The server closes first, as when Agentango stops: its side stays in TIME_WAIT.
+        connection.close()
+        client.close()
+        server.close()
+
+        self.assertIsNone(port_problem("127.0.0.1", port))
+
+    def test_a_port_where_another_server_listens_with_reuse(self):
+        with socket.socket() as other:
+            other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            other.bind(("127.0.0.1", 0))
+            other.listen()
+            port = other.getsockname()[1]
+
+            problem = port_problem("127.0.0.1", port)
+
+        self.assertIn("is in use by another program", problem)
+
     def test_a_port_used_by_another_program(self):
         with socket.socket() as other:
             other.bind(("127.0.0.1", 0))
@@ -264,6 +293,27 @@ class FrontendTests(SimpleTestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(self.content(response), b"<html>app</html>")
                 self.assertEqual(response["Cache-Control"], "no-cache")
+
+    def test_the_app_runs_only_its_own_scripts(self):
+        for address in ("/", "/assets/index-1a2b.js"):
+            with self.subTest(address):
+                policy = dict(
+                    rule.split(" ", 1)
+                    for rule in self.client.get(address)["Content-Security-Policy"].split("; ")
+                )
+
+                self.assertEqual(policy["script-src"], "'self'")
+                self.assertEqual(policy["object-src"], "'none'")
+                self.assertEqual(policy["frame-ancestors"], "'none'")
+
+    def test_the_pages_have_no_inline_scripts_or_styles(self):
+        # The Content Security Policy of the app and of the desktop app would block them.
+        for page in ("frontend/index.html", "desktop/loading/index.html"):
+            with self.subTest(page):
+                html = (BACKEND.parent / page).read_text()
+
+                self.assertEqual(re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", html), [])
+                self.assertNotIn("<style", html)
 
     def test_files_of_the_build(self):
         script = self.client.get("/assets/index-1a2b.js")

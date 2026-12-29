@@ -36,6 +36,11 @@ class Agent(models.Model):
     reasoning_effort = models.CharField(max_length=32, blank=True)
     approval_mode = models.CharField(max_length=16, choices=ApprovalMode, default=ApprovalMode.ASK)
     definition = models.TextField(blank=True)
+    # Each handoff or review that it receives starts in a conversation of its own, never messages.
+    new_conversation_per_task = models.BooleanField(default=False)
+    # The work that its relationships bring in the same chain starts one turn, when all of it
+    # arrived, instead of one turn for each.
+    wait_for_all = models.BooleanField(default=False)
     workspace_mode = models.CharField(
         max_length=16, choices=WorkspaceMode, default=WorkspaceMode.FOLDER
     )
@@ -46,6 +51,15 @@ class Agent(models.Model):
     branch = models.CharField(max_length=255, blank=True)
     base_commit = models.CharField(max_length=64, blank=True)
     workspace_path = models.CharField(max_length=1024, blank=True)
+    # Why a new conversation did not move the worktree to its base, and the branch it stayed in.
+    # Only the event `workspace.changed` changes them.
+    kept_branch = models.CharField(max_length=255, blank=True)
+    kept_reason = models.CharField(max_length=500, blank=True)
+    # What the agent said it does, for the other agents, and the conversation where it said it. It
+    # counts only in that conversation: a new one is new work. Only `agent.focus_changed` changes
+    # them.
+    focus = models.CharField(max_length=200, blank=True)
+    focus_session_id = models.UUIDField(null=True, blank=True)
     status = models.CharField(max_length=16, choices=AgentStatus, default=AgentStatus.IDLE)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -61,6 +75,10 @@ class Agent(models.Model):
 
     def clean(self):
         super().clean()
+        # Before the unique constraint, to name the agent in the message.
+        taken = Agent.objects.filter(project_id=self.project_id, name=self.name).exclude(id=self.id)
+        if self.project_id and taken.exists():
+            raise ValidationError({"name": f"Another agent in this project is called {self.name}."})
         if self.repository_id and self.repository.project_id != self.project_id:
             raise ValidationError(
                 {"repository": "The repository must belong to the agent project."}

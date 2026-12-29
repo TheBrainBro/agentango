@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, waitFor, render, renderHook, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { fixtureAgents } from '../test/fixtures';
@@ -24,16 +24,37 @@ describe('workspace of an agent', () => {
   });
 
   it('says what is wrong with the folder, and when there is none yet', () => {
-    const onRestore = vi.fn();
-    const missing = { ...workspace, uncommittedChanges: null, problem: 'The folder does not exist.' };
-    const { rerender } = render(<WorkspaceInfo workspace={missing} onRestore={onRestore} />);
-    expect(screen.getByRole('alert')).toHaveTextContent('The folder does not exist.');
-    expect(screen.queryByRole('button', { name: /again/ })).not.toBeInTheDocument();
-    rerender(<WorkspaceInfo workspace={{ ...missing, canRestore: true }} onRestore={onRestore} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create the folder again' }));
-    expect(onRestore).toHaveBeenCalledOnce();
+    const missing = { ...workspace, uncommittedChanges: null, problem: 'The folder is not a worktree.' };
+    const { rerender } = render(<WorkspaceInfo workspace={missing} onRestore={vi.fn()} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Its folder cannot be usedThe folder is not a worktree.');
+    expect(screen.queryByRole('button', { name: 'Restore folder' })).not.toBeInTheDocument();
     rerender(<WorkspaceInfo workspace={{ ...workspace, path: null, branch: null, uncommittedChanges: null }} onRestore={vi.fn()} />);
     expect(screen.getByText(/created with its first task/)).toBeInTheDocument();
+  });
+
+  it('restores a missing folder at once, and shows why it could not', async () => {
+    const missing = { ...workspace, uncommittedChanges: null, problem: 'The folder of this agent does not exist: /long/path.', canRestore: true };
+    let reject: (error: Error) => void = () => undefined;
+    const onRestore = vi.fn(() => new Promise<void>((_, fail) => { reject = fail; }));
+    render(<WorkspaceInfo workspace={missing} onRestore={onRestore} />);
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Folder not foundYour commits are safe in agentango/dev.');
+    expect(alert).not.toHaveTextContent('/long/path');
+    fireEvent.click(screen.getByRole('button', { name: 'Restore folder' }));
+    expect(onRestore).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'Restoring…' })).toBeDisabled();
+    await act(async () => { reject(new Error('Git failed.')); });
+    expect(alert).toHaveTextContent('Git failed.');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Restore folder' })).toBeEnabled());
+  });
+
+  it('says why a new conversation kept the branch', () => {
+    const kept = 'This conversation keeps branch feat/cart because it has uncommitted changes.';
+    const { rerender } = render(<WorkspaceInfo workspace={{ ...workspace, branch: 'feat/cart', kept }} onRestore={vi.fn()} />);
+    expect(screen.getByText(kept)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    rerender(<WorkspaceInfo workspace={{ ...workspace, kept: null }} onRestore={vi.fn()} />);
+    expect(screen.queryByText(kept)).not.toBeInTheDocument();
   });
 
   it('says what stays after deleting an agent, only when it has its own folder', () => {
@@ -56,5 +77,15 @@ describe('workspace of an agent', () => {
     await act(async () => { answers[0]({ ...workspace, branch: 'old' }); answers[1]({ ...workspace, branch: 'old' }); });
 
     expect(onChange.mock.calls).toEqual([['agent-review', workspace]]);
+  });
+
+  it('asks again when the worktree of an agent moved', () => {
+    const api = { agentWorkspace: vi.fn(async () => workspace) };
+    const onChange = vi.fn();
+    const { rerender } = renderHook(({ revision }) => useAgentWorkspace(api, fixtureAgents[1], onChange, revision), { initialProps: { revision: 0 } });
+    rerender({ revision: 0 });
+    expect(api.agentWorkspace).toHaveBeenCalledTimes(1);
+    rerender({ revision: 1 });
+    expect(api.agentWorkspace).toHaveBeenCalledTimes(2);
   });
 });

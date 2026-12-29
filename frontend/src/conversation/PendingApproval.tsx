@@ -20,6 +20,7 @@ export function PendingApproval({ approval, highlighted, ref, onResolve }: Pendi
         // Without a detail, the summary only repeats the description.
         : !tool?.description && <p>{approval.summary}</p>}
       <div className="pending-approval-actions">
+        {/* The card goes away at once, and comes back only if the backend refuses the answer. */}
         <button type="button" onClick={() => onResolve('rejected')}>Reject</button>
         <button type="button" className="primary" onClick={() => onResolve('approved')}>Approve</button>
       </div>

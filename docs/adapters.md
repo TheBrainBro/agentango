@@ -61,7 +61,9 @@ Each session provider also receives:
   text of `memory_instructions(self.memory)` from `services/brainbro.py`, when there is one. Add it
   to the provider's own system prompt, never in its place.
 - The [coordination tools](coordination.md#tools): give the provider the server in
-  `agents/mcp/`, as both built-in adapters do.
+  `agents/mcp/`, as both built-in adapters do. Add `agent_instructions(self.memory)` from
+  `services/activity.py` to its system prompt where that replaces nothing of the user. The
+  [activity](coordination.md#activity) of the others reaches the agent with each turn on its own.
 
 Never wait for the provider inside a database transaction: SQLite has one writer, so it would stop
 every other agent.
@@ -79,7 +81,8 @@ register_provider(ProviderAdapter("Echo", EchoProvider, echo_availability, echo_
 itself. From then on the provider is in `GET providers/`, the user can choose it for a new agent, and
 its sessions start, receive messages, stop and fail like the others.
 
-The interface shows a generic icon for a provider it does not know.
+The interface shows a generic icon for a provider it does not know. To show its logo, follow
+[branding.md](branding.md#adding-a-provider).
 
 ## Ship it as a package
 

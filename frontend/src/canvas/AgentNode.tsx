@@ -1,5 +1,5 @@
 import { Handle, Position, useConnection, useUpdateNodeInternals, useViewportStore, type NodeProps } from '@xyflow/react';
-import { ArrowRight, CircleAlert, Pause, Play } from 'lucide-react';
+import { ArrowRight, CircleAlert, Hourglass, Pause, Play } from 'lucide-react';
 import { useEffect } from 'react';
 
 import { AgentFace } from '../agents/AgentFace';
@@ -25,7 +25,8 @@ export function AgentNode({ id, data, selected }: NodeProps<AgentNodeType>) {
   const StatusIcon = statusIcons[data.status];
   const state = presentAgentState(data).label;
   const model = data.modelName ?? data.model;
-  const task = currentTask(data) ?? 'Ready for a new task';
+  const current = currentTask(data);
+  const task = current ?? 'Ready for a new task';
 
   // The small card takes the same place as the whole one, so XYFlow does not notice on its own that
   // the connection points moved, and the edges would end where they were before.
@@ -54,7 +55,14 @@ export function AgentNode({ id, data, selected }: NodeProps<AgentNodeType>) {
           </span>
         </header>
         <p className="agent-task" title={task}>{task}</p>
-        <p className="agent-activity">{presentActivity(data)}</p>
+        {/* Without a task, the activity would only say again that the agent is ready. */}
+        {current !== null && <p className="agent-activity">{presentActivity(data)}</p>}
+        {data.waitingFor && data.waitingFor.length > 0 && (
+          <p className="agent-waiting" title={`It starts when the work of ${data.waitingFor.join(', ')} arrives.`}>
+            <Hourglass size={12} aria-hidden="true" />
+            <span>Waiting for {data.waitingFor.join(', ')}</span>
+          </p>
+        )}
         <footer>
           <span className="agent-provider" title={[data.provider, model].filter(Boolean).join(' · ')}>
             <span className="sr-only">{data.provider}</span>
@@ -69,7 +77,7 @@ export function AgentNode({ id, data, selected }: NodeProps<AgentNodeType>) {
       </Handle>
       <Handle type="source" position={Position.Right} isConnectableEnd={false} aria-label="Outgoing connection">
         <ArrowRight size={13} aria-hidden="true" />
-        <span className="port-hint">Drag to connect</span>
+        <span className="port-hint">Drag to an agent or to empty space</span>
       </Handle>
     </article>
   );

@@ -1,9 +1,13 @@
 import asyncio
+import sys
+import tempfile
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
 from asgiref.sync import async_to_sync, sync_to_async
-from claude_agent_sdk import AssistantMessage, ResultMessage
+from claude_agent_sdk import AssistantMessage, PermissionResultAllow, ResultMessage
+from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
 from claude_agent_sdk.types import TextBlock
 from django.test import SimpleTestCase, TransactionTestCase
 from django.utils import timezone
@@ -103,7 +107,8 @@ class FakeClaudeClient:
 
     async def receive_response(self):
         prompt = self.prompts[-1]
-        if prompt == "wait":
+        # What the other agents do can come before the instruction.
+        if prompt.rsplit("\n\n", 1)[-1] == "wait":
             await self.waiting_ends.wait()
             if self.interrupted.is_set():
                 yield result(is_error=True)
@@ -197,6 +202,33 @@ class ClaudeCodeProviderTests(TransactionTestCase):
                 return
             await asyncio.sleep(0.01)
         self.fail(f"The session never reached {status}.")
+
+    def test_reads_a_message_as_long_as_a_large_image(self):
+        """With the reader of the SDK, which has a limit of 1 MB unless the options change it."""
+        length = 12 * 1024 * 1024
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        cli = Path(folder.name) / "claude"
+        cli.write_text(
+            f"#!{sys.executable}\n"
+            "import json\n"
+            f"print(json.dumps({{'type': 'user', 'image': 'a' * {length}}}))\n"
+        )
+        cli.chmod(0o755)
+
+        async def scenario():
+            await self.provider.start("first", "command-1")
+            options = replace(self.provider.client.options, cli_path=cli)
+            transport = SubprocessCLITransport(prompt="", options=options)
+            await transport.connect()
+            try:
+                return [message async for message in transport.read_messages()]
+            finally:
+                await transport.close()
+
+        messages = async_to_sync(scenario)()
+
+        self.assertEqual([len(message["image"]) for message in messages], [length])
 
     def test_completes_a_turn_and_accepts_a_follow_up(self):
         async def scenario():
@@ -436,6 +468,44 @@ class ClaudeCodeProviderTests(TransactionTestCase):
         self.assertEqual(self.provider.preferences.approval_mode, "ask")
         # The first change was replaced, so it is not waiting for anything.
         self.assertEqual(self.summaries(), ["You stopped the agent."])
+
+    def web_requests(self, preferences):
+        """The approvals that a search, a page and a command ask for."""
+
+        async def receive_response(_client):
+            for tool, tool_input in (
+                ("WebSearch", {"query": "rcs"}),
+                ("WebFetch", {"url": "https://example.com"}),
+                ("Bash", {"command": "ls"}),
+            ):
+                answer = await self.provider._can_use_tool(tool, tool_input, None)
+                self.assertIsInstance(answer, PermissionResultAllow)
+            yield result()
+
+        async def scenario():
+            task = asyncio.create_task(self.provider.start("first", "command-1"))
+            while not task.done():
+                async for approval in Approval.objects.filter(
+                    session=self.session, status=ApprovalStatus.PENDING
+                ):
+                    await self.provider.resolve_approval(approval.id, "approved")
+                await asyncio.sleep(0.01)
+            await task
+
+        self.provider.preferences = preferences
+        with patch.object(FakeClaudeClient, "receive_response", receive_response):
+            async_to_sync(scenario)()
+        requested = Event.objects.filter(session=self.session, type="approval.requested")
+        return [event.payload["title"] for event in requested.order_by("session_sequence")]
+
+    def test_reads_the_web_without_asking_but_asks_for_a_command(self):
+        self.assertEqual(self.web_requests(Preferences()), ["Allow Bash?"])
+
+    def test_what_the_automatic_review_leaves_to_the_user_still_asks(self):
+        self.assertEqual(
+            self.web_requests(AUTO_REVIEW),
+            ["Allow WebSearch?", "Allow WebFetch?", "Allow Bash?"],
+        )
 
     def test_a_pending_approval_still_waits_when_the_automatic_review_is_chosen(self):
         answers = []

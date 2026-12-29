@@ -1,3 +1,4 @@
+import asyncio
 import json
 import uuid
 
@@ -119,6 +120,41 @@ class EventStreamTests(TestCase):
         await stream.aclose()
 
         self.assertEqual(received, [(str(self.beta.id), 1)])
+
+    async def test_saved_events_leave_at_once(self):
+        # Without the wake-up, the stream would only look again after the poll interval.
+        stream = stream_events({self.alpha.id: 0}, poll_interval=60)
+        pending = asyncio.create_task(take(stream, 1))
+        # Let it find nothing and wait.
+        await asyncio.sleep(0.2)
+        self.assertFalse(pending.done())
+
+        @sync_to_async
+        def save_and_commit():
+            with self.captureOnCommitCallbacks(execute=True):
+                report(self.alpha_session, "1")
+
+        await save_and_commit()
+        received = await asyncio.wait_for(pending, timeout=2)
+        await stream.aclose()
+
+        self.assertEqual(received, [(str(self.alpha.id), 1)])
+
+    async def test_events_are_announced_only_after_their_commit(self):
+        @sync_to_async
+        def save():
+            with self.captureOnCommitCallbacks() as callbacks:
+                report(self.alpha_session, "1")
+            return callbacks
+
+        self.assertEqual(len(await save()), 1)
+
+    async def test_keeps_the_connection_alive_while_nothing_happens(self):
+        stream = stream_events({self.alpha.id: 0}, poll_interval=0, keep_alive_interval=0)
+        chunk = await anext(stream)
+        await stream.aclose()
+
+        self.assertEqual(chunk, ": keep-alive\n\n")
 
     def test_reads_each_project_with_its_own_query(self):
         with self.assertNumQueries(2) as queries:

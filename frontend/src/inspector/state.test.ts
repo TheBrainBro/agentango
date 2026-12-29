@@ -11,7 +11,7 @@ describe('inspector state', () => {
     const first = inspectorReducer(initialInspectorState, {
       type: 'set-tab',
       agentId: 'agent-campaign',
-      tab: 'Environments',
+      tab: 'Changes',
     });
     const second = inspectorReducer(first, {
       type: 'set-instruction',
@@ -19,7 +19,7 @@ describe('inspector state', () => {
       value: 'Review the diff',
     });
 
-    expect(getInspectorSession(second, 'agent-campaign').activeTab).toBe('Environments');
+    expect(getInspectorSession(second, 'agent-campaign').activeTab).toBe('Changes');
     expect(getInspectorSession(second, 'agent-review').instructionDraft).toBe(
       'Review the diff',
     );

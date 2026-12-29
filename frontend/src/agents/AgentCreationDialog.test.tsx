@@ -1,8 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ApiProvider, RepositoryWorktrees } from '../api/contracts';
+import type { ApiProvider, ApprovalMode, RepositoryWorktrees } from '../api/contracts';
 import { fixtureModel, fixtureProvider } from '../test/fixtures';
 import { AgentCreationDialog } from './AgentCreationDialog';
 import { emptyAgentDraft, type AgentDraft } from './creation';
@@ -12,13 +12,13 @@ const codex = fixtureProvider({ id: 'codex', name: 'Codex', configuration: { mod
 
 const worktrees: RepositoryWorktrees = { available: true, reason: null, currentBranch: 'develop', branches: ['develop', 'main', 'org/main'], uncommittedChanges: 0 };
 
-type Workspace = { worktrees?: RepositoryWorktrees | null; sharedWith?: string[]; error?: string };
+type Workspace = { worktrees?: RepositoryWorktrees | null; sharedWith?: string[]; error?: string; creationMode?: 'toolbar' | 'canvas' | 'connection'; connectedFrom?: string; defaultApprovals?: ApprovalMode };
 
 function renderDialog(initial: Partial<AgentDraft> = {}, providers: ApiProvider[] = [claude, codex], repositories = ['shop'], workspace: Workspace = {}) {
   const handlers = { onCreate: vi.fn(), onCancel: vi.fn(), onAddFolder: vi.fn() };
   function Dialog() {
     const [draft, setDraft] = useState<AgentDraft>({ ...emptyAgentDraft, project: 'Shop', repository: repositories[0] ?? '', ...initial });
-    return <AgentCreationDialog draft={draft} projects={[{ name: 'Shop', repositories }]} creationMode="toolbar" providers={providers} worktrees={worktrees} sharedWith={[]} error={null} submitting={false} {...workspace} onChange={setDraft} {...handlers} />;
+    return <AgentCreationDialog draft={draft} projects={[{ name: 'Shop', repositories }]} creationMode="toolbar" providers={providers} defaultApprovals="ask" worktrees={worktrees} sharedWith={[]} error={null} submitting={false} {...workspace} onChange={setDraft} {...handlers} />;
   }
   render(<Dialog />);
   return handlers;
@@ -32,15 +32,42 @@ describe('agent creation', () => {
     expect(onAddFolder).toHaveBeenCalledOnce();
   });
 
+  it('says that an agent without a first task stays idle, and that one with it starts working', () => {
+    const { onCreate } = renderDialog({ name: 'Reviewer' });
+    const task = screen.getByLabelText('First task (optional)');
+    expect(task).toHaveAccessibleDescription('Leave it empty and the agent stays idle until you write to it or another agent sends it work.');
+    fireEvent.change(task, { target: { value: 'Review the issues' } });
+    expect(task).toHaveAccessibleDescription('The agent starts working on this as soon as it is created.');
+    fireEvent.change(task, { target: { value: '  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create agent' }));
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Reviewer', instruction: '  ' }));
+  });
+
+  it('keeps an agent connected from another one in its project, and says who will send it work', () => {
+    renderDialog({ name: 'Reviewer' }, undefined, undefined, { creationMode: 'connection', connectedFrom: 'Developer' });
+    expect(screen.getByText('Connected from Developer')).toBeInTheDocument();
+    expect(screen.getByLabelText('Project')).toBeDisabled();
+    expect(screen.getByLabelText('First task (optional)')).toHaveAccessibleDescription('Leave it empty and the agent stays idle until Developer sends it work, or you write to it.');
+  });
+
   it('creates the agent with what was chosen next to its task', () => {
     const { onCreate } = renderDialog({ name: 'Dev' });
-    const task = screen.getByLabelText('What should this agent do first?');
+    const task = screen.getByLabelText('First task (optional)');
     expect(task).toHaveFocus();
     fireEvent.change(task, { target: { value: 'Review the issues' } });
     fireEvent.click(screen.getByRole('button', { name: 'Model: Default (Opus 5.5)' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Sonnet 5.5' }));
     fireEvent.keyDown(task, { key: 'Enter', metaKey: true });
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Dev', provider: 'Claude Code', model: 'sonnet', instruction: 'Review the issues' }));
+  });
+
+  it('starts with the default approvals after a change of provider, if its model has them', () => {
+    const asksOnly = fixtureProvider({ id: 'codex', name: 'Codex', configuration: { models: [fixtureModel({ approvalModes: ['ask'] })] } });
+    renderDialog({ approvalMode: 'auto_review' }, [claude, asksOnly], undefined, { defaultApprovals: 'auto_review' });
+    fireEvent.click(screen.getByRole('radio', { name: /Codex/ }));
+    expect(screen.getByRole('button', { name: 'Approvals: Ask every time' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /Claude Code/ }));
+    expect(screen.getByRole('button', { name: 'Approvals: Auto review' })).toBeInTheDocument();
   });
 
   describe('with images', () => {
@@ -51,9 +78,9 @@ describe('agent creation', () => {
     });
     afterEach(() => vi.unstubAllGlobals());
 
-    it('attaches chosen, pasted and dropped images, and creates the agent with them', () => {
+    it('attaches chosen, pasted and dropped images, and creates the agent with them', async () => {
       const { onCreate } = renderDialog({ name: 'Dev' });
-      const task = screen.getByLabelText('What should this agent do first?');
+      const task = screen.getByLabelText('First task (optional)');
       const chosen = png('chosen.png');
       const pasted = png('pasted.png');
       const dropped = png('dropped.png');
@@ -62,25 +89,25 @@ describe('agent creation', () => {
       fireEvent.paste(task, { clipboardData: { files: [pasted] } });
       fireEvent.drop(task.closest('.task-box')!, { dataTransfer: { files: [dropped], types: ['Files'] } });
 
-      expect(screen.getAllByRole('img').map((image) => image.getAttribute('alt'))).toEqual(['chosen.png', 'pasted.png', 'dropped.png']);
-      fireEvent.click(screen.getByRole('button', { name: 'Create agent' }));
+      await waitFor(() => expect(screen.getAllByRole('img').map((image) => image.getAttribute('alt'))).toEqual(['chosen.png', 'pasted.png', 'dropped.png']));
+      fireEvent.click(screen.getByRole('button', { name: 'Create and start' }));
       expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ instruction: '', attachments: [chosen, pasted, dropped] }));
     });
 
-    it('removes an image, and says why a file cannot go', () => {
+    it('removes an image, and says why a file cannot go', async () => {
       const { onCreate } = renderDialog({ name: 'Dev' });
       const kept = png('kept.png');
       const tooMany = Array.from({ length: 11 }, (_, index) => png(`${index}.png`));
 
-      fireEvent.change(document.querySelector<HTMLInputElement>('input[type=file]')!, { target: { files: [png('removed.png'), kept, new File(['text'], 'notes.txt', { type: 'text/plain' })] } });
-      expect(screen.getByRole('alert')).toHaveTextContent('notes.txt is not a PNG, JPEG, GIF or WebP image.');
+      fireEvent.change(document.querySelector<HTMLInputElement>('input[type=file]')!, { target: { files: [png('removed.png'), kept, new File([new Uint8Array([0, 1, 2])], 'tool.bin')] } });
+      expect(await screen.findByRole('alert')).toHaveTextContent('tool.bin is not an image, a PDF or a text file.');
       fireEvent.click(screen.getByRole('button', { name: 'Remove removed.png' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Create agent' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Create and start' }));
       expect(onCreate).toHaveBeenLastCalledWith(expect.objectContaining({ attachments: [kept] }));
 
       fireEvent.change(document.querySelector<HTMLInputElement>('input[type=file]')!, { target: { files: tooMany } });
-      expect(screen.getByRole('alert')).toHaveTextContent('A message can have up to 10 images.');
-      expect(screen.getAllByRole('img')).toHaveLength(10);
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('A message can have up to 10 files.'));
+      await waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(10));
     });
   });
 
@@ -95,7 +122,7 @@ describe('agent creation', () => {
     const { onCreate } = renderDialog({ name: 'Dev', instruction: 'Go' }, [fixtureProvider({ available: false, reason: 'Claude Code is not installed.' })]);
     expect(screen.getByRole('radio')).toBeDisabled();
     expect(screen.getByText('Claude Code is not installed.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Create agent' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create and start' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Choose a provider that is ready.');
     expect(onCreate).not.toHaveBeenCalled();
   });
@@ -106,16 +133,27 @@ describe('agent creation', () => {
     expect(screen.getByLabelText('Start from')).toHaveValue('develop');
     expect(screen.getByText(/2 uncommitted changes, which the agent will not see/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Start from'), { target: { value: 'org/main' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create agent' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create and start' }));
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ ownWorktree: true, baseBranch: 'org/main' }));
   });
 
-  it('warns about the agents that already work in the project folder', () => {
+  it('creates an agent that starts a new conversation for each task', () => {
+    const { onCreate } = renderDialog({ name: 'Reviewer', instruction: 'Review' });
+    const toggle = screen.getByRole('checkbox', { name: /new conversation for each task/i });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: 'Create and start' }));
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ newConversationPerTask: true }));
+  });
+
+  it('does not create a second agent in the project folder', () => {
     renderDialog({}, undefined, undefined, { sharedWith: ['Ana', 'Leo'] });
-    expect(screen.queryByText(/can overwrite each other/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Only one agent can work there/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Create/ })).toBeEnabled();
     fireEvent.click(screen.getByRole('checkbox', { name: /Own branch and folder/ }));
-    expect(screen.getByText(/Ana, Leo already work in this folder/)).toBeInTheDocument();
+    expect(screen.getByText(/Ana, Leo already work in this folder. Only one agent can work there/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Start from')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Create/ })).toBeDisabled();
   });
 
   it('says why a folder cannot have worktrees', () => {

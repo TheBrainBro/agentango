@@ -15,7 +15,7 @@ export class RemoteRuntimeAdapter implements AgentRuntimeAdapter {
     // The stream moves these cursors, so subscribing again does not replay events already shown.
     return subscribeToEvents(this.api, projectIds, this.cursors, listener, this.onConnectionError).close;
   }
-  async start(input: StartSessionInput): Promise<RuntimeSession> { return this.api.startSession(input.projectId, input.agentId, input.instruction, crypto.randomUUID(), input.attachments); }
+  async start(input: StartSessionInput): Promise<RuntimeSession> { return this.api.startSession(input.projectId, input.agentId, input.instruction, input.commandId ?? crypto.randomUUID(), input.attachments); }
   async resume(input: SessionCommandInput): Promise<RuntimeSession> { return this.api.resumeSession(input.projectId, input.sessionId, 'Continue the previous task.', input.commandId); }
   async send(input: SendInstructionInput): Promise<void> { await this.api.sendInstruction(input.projectId, input.sessionId, input.instruction, input.commandId, input.attachments); }
   async stop(input: Pick<SessionCommandInput, 'projectId' | 'sessionId'>): Promise<void> { await this.api.stop(input.projectId, input.sessionId); }

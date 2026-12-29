@@ -2,12 +2,10 @@ import { ChevronDown, ChevronRight, ExternalLink, GitMerge, GitPullRequest, GitP
 import { useCallback, useEffect, useState } from 'react';
 
 import type { AgentangoApi } from '../api/client';
-import type { AgentChanges, AgentGitHub, ChangedFile, FileDiff, Promotion, PullRequest } from '../api/contracts';
+import type { AgentChanges, AgentGitHub, ChangedFile, FileDiff, PullRequest } from '../api/contracts';
 import { Checks } from './Checks';
-import { PromotionsPanel, type PromotionsApi } from './PromotionsPanel';
 
 export type ChangesApi = Pick<AgentangoApi, 'agentGitHub' | 'agentChanges' | 'agentFileDiff'>;
-export type EnvironmentsApi = ChangesApi & PromotionsApi;
 
 /** GitHub is asked again this often while the tab is open. */
 export const REFRESH_MILLISECONDS = 60_000;
@@ -18,22 +16,17 @@ function failure(error: unknown): string {
   return error instanceof Error ? error.message : 'Agentango could not load it.';
 }
 
-type EnvironmentsTabProps = {
-  api: EnvironmentsApi;
+type ChangesTabProps = {
+  api: ChangesApi;
   projectId: string;
   agentId: string;
-  /** What the event stream says of the promotions, newer than the last review. */
-  promotions: Promotion[];
-  onPromotionChange: (promotion: Promotion) => void;
 };
 
-/** The pull request, checks and changes of the branch of an agent, and the promotions of its codebase. */
-export function EnvironmentsTab({ api, projectId, agentId, promotions, onPromotionChange }: EnvironmentsTabProps) {
+/** What the agent changed: the pull request of its branch, with its checks, and the changed files. */
+export function ChangesTab({ api, projectId, agentId }: ChangesTabProps) {
   const [github, setGitHub] = useState<Loaded<AgentGitHub>>(null);
   const [changes, setChanges] = useState<Loaded<AgentChanges>>(null);
   const [refreshing, setRefreshing] = useState(false);
-  // The promotions are asked again with the rest.
-  const [revision, setRevision] = useState(0);
 
   const refresh = useCallback((isActive: () => boolean = () => true) => {
     setRefreshing(true);
@@ -53,26 +46,25 @@ export function EnvironmentsTab({ api, projectId, agentId, promotions, onPromoti
     setGitHub(null);
     setChanges(null);
     refresh(() => active);
-    const timer = window.setInterval(() => { refresh(() => active); setRevision((value) => value + 1); }, REFRESH_MILLISECONDS);
+    const timer = window.setInterval(() => refresh(() => active), REFRESH_MILLISECONDS);
     return () => { active = false; window.clearInterval(timer); };
   }, [refresh]);
 
   return (
-    <div className="inspector-tab-panel" role="tabpanel" aria-label="Environments">
+    <div className="inspector-tab-panel" role="tabpanel" aria-label="Changes">
       <section className="changes-section">
         <div className="changes-heading">
           <span className="section-eyebrow">Pull request</span>
-          <button type="button" className="changes-refresh" onClick={() => { refresh(); setRevision((value) => value + 1); }} disabled={refreshing} aria-label="Refresh from GitHub" title="Ask GitHub again">
+          <button type="button" className="changes-refresh" onClick={() => refresh()} disabled={refreshing} aria-label="Refresh from GitHub" title="Ask GitHub again">
             <RefreshCw size={14} className={refreshing ? 'is-spinning' : ''} />
           </button>
         </div>
         <PullRequestPanel github={github} />
       </section>
       <section className="changes-section">
-        <span className="section-eyebrow">Changes</span>
+        <span className="section-eyebrow">Files</span>
         <ChangesPanel changes={changes} load={(path) => api.agentFileDiff(projectId, agentId, path)} />
       </section>
-      <PromotionsPanel api={api} projectId={projectId} agentId={agentId} revision={revision} promotions={promotions} onPromotionChange={onPromotionChange} />
     </div>
   );
 }

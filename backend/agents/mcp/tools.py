@@ -8,21 +8,15 @@ from typing import Any
 import jsonschema
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db.models import Q
-from django.utils.text import Truncator
 
 from agents.models import (
-    Agent,
-    AgentStatus,
     ArtifactKind,
     CoordinationActor,
     CoordinationItem,
     CoordinationKind,
-    Message,
-    RuntimeStatus,
-    Session,
-    TaskClaim,
+    KnowledgeKind,
 )
-from agents.models.session import TERMINAL_RUNTIME_STATUSES
+from agents.services.activity import MAX_FOCUS_LENGTH, project_activity, set_focus
 from agents.services.coordination import (
     MAX_ARTIFACTS,
     MAX_CONTENT_LENGTH,
@@ -34,19 +28,16 @@ from agents.services.coordination import (
     respond_to_item,
 )
 from agents.services.github_sync import reserve_issue
+from agents.services.knowledge import MAX_CONTENT_LENGTH as MAX_KNOWLEDGE_LENGTH
+from agents.services.knowledge import (
+    MAX_TITLE_LENGTH,
+    delete_entry,
+    save_entry,
+    search_entries,
+)
 from agents.services.promotions import MAX_SUMMARY_LENGTH, find_transition, request_promotion
 
 logger = logging.getLogger(__name__)
-
-# Enough to know what another agent does. The rest of its conversation is its own.
-TASK_LENGTH = 200
-
-NEEDS_USER = {
-    RuntimeStatus.WAITING_FOR_APPROVAL,
-    RuntimeStatus.FAILED,
-    RuntimeStatus.DISCONNECTED,
-}
-IDLE = {RuntimeStatus.WAITING_FOR_INPUT, RuntimeStatus.CANCELLED, RuntimeStatus.COMPLETED}
 
 AGENT_ID = {"type": "string", "format": "uuid", "description": "The id that list_agents gives."}
 ARTIFACT_IDS = {
@@ -109,35 +100,12 @@ def call_tool(caller, name, arguments):
 
 
 def _list_agents(caller):
-    agents = Agent.objects.for_project(caller.project_id).exclude(status=AgentStatus.ARCHIVED)
-    return {"agents": [_describe_agent(agent, caller) for agent in agents]}
+    return {"agents": project_activity(caller.project_id, caller.agent_id)}
 
 
-def _describe_agent(agent, caller):
-    session = Session.objects.filter(agent=agent).order_by("-started_at", "id").first()
-    claims = TaskClaim.objects.filter(agent=agent, released_at__isnull=True)
-    working = session is not None and session.status not in TERMINAL_RUNTIME_STATUSES
-    task = None
-    if working:
-        messages = Message.objects.filter(session=session, role="user")
-        first = messages.order_by("event__session_sequence").first()
-        task = Truncator(first.content).chars(TASK_LENGTH) if first else None
-    return {
-        "id": str(agent.id),
-        "name": agent.name,
-        "you": agent.id == caller.agent_id,
-        "provider": agent.provider,
-        "state": _state(session),
-        "task": task,
-        "branch": agent.branch or None,
-        "issues": list(claims.values_list("issue", flat=True)),
-    }
-
-
-def _state(session):
-    if session is None or session.status in IDLE:
-        return "idle"
-    return "waiting for the user" if session.status in NEEDS_USER else "working"
+def _set_focus(caller, focus):
+    focus = set_focus(project_id=caller.project_id, agent_id=caller.agent_id, focus=focus)
+    return {"focus": focus or None}
 
 
 def _claim_issue(caller, issue):
@@ -265,15 +233,66 @@ def _respond_handoff(caller, id, response, note=""):
     return {"id": str(item.id), "status": item.status}
 
 
+def _search_knowledge(caller, query="", kind=None):
+    entries = search_entries(project_id=caller.project_id, query=query, kind=kind)
+    return {"entries": [_knowledge(entry) for entry in entries]}
+
+
+def _save_knowledge(caller, kind, title, content, id=None):
+    entry = save_entry(
+        project_id=caller.project_id,
+        agent_id=caller.agent_id,
+        entry_id=id,
+        kind=kind,
+        title=title,
+        content=content,
+    )
+    return _knowledge(entry)
+
+
+def _delete_knowledge(caller, id):
+    delete_entry(project_id=caller.project_id, agent_id=caller.agent_id, entry_id=id)
+    return {"id": id, "deleted": True}
+
+
+def _knowledge(entry):
+    return {
+        "id": str(entry.id),
+        "kind": entry.kind,
+        "title": entry.title,
+        "content": entry.content,
+        "by": _knowledge_author(entry),
+        "updated_at": entry.updated_at.isoformat(),
+    }
+
+
+def _knowledge_author(entry):
+    if entry.updated_by == CoordinationActor.USER:
+        return "the user"
+    agent = entry.updated_by_agent
+    return agent.name if agent else entry.updated_by_name or "a deleted agent"
+
+
+KNOWLEDGE_ID = {"type": "string", "format": "uuid", "description": "The id that it came with."}
+
 TOOLS = {
     tool.name: tool
     for tool in (
         Tool(
             "list_agents",
-            "List the other agents of this project: what each one does, its branch and its issues.",
+            "List the agents of this project and what each one does now: its state, branch, "
+            "focus, claimed issues, what it was asked and the files it changed.",
             {},
             (),
             _list_agents,
+        ),
+        Tool(
+            "set_focus",
+            "Say in one line what you work on now, so the other agents know it. Change it when "
+            "your work changes, and send it empty when you finish. A new conversation clears it.",
+            {"focus": {"type": "string", "maxLength": MAX_FOCUS_LENGTH}},
+            ("focus",),
+            _set_focus,
         ),
         Tool(
             "claim_issue",
@@ -388,14 +407,64 @@ TOOLS = {
         Tool(
             "respond_handoff",
             "Answer a handoff or a review that you received: accepted when you begin, then "
-            "completed with the result. Or rejected, with the reason.",
+            "completed with the result, or needs_changes with what has to change if you were "
+            "asked to judge the work and it is not right. Or rejected, with the reason, if you "
+            "cannot do it.",
             {
                 "id": {"type": "string", "format": "uuid"},
-                "response": {"type": "string", "enum": ["accepted", "rejected", "completed"]},
-                "note": _text("The result or the reason. Required unless you accept."),
+                "response": {
+                    "type": "string",
+                    "enum": ["accepted", "completed", "needs_changes", "rejected"],
+                },
+                "note": _text("The result, the changes or the reason. Required unless you accept."),
             },
             ("id", "response"),
             _respond_handoff,
+        ),
+        Tool(
+            "search_knowledge",
+            "Search the knowledge of this project, shared by its agents and the user: decisions "
+            "of the user, findings about the code, conventions and pitfalls. Without a query, the "
+            "latest entries.",
+            {
+                "query": {"type": "string", "maxLength": 500, "description": "Words to look for."},
+                "kind": {"type": "string", "enum": KnowledgeKind.values},
+            },
+            (),
+            _search_knowledge,
+        ),
+        Tool(
+            "save_knowledge",
+            "Save something that the other agents of this project should know, one short fact "
+            "per entry, so they do not discover it again. With id, change that entry instead: "
+            "search first, to correct an entry rather than repeat it.",
+            {
+                "kind": {
+                    "type": "string",
+                    "enum": KnowledgeKind.values,
+                    "description": "decision: what the user decided. finding: how the code or "
+                    "a system works. convention: how things are done here. pitfall: a mistake to "
+                    "avoid.",
+                },
+                "title": {"type": "string", "minLength": 1, "maxLength": MAX_TITLE_LENGTH},
+                "content": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": MAX_KNOWLEDGE_LENGTH,
+                    "description": "The fact, and where it applies. Not a summary of your turn.",
+                },
+                "id": KNOWLEDGE_ID,
+            },
+            ("kind", "title", "content"),
+            _save_knowledge,
+        ),
+        Tool(
+            "delete_knowledge",
+            "Delete an entry of the knowledge of this project that is no longer true. To correct "
+            "it, use save_knowledge with its id.",
+            {"id": KNOWLEDGE_ID},
+            ("id",),
+            _delete_knowledge,
         ),
     )
 }

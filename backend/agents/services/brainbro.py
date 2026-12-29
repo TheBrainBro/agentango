@@ -43,6 +43,15 @@ class Unauthorized(BrainBroError):
 
 
 @dataclass(frozen=True)
+class EndedSignIn:
+    """A sign-in with OAuth that Agentango stopped using, for BrainBro to revoke."""
+
+    refresh_token: str
+    client_id: str
+    revocation_endpoint: str
+
+
+@dataclass(frozen=True)
 class Memory:
     """That the agents of a project use BrainBro, and where their project keeps notes."""
 
@@ -56,7 +65,7 @@ def account():
 
 def save_account(*, url, token=None):
     """Connect BrainBro with a personal token, or change its address. Without a token, keep the
-    personal token it has."""
+    personal token it has. Return the sign-in with OAuth that it replaced, if any."""
     url = clean_url(url)
     with transaction.atomic():
         current = BrainBroAccount.objects.select_for_update().first()
@@ -64,6 +73,7 @@ def save_account(*, url, token=None):
         token = (token or "").strip() or kept
         if not token:
             raise ValidationError({"token": "Enter a personal token of BrainBro."})
+        ended = _ended_sign_in(current)
         current = current or BrainBroAccount()
         current.url = url
         current.auth = BrainBroAuth.TOKEN
@@ -71,14 +81,17 @@ def save_account(*, url, token=None):
         _forget_sign_in(current)
         current.full_clean()
         current.save()
-    return current
+    return ended
 
 
 def save_signed_in_account(*, url, token, refresh_token, expires_at, client):
     """Connect BrainBro with what a sign-in with OAuth gave: `client` has the `client_id`,
-    `token_endpoint` and `redirect_uri` that renew the token."""
+    `token_endpoint` and `redirect_uri` that renew the token, and the `revocation_endpoint` that
+    ends it. Return the sign-in with OAuth that it replaced, if any."""
     with transaction.atomic():
-        current = BrainBroAccount.objects.select_for_update().first() or BrainBroAccount()
+        current = BrainBroAccount.objects.select_for_update().first()
+        ended = _ended_sign_in(current)
+        current = current or BrainBroAccount()
         current.url = clean_url(url)
         current.auth = BrainBroAuth.OAUTH
         current.token = token
@@ -87,10 +100,11 @@ def save_signed_in_account(*, url, token, refresh_token, expires_at, client):
         current.client_id = client.client_id
         current.token_endpoint = client.token_endpoint
         current.redirect_uri = client.redirect_uri
+        current.revocation_endpoint = client.revocation_endpoint
         current.signed_out = False
         current.full_clean()
         current.save()
-    return current
+    return ended
 
 
 def _forget_sign_in(current):
@@ -99,12 +113,30 @@ def _forget_sign_in(current):
     current.client_id = ""
     current.token_endpoint = ""
     current.redirect_uri = ""
+    current.revocation_endpoint = ""
     current.signed_out = False
 
 
+def _ended_sign_in(current):
+    """The sign-in with OAuth of `current`, when BrainBro can still revoke it."""
+    if (
+        current is None
+        or current.auth != BrainBroAuth.OAUTH
+        or current.signed_out
+        or not current.refresh_token
+        or not current.revocation_endpoint
+    ):
+        return None
+    return EndedSignIn(current.refresh_token, current.client_id, current.revocation_endpoint)
+
+
 def delete_account():
-    """Disconnect BrainBro. What each project chose stays, for when it is connected again."""
-    BrainBroAccount.objects.all().delete()
+    """Disconnect BrainBro. What each project chose stays, for when it is connected again. Return
+    the sign-in with OAuth that it ended, if any."""
+    with transaction.atomic():
+        ended = _ended_sign_in(BrainBroAccount.objects.select_for_update().first())
+        BrainBroAccount.objects.all().delete()
+    return ended
 
 
 def project_memory(project_id):
@@ -177,6 +209,45 @@ def is_safe(url):
     """Whether secrets may travel to this address: https, or plain http on this computer."""
     parts = urlsplit(url)
     return parts.scheme == "https" or (parts.scheme == "http" and _is_local(parts.hostname or ""))
+
+
+class _Redirects(urllib.request.HTTPRedirectHandler):
+    """Follows a redirect only where secrets may go. urllib sends the headers of a request, the
+    token included, to any address that a redirect names, and it would also follow one to plain
+    http."""
+
+    def __init__(self, same_origin):
+        super().__init__()
+        self.same_origin = same_origin
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if self.same_origin and _origin(newurl) != _origin(req.full_url):
+            fp.close()
+            raise BrainBroError(
+                f"BrainBro redirected to another address, {urlsplit(newurl).netloc}, so it is not "
+                "followed. Use the address of BrainBro itself in Settings, BrainBro memory."
+            )
+        if not is_safe(newurl):
+            fp.close()
+            raise BrainBroError(f"BrainBro redirected to an address without https: {newurl}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_SAME_ORIGIN = urllib.request.build_opener(_Redirects(same_origin=True))
+_SAFE = urllib.request.build_opener(_Redirects(same_origin=False))
+
+
+def open_url(request, timeout, same_origin=True):
+    """`urllib.request.urlopen` for BrainBro. With `same_origin`, for requests with the token, it
+    follows redirects only within the same scheme, host and port; without it, to any https
+    address. Otherwise it raises `BrainBroError`."""
+    return (_SAME_ORIGIN if same_origin else _SAFE).open(request, timeout=timeout)
+
+
+def _origin(url):
+    parts = urlsplit(url)
+    default = {"http": 80, "https": 443}.get(parts.scheme)
+    return parts.scheme, (parts.hostname or "").lower(), parts.port or default
 
 
 def check_connection(url, token):
@@ -298,7 +369,7 @@ class _McpSession:
             self.url, data=json.dumps(message).encode(), headers=headers, method="POST"
         )
         try:
-            with urllib.request.urlopen(request, timeout=CHECK_TIMEOUT_SECONDS) as response:
+            with open_url(request, CHECK_TIMEOUT_SECONDS) as response:
                 self.session_id = response.headers.get("Mcp-Session-Id") or self.session_id
                 return response.read().decode("utf-8", "replace"), response.headers.get(
                     "Content-Type", ""

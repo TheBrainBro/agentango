@@ -26,22 +26,26 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET csrf/` | CSRF token |
 | `GET providers/` | Providers, whether they can be used, and their models. Each one has its `reasoningEfforts`, its `approvalModes` and whether it is an `older` one. The first, without `id`, is the default |
 | `GET events/stream/` | Live events of the projects in `after` |
-| `GET, PUT, DELETE settings/brainbro/` | The [BrainBro](memory.md) of Agentango, for every project: `connected`, `url`, `auth` (`token` for a personal token, `oauth` for a sign-in with BrainBro, or `null`), `hasToken`, `signedOut` (the sign-in expired or was disconnected in BrainBro) and `updatedAt`, never a token. `PUT` with `url` and `token` connects it with a personal token or changes it, and without `token` keeps the saved personal token. The address must use `https`, except on `localhost` or `127.0.0.1`. `DELETE` disconnects it and forgets its tokens |
+| `POST timing/` | Only with `AGENTANGO_TIMING=1`, 404 otherwise: the interface reports `samples`, each with `projectId`, `projectSequence`, `type`, `receivedMs` and `shownMs` (up to 200), and the backend logs them. See [timing](architecture.md#frontend) |
+| `GET settings/github/` | The account that the GitHub CLI (`gh`) signed in with: `login`, `url` and `problem` (`code` and `message`, such as `gh_missing` or `signed_out`), or `null`. It asks `gh` each time and only reads |
+| `GET, PUT, DELETE settings/brainbro/` | The [BrainBro](memory.md) of Agentango, for every project: `connected`, `url`, `auth` (`token` for a personal token, `oauth` for a sign-in with BrainBro, or `null`), `hasToken`, `signedOut` (the sign-in expired or was disconnected in BrainBro) and `updatedAt`, never a token. `PUT` with `url` and `token` connects it with a personal token or changes it, and without `token` keeps the saved personal token. The address must use `https`, except on `localhost` or `127.0.0.1`. `DELETE` disconnects it, forgets its tokens and answers `revoked`: whether BrainBro also ended the sign-in (RFC 7009), so it no longer lists Agentango under *Connected apps*. `PUT` with a personal token, or a new sign-in, ends the sign-in it replaces the same way |
 | `POST settings/brainbro/sign-in/` | Start a sign-in with BrainBro for `url`: `authorizationUrl`, the page of BrainBro where the user allows Agentango. Agentango registers itself there the first time. When BrainBro does not offer sign-in for apps, or cannot be reached, 502 with the code `brainbro_unavailable` |
 | `GET settings/brainbro/sign-in/callback/` | Not for the interface: where BrainBro sends the browser back, with `code` and `state`. It connects BrainBro and answers with a page that says so, or 400 with why not. A `state` works once, for 10 minutes |
 | `POST settings/brainbro/check/` | Ask BrainBro for its tools with `url` and a personal `token`, or with what is saved: `tools` and `readOnlyTools`. When BrainBro cannot be used, 502 with the code `brainbro_unavailable` and the reason |
 | `GET settings/brainbro/collections/` | The collections of the saved BrainBro: `id`, `name`, `kind` and `parent`. 422 when it is not connected, 502 when it cannot be used or its sign-in ended |
 | `GET, POST projects/` | List or create projects. With `localPath`, the folder of its code, it also adds the codebase, or creates nothing if the folder does not exist |
 | `GET, PATCH, DELETE projects/{id}/` | Read, change or delete a project. `PATCH` with `localPath` changes its folder, or adds the first one, and fails while one of its conversations is open or an agent that is not archived has a worktree of the current folder. `DELETE` also removes its agents and their history, fails while one of them works, and never touches the folder or the worktrees |
+| `GET, PUT, DELETE projects/{id}/icon/` | The [icon](#project-icons) of the project. `PUT` uploads one as `multipart/form-data` with an `icon` part, `DELETE` goes back to the initials. Both return the project |
+| `POST projects/{id}/icon/detect/` | Look for the icon in the folder of the project again, replacing the current one, also an uploaded one. Returns the project, or 404 `icon_not_found` and keeps the current icon |
 | `GET projects/{id}/bootstrap/` | Everything needed to draw the project, the current session of each agent, which is the open one or the last that ended, the last 500 events of each of those sessions with the results of their tools, the `coordination` items that are open and the last 100 that ended, the `claims`, the `relationships`, the `promotions` that are not over (`awaiting_approval`, `approved` or `opened`), and the `cursor` |
 | `GET, PUT projects/{id}/memory/` | Whether the agents of the project use [BrainBro](memory.md): `enabled`, `collectionId`, `collectionName` and `connected`, whether BrainBro is connected and its sign-in has not ended. `PUT` with `enabled` and, for a collection, `collectionId` and `collectionName`. Without a choice, a project uses all of BrainBro |
 | `GET, POST projects/{id}/repositories/` | List or add codebases. Filter: `status` |
 | `GET projects/{id}/repositories/{id}/` | One codebase |
 | `GET projects/{id}/repositories/{id}/worktrees/` | Whether agents can have their own worktree of it: `available`, or the `reason` why not, `currentBranch` (`null` without one), `branches` and the number of `uncommittedChanges` |
 | `GET, POST projects/{id}/agents/` | List or create agents. Filters: `status`, `repositoryId` |
-| `GET, PATCH, DELETE projects/{id}/agents/{id}/` | Read, change, archive (`{"status": "archived"}`) or delete an agent. `DELETE` with `?deleteWorktree=true` also deletes its worktree |
+| `GET, PATCH, DELETE projects/{id}/agents/{id}/` | Read, change, rename (`name`, unique in the project), archive (`{"status": "archived"}`) or delete an agent. `DELETE` with `?deleteWorktree=true` also deletes its worktree |
 | `GET projects/{id}/agents/{id}/commands/` | What can be written after `/` in an instruction: `name`, `description`, `argumentHint` and `aliases`. Empty for a provider that is not Claude Code |
-| `GET projects/{id}/agents/{id}/workspace/` | Where the agent works now, read from Git: `mode`, `path`, `branch`, `uncommittedChanges`, `problem`, the reason why its folder cannot be used, and `canRestore`, if it can be created again |
+| `GET projects/{id}/agents/{id}/workspace/` | Where the agent works now, read from Git: `mode`, `path`, `branch`, `uncommittedChanges`, `problem`, the reason why its folder cannot be used, `canRestore`, if it can be created again, and `kept`, why the last new conversation kept the current branch instead of going back to the base, or null |
 | `POST projects/{id}/agents/{id}/claims/` | Give an issue to an agent, with `issue`. Returns 201 with the `claim` and a `warning` or `null`. See [GitHub](architecture.md#github) |
 | `POST projects/{id}/agents/{id}/github/refresh/` | Ask GitHub again for the pull request of the branch of the agent: `repository` (`fullName`, `url`, `defaultBranch`), `branch`, `pullRequest`, `checks` (`state` and `runs`), `problem` (`code` and `message`) and `checkedAt`. A change is recorded as an event, so it is a `POST` |
 | `POST projects/{id}/agents/{id}/promotions/refresh/` | Ask GitHub what each [promotion](#promotions) of the active environments would move for the codebase of the agent. A pull request of a promotion that was merged or closed is recorded as an event, so it is a `POST` |
@@ -50,34 +54,43 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET projects/{id}/agents/{id}/changes/file/?path=` | The diff of one of those files: `path`, `patch`, `truncated` after 400,000 characters and `binary`. Any other path returns 422 |
 | `GET projects/{id}/agents/{id}/workspace/removal/` | Whether its worktree can be deleted: `available`, or the `reason` why not, the `ignoredFiles` that are only there and the `keptBranches` |
 | `POST projects/{id}/agents/{id}/workspace/restore/` | Create again the worktree of an agent whose folder was deleted. Returns the same as `workspace/` |
-| `GET, POST projects/{id}/sessions/` | List sessions, or start one with `agentId`, `instruction`, `commandId` and optional [images](#images). The ones of the list have `firstMessage`, the beginning of what the user asked first, or `Image` or `2 images` when it only had images. Filters: `agentId`, `status` |
+| `GET, POST projects/{id}/sessions/` | List sessions, or start one with `agentId`, `instruction`, `commandId` and optional [files](#files). The ones of the list have `firstMessage`, the beginning of what the user asked first, or `Image`, `2 images`, `File` or `2 files` when it only had files. Filters: `agentId`, `status` |
 | `GET projects/{id}/sessions/{id}/` | One session. Every session has `contextUsage`, its last [context reading](#context-usage), or `null` before the first one |
-| `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction`, `commandId` and optional [images](#images). Reconnects the session if its process ended, with the backend or after a failure. While the agent works, the message [waits for its turn](#queued-messages) |
+| `POST projects/{id}/sessions/{id}/instructions/` | Send `instruction`, `commandId` and optional [files](#files). Reconnects the session if its process ended, with the backend or after a failure. While the agent works, the message [waits for its turn](#queued-messages) |
 | `POST projects/{id}/sessions/{id}/messages/{eventId}/withdraw/` | Take back a [queued message](#queued-messages), with `commandId`. `eventId` is its `message.created` event. Returns 422 once the agent received it |
-| `POST projects/{id}/sessions/{id}/resume/` | Reconnect a session, also one that ended, with `instruction`, `commandId` and optional [images](#images) |
-| `GET projects/{id}/attachments/{id}/` | The file of an image that the user sent |
+| `POST projects/{id}/sessions/{id}/resume/` | Reconnect a session, also one that ended, with `instruction`, `commandId` and optional [files](#files) |
+| `GET projects/{id}/attachments/{id}/` | A file that the user sent. Images are shown inline, other files download with their name |
 | `POST projects/{id}/sessions/{id}/reopen/` | Make a session that ended the current one of its agent, and close the one it had. Fails while the agent works. The session waits for the next instruction, which reconnects it |
 | `POST projects/{id}/sessions/{id}/stop/` | Stop what the agent is doing and keep the conversation. The [queued messages](#queued-messages) do not run |
-| `POST projects/{id}/sessions/{id}/cancel/` | End the conversation, with `commandId` |
+| `POST projects/{id}/sessions/{id}/cancel/` | End the conversation, with `commandId`. Once its provider closes, an agent with a worktree goes back to its base when nothing would be lost, and the project event `workspace.changed` says where it is |
 | `GET projects/{id}/events/` | Events after `afterProjectSequence`, with `nextCursor`. Filters: `agentId`, `sessionId`, `type` |
 | `GET projects/{id}/messages/` | Messages after `afterProjectSequence`, with their `status`. Filters: `agentId`, `sessionId` |
 | `GET projects/{id}/approvals/` | Approvals. Filters: `pending=true`, `agentId`, `sessionId` |
 | `POST projects/{id}/approvals/{id}/resolve/` | Answer with `resolution` (`approved` or `rejected`) and `commandId` |
 | `POST projects/{id}/questions/{id}/resolve/` | Answer with `resolution` (`answered` or `skipped`), `commandId` and, to answer, `answers`: a list of texts for each question, in order |
 | `POST projects/{id}/coordination/` | Send work from one agent to another in the name of the user: `commandId`, `kind` (`message`, `handoff` or `review`), `senderId`, `recipientId`, `content` and `artifacts`, each one with `kind`, `reference` and an optional `title`. A handoff or a review also carries the branch and the last turn of the sender, as `senderRequest` and `senderResponse` |
-| `POST projects/{id}/coordination/{id}/` | Change an item with `action`: `approve`, `decline`, `cancel`, `complete`, `resend`, or `deliver` to try again now. `note` is optional |
+| `POST projects/{id}/coordination/{id}/` | Change an item with `action`: `approve`, `decline`, `cancel`, `complete`, `resend`, or `deliver` to try again now, which also starts work that [waits for more](coordination.md#waiting-for-all-the-work). `note` is optional. On the notice that an agent waits for work that may not come, `complete` (or `deliver`) starts it with what arrived and `cancel` cancels that work |
 | `POST projects/{id}/claims/{id}/release/` | Release an issue that an agent claimed |
 | `POST projects/{id}/promotions/{id}/approve/`, `reject/` | Approve or reject a promotion that waits, with an optional `note`. Approving opens its pull request. Returns the `promotion` and a `problem` or `null`. 422 when it does not wait |
 | `POST projects/{id}/promotions/{id}/open/` | Try again to open the pull request of an approved promotion. Returns the `promotion` and a `problem` or `null` |
-| `POST projects/{id}/relationships/` | Create a [relationship that lasts](coordination.md#relationships): `kind` (`message`, `handoff` or `review`), `sourceId`, `targetId` and `instructions` |
-| `PATCH projects/{id}/relationships/{id}/` | Change its `instructions`, or pause it and resume it with `paused` |
+| `GET projects/{id}/knowledge/` | The [knowledge](coordination.md#knowledge) of the project, the latest first, in `results`. `query` searches its words and `kind` filters it. Each entry has `id`, `projectId`, `kind`, `title`, `content`, `createdBy` and `updatedBy` (`kind`, `user` or `agent`, `agentId`, null for the user or a deleted agent, and `name`), `createdAt` and `updatedAt` |
+| `POST projects/{id}/knowledge/` | The user writes an entry: `kind` (`decision`, `finding`, `convention` or `pitfall`), `title` and `content`. Returns 201 |
+| `PATCH projects/{id}/knowledge/{id}/` | The user changes any entry, also one of an agent: any of `kind`, `title` and `content` |
+| `DELETE projects/{id}/knowledge/{id}/` | The user deletes an entry. Its events keep what it said |
+| `POST projects/{id}/relationships/` | Create a [relationship that lasts](coordination.md#relationships): `kind` (`message`, `handoff` or `review`), `sourceId`, `targetId`, `instructions` and, for a handoff or a review that is a [cycle](coordination.md#cycles), `maxRounds` (1 to 10). A `review` turns on `newConversationPerTask` for its target |
+| `PATCH projects/{id}/relationships/{id}/` | Change its `instructions` or its `maxRounds` (`null` ends the cycle), or pause it and resume it with `paused` |
 | `DELETE projects/{id}/relationships/{id}/` | Delete it. What it already sent goes on |
+| `GET projects/{id}/waiting/` | The agents that [wait for more work](coordination.md#waiting-for-all-the-work), in `results`: `agentId`, `chain`, `arrivedFrom` and `waitingFor`, the ids of the agents whose work arrived and of the ones that it still waits for |
+| `GET templates/` | The [templates](coordination.md#templates), for every project: the ones of Agentango first (`builtIn`). Each has `id`, `name`, `description`, `agents` (`key`, `name`, `x`, `y` and, when it was saved, `provider`, `model`, `reasoningEffort`, `approvalMode` and `newConversationPerTask`) and `relationships` (`source` and `target`, which are keys, `kind`, `instructions` and `maxRounds`) |
+| `POST templates/` | Save one, with those fields. Returns 201 |
+| `DELETE templates/{id}/` | Delete one of the user. What was created from it stays |
+| `POST projects/{id}/agent-groups/` | Create the agents and the relationships of a template at once, or nothing: `repositoryId`, optional `baseBranch`, `agents` with their `provider`, and `relationships`. Each agent gets its own worktree. Returns 201 with the `agents`, in the same order, and the `relationships` |
 | `GET projects/{id}/usage/` | What the agents of the project used and the last reading of each quota limit. Optional `since`: an ISO 8601 time with its time zone. See [usage](#usage) |
 | `GET projects/{id}/environment-graphs/` | Every version of the [environment graph](#environments), with its environments and transitions |
 | `GET, PUT projects/{id}/environment-graphs/active/` | The active graph, or `null`, and the `protectedBranches`. `PUT` saves a graph as a new version. Returns 422 with the reason when it is not valid |
 | `GET projects/{id}/environment-graphs/active/yaml/` | The active graph as `yaml`, to keep at `.agentango/environments.yml`. 404 without one |
 | `POST projects/{id}/environment-graphs/import/` | Read `yaml` and return its `graph`, checked but not saved |
-| `GET projects/{id}/environment-graphs/suggestions/` | Graphs to start from: the templates, the environments file and the dotclaude branch flow of each codebase |
+| `GET projects/{id}/environment-graphs/suggestions/` | Graphs to start from: the templates and the environments file of each codebase |
 
 The two commands of [coordination items](coordination.md) return the `item` and a `problem`: the reason
 why its agent could not start, or `null`. The item is saved in both cases, and keeps waiting if there
@@ -91,11 +104,22 @@ turn with Codex. If the model changed too, `auto_review` waits for the next inst
 that is already pending still waits for its answer. An empty model or effort leaves the choice to the
 provider.
 
+`newConversationPerTask` (default `false`) gives each handoff or review that the agent receives a new
+conversation: its idle conversation closes first. It can change at any time, and messages are not
+affected. Creating a `review` relationship turns it on for its target. See
+[coordination.md](coordination.md).
+
+`waitForAll` (default `false`) makes the agent wait until the work that its relationships bring in
+the same chain arrived, and start once with all of it. Turning it off starts what waited. See
+[Waiting for all the work](coordination.md#waiting-for-all-the-work).
+
 An agent works in the folder of its codebase (`workspaceMode` `folder`, the default) or in its own
 branch and worktree (`worktree`). Both `workspaceMode` and `baseBranch`, the local or remote branch
 where the worktree begins, are chosen when the agent is created and cannot change. An empty
 `baseBranch` is the commit that the folder is in. Creating an agent returns `422` if its codebase
-cannot have worktrees or the branch does not exist. `branch` and `workspacePath` are only for reading
+cannot have worktrees or the branch does not exist, and `400` if another agent that is not archived,
+in any project, already works in the same folder (`workspaceMode` `folder`); moving an agent to
+such a folder with `repositoryId` returns `400` too. `branch` and `workspacePath` are only for reading
 and stay empty until the first session creates the worktree. If that fails, or the worktree is gone
 later, starting a session or reopening a conversation returns `422` with the reason.
 
@@ -111,19 +135,36 @@ deleted too, if it has no commits of its own. With changes that are not committe
 branch, it returns `422` and deletes nothing. When a session ends, is
 disconnected or finishes a turn, its unanswered approvals and questions become `cancelled`.
 
-### Images
+### Files
 
-A message can carry images. Send it as `multipart/form-data` instead of JSON, with the same fields
-and one `attachments` part for each image. Up to 10 PNG, JPEG, GIF or WebP images, of up to 5 MB each
-and 20 MB together. The type comes from the content of the file, not from its name. Anything else is
-rejected with `422` and the reason, and nothing is kept. A command (`/...`) cannot have images, and
-neither can a message that answers a pending question.
+A message can carry files. Send it as `multipart/form-data` instead of JSON, with the same fields
+and one `attachments` part for each file. Up to 10 files, of up to 5 MB each and 20 MB together:
+PNG, JPEG, GIF or WebP images, PDFs (`application/pdf`) and UTF-8 text files such as logs, source
+code, JSON or CSV (`text/plain`). The type comes from the content of the file, not from its name.
+Anything else is rejected with `422` and the reason, and nothing is kept. A command (`/...`) cannot
+have files, and neither can a message that answers a pending question.
 
-With images, `instruction` can be empty: the provider receives only the images. A message with neither
-text nor images is rejected with `400`.
+The provider receives images as images. PDFs and text files are appended to the text as a list of
+their paths, and the agent reads them with its own tools. With files, `instruction` can be empty. A
+message with neither text nor files is rejected with `400`.
 
 The files are kept in `AGENTANGO_ATTACHMENTS_DIR`, one folder per project, and are deleted with their
 agent or their project.
+
+### Project icons
+
+A project has `iconUpdatedAt`, when its icon last changed, or `null` while it shows its initials. The
+interface adds it to the address of the icon, which is cached for good.
+
+The first time a project is listed, created or gets another folder, the backend looks for its icon in
+that folder, without asking the network. It goes up to 6 folders deep, skips dependencies, builds,
+`media`, tests and hidden folders except `.github`, and takes the best name: `apple-touch-icon`, then
+`icon`, a logo mark, `favicon` as SVG or PNG, another logo and `favicon.ico`. Variants such as
+`-white` or `-email` come last. An uploaded icon is never replaced by that search, only by `detect/`.
+
+Icons are PNG, JPEG, GIF, WebP, ICO or SVG files of up to 1 MB. The type comes from the content. A
+copy is kept in `AGENTANGO_PROJECT_ICONS_DIR`, so it stays when the branch changes, and is deleted
+with the project. An SVG is served with a sandbox policy, so its scripts never run.
 
 ## Event stream
 
@@ -145,7 +186,8 @@ events and does not affect the others. Without `after`, or with a wrong or repea
 
 Every event has `schemaVersion`, `eventId`, `projectSequence`, `sequence` (its position in the
 session), `occurredAt`, `recordedAt`, `projectId`, `agentId`, `sessionId`, `origin`, `commandId`
-and `type`, plus the fields of its type:
+and `type`, plus the fields of its type. With `AGENTANGO_TIMING=1`, the stream also adds `sentAt`,
+when it sent the event:
 
 | Type | Fields |
 | --- | --- |
@@ -153,9 +195,9 @@ and `type`, plus the fields of its type:
 | `session.resumed`, `session.completed`, `session.cancelled` | |
 | `session.status_changed` | `status` |
 | `session.failed` | `code`, `message`, `recoverable` |
-| `message.created` | `role`, `content`, `attachments` (`id`, `name`, `mediaType`, `size`) when the user sent images, `coordination` (`itemId`, `kind`, `senderName`, `requestedBy`, `senderRequest`, `senderResponse`) when another agent sent it, and `queued: true` when it waits for its turn |
+| `message.created` | `role`, `content`, `attachments` (`id`, `name`, `mediaType`, `size`) when the user sent files, `coordination` (`itemId`, `kind`, `senderName`, `requestedBy`, `senderRequest`, `senderResponse`) when another agent sent it, and `queued: true` when it waits for its turn |
 | `message.status_changed` | `messageEventId`, the `message.created` event of a queued message, `status` (`delivered`, `withdrawn` or `discarded`) and, when it is `discarded`, `reason` (`stopped`, `failed`, `cancelled` or `restarted`) |
-| `activity.reported` | `summary`, and `tool` and `callId` when the agent used one. The reasoning has `tool`, `output` and `truncated` |
+| `activity.reported` | `summary`, and `tool` and `callId` when the agent used one. The reasoning has `tool`, `output` and `truncated`. What the agent read about the [other agents](coordination.md#activity) has `tool`, `output`, `truncated`, `coordination: "activity"`, `protocolVersion` and `digest` |
 | `tool.completed` | `callId`, `status` (`completed`, `failed` or `rejected`), `output`, `truncated` |
 | `approval.requested` | `approvalId`, `title`, `summary`, `tool` |
 | `approval.resolved` | `approvalId`, `resolution` |
@@ -167,7 +209,8 @@ and `type`, plus the fields of its type:
 
 The [events of the coordination](coordination.md#events) between agents, the [GitHub
 events](architecture.md#github) and the [promotion events](architecture.md#promotions) also arrive here. They belong to no conversation, so their `sessionId`
-and `sequence` are `null`.
+and `sequence` are `null`. The [knowledge events](coordination.md#events) are the only ones whose
+`agentId` can be `null`: the user wrote them.
 
 `tool` has `kind` (`command`, `read`, `edit`, `search`, `web`, `agent`, `reasoning` or `tool`),
 `name`, `detail` (the command, file, URL, name of a skill, or pattern and folder of a search) and
@@ -220,7 +263,7 @@ Agentango never estimates it. A failed reading never makes the turn fail.
   the last request to the model, and `maxTokens` is `tokenUsage.modelContextWindow`. `tokenUsage.total`
   adds up the whole thread, so it is not used. Without `modelContextWindow` the reading is `null`.
 
-The interface warns from 80%.
+The interface shows it as a ring that turns yellow from 50%, and red with a warning from 80%.
 
 ### Usage
 
@@ -280,7 +323,7 @@ a `name`, its `environments`, each one with a `key`, a `name` and the `branch` t
 default branch of each codebase. A graph that breaks a [rule](environments.md#rules) is rejected with
 422, and the error names the field, as in `transitions.0.requiresApproval`.
 
-Each suggestion has an `id`, its `source` (`template`, `repository` or `dotclaude`), a `label`, a
+Each suggestion has an `id`, its `source` (`template` or `repository`), a `label`, a
 `description`, and its `graph`, or `null` with the `problem` when the file of the codebase cannot be read.
 The file of the codebase also has `matchesSaved`: whether it describes the active graph, whatever the
 order of its transitions, or `null` when there is no active graph or the file cannot be read.

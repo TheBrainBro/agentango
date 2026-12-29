@@ -20,8 +20,21 @@ describe('Timeline item', () => {
     expect(screen.queryByText(/Too long/)).not.toBeInTheDocument();
   });
 
+  it('folds what Agentango told the agent about the others until the user opens it', () => {
+    const tool = { kind: 'tool' as const, name: 'Other agents', detail: 'Agentango told this agent what the other agents do', description: '' };
+    const output = '<agentango-activity>\n- Backend (Codex): working\n</agentango-activity>';
+    render(<ol><TimelineItem entry={{ id: '1', type: 'activity', content: 'What the other agents do', tool, result: { status: 'completed', output, truncated: false } }} /></ol>);
+
+    expect(screen.getByText('Other agents')).toBeInTheDocument();
+    expect(screen.getByText(/Backend \(Codex\): working/)).not.toBeVisible();
+
+    fireEvent.click(screen.getByText(tool.detail));
+
+    expect(screen.getByText(/Backend \(Codex\): working/)).toBeVisible();
+  });
+
   it('shows the images that the user sent with a message', () => {
-    render(<ol><TimelineItem entry={{ id: '1', type: 'user', content: 'Look at this', attachments: [{ id: 'image-1', name: 'screen.png', url: '/api/v1/projects/p/attachments/image-1/' }] }} /></ol>);
+    render(<ol><TimelineItem entry={{ id: '1', type: 'user', content: 'Look at this', attachments: [{ id: 'image-1', name: 'screen.png', url: '/api/v1/projects/p/attachments/image-1/', mediaType: 'image/png', size: 3 }] }} /></ol>);
 
     expect(screen.getByRole('img', { name: 'screen.png' })).toHaveAttribute('src', '/api/v1/projects/p/attachments/image-1/');
     expect(screen.getByRole('link')).toHaveAttribute('href', '/api/v1/projects/p/attachments/image-1/');
@@ -29,10 +42,20 @@ describe('Timeline item', () => {
   });
 
   it('shows only the images of a message without text', () => {
-    const { container } = render(<ol><TimelineItem entry={{ id: '1', type: 'user', content: '', attachments: [{ id: 'image-1', name: 'screen.png', url: '/image-1' }] }} /></ol>);
+    const { container } = render(<ol><TimelineItem entry={{ id: '1', type: 'user', content: '', attachments: [{ id: 'image-1', name: 'screen.png', url: '/image-1', mediaType: 'image/png', size: 3 }] }} /></ol>);
 
     expect(screen.getByRole('img', { name: 'screen.png' })).toBeInTheDocument();
     expect(container.querySelector('p')).toBeNull();
+  });
+
+  it('shows a file that is not an image by its name and size, to download', () => {
+    render(<ol><TimelineItem entry={{ id: '1', type: 'user', content: 'Read it', attachments: [{ id: 'file-1', name: 'build.log', url: '/file-1', mediaType: 'text/plain', size: 2048 }] }} /></ol>);
+
+    const link = screen.getByRole('link', { name: /build\.log/ });
+    expect(link).toHaveAttribute('href', '/file-1');
+    expect(link).toHaveAttribute('download', 'build.log');
+    expect(link).toHaveTextContent('2 KB');
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
   it('says which agent sent a message, so that it does not look like one of the user', () => {
@@ -117,5 +140,17 @@ describe('A message that the agent has not received', () => {
     render(<ol><TimelineItem entry={queued} /></ol>);
 
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('shows a message on its way as sent, and says only that it is not confirmed after a while', () => {
+    const entry: TimelineEntry = { id: 'sending:1', type: 'user', content: 'Fix it', sending: { commandId: '1', status: 'sending' } };
+    const { rerender } = render(<ol><TimelineItem entry={entry} /></ol>);
+    expect(screen.getByText('Fix it')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Sending/)).not.toBeInTheDocument();
+
+    rerender(<ol><TimelineItem entry={{ ...entry, sending: { commandId: '1', status: 'unconfirmed' } }} /></ol>);
+    expect(screen.getByRole('status')).toHaveTextContent('Not confirmed yet');
+    expect(screen.getByText('Fix it')).toBeInTheDocument();
   });
 });

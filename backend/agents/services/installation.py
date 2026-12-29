@@ -59,6 +59,9 @@ def back_up(database, folder, kept=BACKUPS_KEPT):
 def port_problem(host, port):
     """Why the app cannot listen on `port`, or None when it is free."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        # As Uvicorn does: connections that just closed keep the port in TIME_WAIT for a while after
+        # a restart, and they do not stop the server from listening.
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             probe.bind((host, port))
             return None

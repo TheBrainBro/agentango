@@ -43,7 +43,7 @@ export function WorkspaceField({ ownWorktree, baseBranch, worktrees, sharedWith,
         </div>
       )}
       {!own && sharedWith.length > 0 && (
-        <p className="workspace-warning">{sharedWith.join(', ')} already {sharedWith.length === 1 ? 'works' : 'work'} in this folder. Agents that work there at the same time can overwrite each other.</p>
+        <p className="workspace-warning">{sharedWith.join(', ')} already {sharedWith.length === 1 ? 'works' : 'work'} in this folder. Only one agent can work there, so they do not overwrite each other: give this one its own branch and folder, or archive the other.</p>
       )}
     </div>
   );

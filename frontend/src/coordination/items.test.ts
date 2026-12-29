@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { CoordinationEvent } from '../runtime/contract';
 import { fixtureItem } from '../test/fixtures';
-import { applyClaimEvent, applyItemEvent, isOpen, itemActions, itemEdges, itemsOf, itemsOfRelationship, itemText, mergeItem, parseArtifacts, relationshipEdges } from './items';
+import { applyItemEvent, isOpen, isWaitingNotice, itemActions, itemEdges, itemsOf, itemsOfRelationship, itemText, mergeItem, parseArtifacts, relationshipEdges, showItemAction, takeBackItemAction } from './items';
 
 const base = { schemaVersion: 1 as const, eventId: 'event-1', projectId: 'Project Alpha', projectSequence: 1, sessionId: null, sequence: null, agentId: 'agent-campaign', origin: 'live' as const };
 const changed = (status: 'pending' | 'delivered', occurredAt: string): CoordinationEvent => (
@@ -37,20 +37,19 @@ describe('Coordination items', () => {
     expect(relationshipEdges([relationship]).map((edge) => [edge.source, edge.target, edge.animated, edge.data?.relationshipId, edge.data?.paused])).toEqual([['agent-campaign', 'agent-review', false, 'relationship-1', true]]);
   });
 
+  it('draws a relationship that lasts as a still line, and what was sent once as a moving one', () => {
+    const relationship = { id: 'relationship-1', projectId: 'Project Alpha', kind: 'review' as const, sourceId: 'agent-campaign', targetId: 'agent-review', instructions: 'Check it.', paused: false, createdAt: fixtureItem.createdAt };
+    const once = { ...fixtureItem, kind: 'review' as const, status: 'pending' as const };
+    expect(relationshipEdges([relationship])[0].animated).toBe(false);
+    expect(itemEdges([once]).map((edge) => [edge.animated, edge.data?.relationshipId])).toEqual([[true, undefined]]);
+  });
+
   it('does not draw the results that Agentango reports, and shows only the result', () => {
     const notice = { ...fixtureItem, kind: 'message' as const, status: 'pending' as const, requestedBy: 'system' as const, content: 'Review completed your review item-1.\n\nIt is right.' };
     expect(itemEdges([notice])).toEqual([]);
     expect(itemText(notice.content, 'system')).toBe('It is right.');
     expect(itemText('The user did not allow your review item-1.', 'system')).toBe('The user did not allow your review item-1.');
     expect(itemText('Line\n\nLine', 'user')).toBe('Line\n\nLine');
-  });
-
-  it('follows the claims', () => {
-    const claims = applyClaimEvent([], { ...base, type: 'task.claimed', claimId: 'claim-1', repositoryId: 'repository-1', issue: 23, occurredAt: fixtureItem.createdAt });
-    expect(claims).toEqual([expect.objectContaining({ id: 'claim-1', agentId: 'agent-campaign', issue: 23, title: '', url: '' })]);
-    const titled = applyClaimEvent([], { ...base, type: 'task.claimed', claimId: 'claim-2', repositoryId: 'repository-1', issue: 24, title: 'Checkout fails', url: 'https://github.com/acme/shop/issues/24', occurredAt: fixtureItem.createdAt });
-    expect(titled).toEqual([expect.objectContaining({ issue: 24, title: 'Checkout fails', url: 'https://github.com/acme/shop/issues/24' })]);
-    expect(applyClaimEvent(claims, { ...base, type: 'task.released', claimId: 'claim-1', issue: 23, occurredAt: fixtureItem.createdAt })).toEqual([]);
   });
 
   it('draws only what is open between two agents, with the latest of each type', () => {
@@ -70,6 +69,13 @@ describe('Coordination items', () => {
     expect(isOpen(done)).toBe(false);
   });
 
+  it('lets the user start an agent that waits with what arrived, or stop waiting', () => {
+    const notice = { ...fixtureItem, kind: 'blocker' as const, recipientId: null, requestedBy: 'system' as const, chainId: 'chain-1' };
+    expect(isWaitingNotice(notice)).toBe(true);
+    expect(itemActions(notice, false).map(({ action, label }) => [action, label])).toEqual([['cancel', 'Stop waiting'], ['complete', 'Start with what arrived']]);
+    expect(isWaitingNotice({ ...notice, requestedBy: 'relationship' })).toBe(false);
+  });
+
   it('offers only what can be done now', () => {
     const actions = (change: Partial<typeof fixtureItem>, busy = false) => itemActions({ ...fixtureItem, ...change }, busy).map((option) => option.action);
     expect(actions({})).toEqual(['decline', 'approve']);
@@ -87,5 +93,23 @@ describe('Coordination items', () => {
       { kind: 'other', title: '', reference: 'docs/api.md' },
       { kind: 'url', title: '', reference: 'https://example.com/1' },
     ]);
+  });
+});
+
+describe('an action on an item before the backend confirms it', () => {
+  const requested = { ...fixtureItem, status: 'requested' as const };
+
+  it('shows where the action takes it at once', () => {
+    expect(showItemAction([requested], requested.id, 'approve')[0].status).toBe('pending');
+    expect(showItemAction([requested], requested.id, 'decline')[0].status).toBe('declined');
+    const items = [requested];
+    expect(showItemAction(items, requested.id, 'deliver')).toBe(items);
+  });
+
+  it('takes it back only while nothing else changed it', () => {
+    const declined = showItemAction([requested], requested.id, 'decline');
+    expect(takeBackItemAction(declined, requested, 'decline')[0].status).toBe('requested');
+    const delivered = [{ ...requested, status: 'delivered' as const }];
+    expect(takeBackItemAction(delivered, requested, 'decline')[0].status).toBe('delivered');
   });
 });

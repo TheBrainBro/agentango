@@ -47,14 +47,19 @@ export type TimelineEntry = {
   /** Another agent sent this message, not the user. */
   received?: ReceivedItem;
   /** The images that the user sent with this message. */
-  attachments?: SentImage[];
+  attachments?: SentAttachment[];
   /** A message of the user that the agent has not received: it waits for its turn, or it never will. */
   queue?: QueuedState;
+  /** A message of the user that the backend has not confirmed yet. The real one replaces it. */
+  sending?: SendingState;
 };
+
+/** `unconfirmed` only says that it takes long: the message can still arrive. */
+export type SendingState = { commandId: string; status: 'sending' | 'unconfirmed' };
 
 export type QueuedState = { status: 'queued' } | { status: 'discarded'; reason: DiscardReason };
 
-export type SentImage = { id: string; name: string; url: string };
+export type SentAttachment = { id: string; name: string; url: string; mediaType: string; size: number };
 
 export type AgentAction = {
   id: string;
@@ -65,6 +70,8 @@ export type AgentAction = {
   resolvable?: boolean;
   tool?: ToolCall;
   questions?: AgentQuestion[];
+  /** The answer of the user, on its way to the backend. The action is hidden meanwhile. */
+  applying?: 'approved' | 'rejected' | 'answered' | 'skipped';
 };
 
 export type SessionFailure = { sessionId: string; message: string; occurredAt: string };
@@ -80,6 +87,8 @@ export type AgentWorkspace = {
   problem: string | null;
   /** Its folder was deleted, and it can be created again. */
   canRestore: boolean;
+  /** Why the last new conversation kept this branch instead of going back to the base. */
+  kept?: string | null;
 };
 
 export type AgentData = {
@@ -98,6 +107,12 @@ export type AgentData = {
   status: AgentStatus;
   task: string;
   definition: string;
+  /** Each handoff or review that it receives starts a conversation of its own. */
+  newConversationPerTask?: boolean;
+  /** The work that its arrows bring in the same chain starts one turn, when all of it arrived. */
+  waitForAll?: boolean;
+  /** The names of the agents whose work it still waits for, while it waits. */
+  waitingFor?: string[];
   /** The ones of the current conversation. The others are in its history. */
   events: TimelineEntry[];
   /** The current conversation is older than its first event here, and the rest has to be loaded. */
@@ -115,6 +130,9 @@ export type AgentData = {
 export type AgentNode = Node<AgentData, 'agent'>;
 export type RelationshipKind = 'message' | 'dependency' | 'handoff' | 'review';
 
+/** `stopped`: it ended before the work was right, and the user has not seen it yet. */
+export type CycleState = { round: number; maxRounds: number; status: 'idle' | 'running' | 'stopped' };
+
 export type RelationshipData = {
   kind: RelationshipKind;
   summary: string;
@@ -126,6 +144,10 @@ export type RelationshipData = {
   /** Of a relationship that lasts, which sends each time its source ends a turn. */
   relationshipId?: string;
   paused?: boolean;
+  /** Of one that goes back until the work is right. */
+  cycle?: CycleState;
+  /** It leaves the last agent of a cycle, so it only goes when the work is right. */
+  whenRight?: boolean;
 };
 
 export type AgentEdge = Edge<RelationshipData, 'relationship'>;

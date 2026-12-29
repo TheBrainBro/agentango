@@ -30,9 +30,10 @@ from django.utils import timezone
 from agents.mcp.claude_code import TOOL_NAMES, TOOL_PREFIX, tools_server
 from agents.mcp.connections import SERVER_NAME, Caller, connections
 from agents.models import Event, Session, TurnOutcome
+from agents.services.activity import agent_instructions
+from agents.services.attachments import project_folder, with_files
 from agents.services.brainbro import SERVER_NAME as MEMORY_SERVER
 from agents.services.brainbro import TOKEN_VARIABLE as MEMORY_TOKEN_VARIABLE
-from agents.services.brainbro import memory_instructions
 from agents.services.event_writer import EventInput
 
 from .base import SessionProvider, closed_while_working, conversation_gone
@@ -48,6 +49,9 @@ QUESTION_TOOL = "AskUserQuestion"
 MEMORY_PREFIX = f"mcp__{MEMORY_SERVER}__"
 # Claude Code answers in a fraction of a second. The turn does not wait longer for it.
 CONTEXT_TIMEOUT_SECONDS = 5
+# The longest message that Claude Code can send. The SDK ends the conversation over it, and its own
+# limit of 1 MB is less than a large screenshot, which comes twice in the result of reading it.
+MAX_MESSAGE_BYTES = 64 * 1024 * 1024
 STOPPED_MESSAGE = "The user stopped the agent."
 # How Claude Code says that the user stopped the turn.
 INTERRUPTED_REASONS = {"aborted_streaming", "aborted_tools"}
@@ -66,6 +70,8 @@ TOOL_KINDS = {
     "Agent": "agent",
     "Task": "agent",
 }
+# They only read. Without asking for each one, the requests do not pile up.
+WEB_TOOLS = {"WebFetch", "WebSearch"}
 # The only inputs that are shown. The others can be long or hold private data.
 DETAIL_KEYS = (
     "command",
@@ -139,6 +145,8 @@ class ClaudeCodeProvider(SessionProvider):
         self.client = ClaudeSDKClient(
             options=ClaudeAgentOptions(
                 cwd=self.cwd,
+                # The files that the user attaches, which the agent reads from their paths.
+                add_dirs=[await asyncio.to_thread(_attachments_folder, self.project_id)],
                 model=self.preferences.model,
                 effort=self.preferences.reasoning_effort,
                 permission_mode=_permission_mode(self.preferences),
@@ -155,6 +163,7 @@ class ClaudeCodeProvider(SessionProvider):
                 # Without it, recent models send their reasoning empty. The option `thinking` of
                 # the SDK would also choose how much the model thinks.
                 extra_args={"thinking-display": "summarized"},
+                max_buffer_size=MAX_MESSAGE_BYTES,
             )
         )
         try:
@@ -433,6 +442,9 @@ class ClaudeCodeProvider(SessionProvider):
             return await self._ask_user(input_data)
         if await self._reads_memory(tool_name):
             return PermissionResultAllow()
+        # What the automatic review leaves to the user still waits for them.
+        if tool_name in WEB_TOOLS and self.preferences.approval_mode == "ask":
+            return PermissionResultAllow()
         approval_id = uuid.uuid4()
         resolution = await self._wait_for_user(
             approval_id,
@@ -490,11 +502,14 @@ class ClaudeCodeProvider(SessionProvider):
 
 
 async def _content(instruction, attachments):
-    """The text alone, or the images and then the text, as content blocks."""
-    if not attachments:
+    """The text alone, or the images and then the text, as content blocks. The text ends with the
+    paths of the other files."""
+    instruction = with_files(instruction, attachments)
+    images = [attachment for attachment in attachments if attachment.is_image]
+    if not images:
         return instruction
     blocks = []
-    for attachment in attachments:
+    for attachment in images:
         content = await asyncio.to_thread(attachment.path.read_bytes)
         source = {
             "type": "base64",
@@ -503,6 +518,13 @@ async def _content(instruction, attachments):
         }
         blocks.append({"type": "image", "source": source})
     return [*blocks, *([{"type": "text", "text": instruction}] if instruction else [])]
+
+
+def _attachments_folder(project_id):
+    """Claude Code needs the folder to exist before it can read from it."""
+    folder = project_folder(project_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
 
 
 async def _prompt(content, prompt_id):
@@ -592,15 +614,12 @@ def _tool_call(tool_name, input_data):
 
 
 def _system_prompt(memory):
-    """The default prompt of Claude Code, with the collection of the project at the end.
+    """The default prompt of Claude Code, with how to work with the other agents and the
+    collection of the project at the end.
 
     Without a system prompt, the SDK sends an empty one, which replaces the instructions of Claude
     Code."""
-    prompt = {"type": "preset", "preset": "claude_code"}
-    instructions = memory_instructions(memory)
-    if instructions:
-        prompt["append"] = instructions
-    return prompt
+    return {"type": "preset", "preset": "claude_code", "append": agent_instructions(memory)}
 
 
 def _memory_server(token):

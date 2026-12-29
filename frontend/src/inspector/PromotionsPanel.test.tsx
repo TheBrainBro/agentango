@@ -83,7 +83,9 @@ describe('Promotions', () => {
     expect(within(card).getByText('Add the cart')).toBeInTheDocument();
     expect(within(card).getByText('All checks pass')).toBeInTheDocument();
 
-    fireEvent.click(within(card).getByRole('button', { name: 'Request promotion' }));
+    const request = within(card).getByRole('button', { name: 'Request promotion' });
+    expect(request).toHaveClass('primary');
+    fireEvent.click(request);
     expect(api.requestPromotion).toHaveBeenCalledWith('project-1', 'agent-1', 'to-production');
     await vi.waitFor(() => expect(onPromotionChange).toHaveBeenCalledWith(expect.objectContaining({ status: 'awaiting_approval' })));
     expect(api.agentPromotions).toHaveBeenCalledTimes(2);

@@ -12,6 +12,8 @@ export type AgentDraft = {
   ownWorktree: boolean;
   /** Empty is the branch that the project folder is in. */
   baseBranch: string;
+  /** Each handoff or review that it receives starts a conversation of its own. */
+  newConversationPerTask: boolean;
   instruction: string;
   /** The images of the first instruction. */
   attachments: File[];
@@ -29,6 +31,7 @@ export const emptyAgentDraft: AgentDraft = {
   repository: '',
   ownWorktree: true,
   baseBranch: '',
+  newConversationPerTask: false,
   instruction: '',
   attachments: [],
 };
@@ -68,14 +71,19 @@ export function validateAgentDraft(draft: AgentDraft): AgentDraftErrors {
   return errors;
 }
 
+// As they are in style.css.
+const MENU_ITEM_HEIGHT = 35;
+const MENU_PADDING = 12;
+
 export function clampContextMenuPosition(
   clientX: number,
   clientY: number,
   viewportWidth: number,
   viewportHeight: number,
+  itemCount: number,
 ): { left: number; top: number } {
   const menuWidth = 208;
-  const menuHeight = 84;
+  const menuHeight = itemCount * MENU_ITEM_HEIGHT + MENU_PADDING;
   const margin = 12;
 
   return {

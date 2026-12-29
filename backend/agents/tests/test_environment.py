@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -8,7 +9,8 @@ from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
-from agents.runtime.environment import release_environment
+from agents.runtime.environment import find_executable, release_environment
+from agents.services.git import run_git
 
 BACKEND = Path(__file__).parents[2]
 # Starts the backend application, and then a process like the ones of the agents.
@@ -90,3 +92,35 @@ class AgentEnvironmentTests(SimpleTestCase):
 
         self.assertNotIn("AGENTANGO_DATA_DIR", environment)
         self.assertNotIn("AGENTANGO_PORT", environment)
+
+
+class ExecutableTests(SimpleTestCase):
+    def test_a_repository_cannot_replace_git_through_a_relative_folder_of_the_path(self):
+        real_git = shutil.which("git")
+        with TemporaryDirectory() as repository:
+            subprocess.run([real_git, "init", "-q", repository], check=True)
+            fake = Path(repository, ".venv", "bin", "git")
+            fake.parent.mkdir(parents=True)
+            fake.write_text("#!/bin/sh\necho replaced\n")
+            fake.chmod(0o755)
+            path = os.pathsep.join([".venv/bin", str(Path(real_git).parent)])
+            with patch.dict(os.environ, {"PATH": path}):
+                self.assertEqual(
+                    run_git(repository, "rev-parse", "--is-bare-repository"), "false\n"
+                )
+
+    def test_only_the_absolute_folders_of_the_path_are_searched(self):
+        with TemporaryDirectory() as folder:
+            tool = Path(folder, "bin", "tool")
+            tool.parent.mkdir()
+            tool.write_text("#!/bin/sh\n")
+            tool.chmod(0o755)
+            with patch.dict(os.environ, {"PATH": "bin"}):
+                cwd = os.getcwd()
+                os.chdir(folder)
+                try:
+                    self.assertIsNone(find_executable("tool"))
+                finally:
+                    os.chdir(cwd)
+            with patch.dict(os.environ, {"PATH": str(tool.parent)}):
+                self.assertEqual(find_executable("tool"), str(tool))

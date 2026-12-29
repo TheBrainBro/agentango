@@ -31,6 +31,9 @@ class BrainBroAccount(models.Model):
     client_id = models.CharField(max_length=200, blank=True)
     token_endpoint = models.URLField(max_length=2048, blank=True)
     redirect_uri = models.URLField(max_length=2048, blank=True)
+    # Where Agentango ends its sign-in in BrainBro on disconnecting (RFC 7009). Blank when BrainBro
+    # has none, or for a sign-in from before Agentango kept it.
+    revocation_endpoint = models.URLField(max_length=2048, blank=True)
     # BrainBro refused the refresh token: the sign-in expired or was disconnected there.
     signed_out = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)

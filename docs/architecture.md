@@ -25,20 +25,45 @@ It runs in two ways:
   database in `backend/db.sqlite3`. Without `AGENTANGO_DATA_DIR` the backend does not serve the
   interface.
 
+The desktop app in `desktop/` is a Tauri 2 shell around `make start`. It runs `make start` from
+the checkout it was built from, through the login shell of the user, in its own process group, and
+loads the interface from `http://127.0.0.1:8765` once `/api/health/` answers. If Agentango already
+answers there, it only opens the window. Closing the window hides it; quitting sends `SIGINT` to the
+group of the backend it started, as `Ctrl+C` does. While the interface is open, the app watches the
+backend every 2 seconds: the process of the one it started, or `/api/health/` of one started in a
+terminal, which must miss 3 checks in a row. When it stops, the window goes back to the page of
+the app (`desktop/loading/`), with the problem in the URL fragment and a button that starts the
+backend again; if the window is not in front, a native notification says so. That page stays in
+the history of the window, so the interface cancels Backspace outside text fields, which WebKit
+would take as going back. If the page shows anyway with nothing to wait for, or with an old
+problem from the history, the app opens the interface again when the backend answers. A plain
+click does nothing on a link that asks for a new window, so in the app the interface catches clicks
+on links to other sites and opens them in the default browser (`frontend/src/desktop/links.ts`),
+and the sign-in with BrainBro opens there too. Other requests for a new window (`window.open`, the
+context menu) also open in the default browser when they are `http`, `https` or `mailto`; the
+webview ignores any other. Only the interface at that address may call the app, and only to send
+notifications and to open `http`, `https` and `mailto` addresses
+(`desktop/src-tauri/capabilities/`).
+
 Agents never inherit `AGENTANGO_DATA_DIR` or `AGENTANGO_PORT`, so an agent that runs `make dev` in
 a worktree of Agentango uses its own database.
 
 ## Domain
 
 Everything belongs to a project: repositories, agents, sessions, events, messages, approvals,
-questions, coordination items, artifacts, claims, the last pull request seen of each agent, the usage
-of each turn and environment graphs. Ids are UUIDs, and references between projects are rejected.
+questions, coordination items, artifacts, claims, the [knowledge](coordination.md#knowledge) of the
+project, the last pull request seen of each agent, the usage of each turn and environment graphs. Ids are UUIDs, and references between projects are rejected.
 
 An **agent** is a reusable identity: a name, a provider, a codebase and its preferences. A
 **session** is one run of that agent. When a session ends (`completed`, `cancelled` or `failed`),
 the next task starts a new one. Until then the session is active, also while it is idle or
 `disconnected`, and an agent has only one: two would change the same folder at once. Different agents
 run at the same time, each one in its own worktree.
+
+An agent with `new_conversation_per_task` gets each handoff or review in a new session. `deliver_work`
+(`runtime/service.py`) cancels its idle session and returns: the item stays pending. When the provider
+has closed, the same function runs again under the lock of the agent, finds the oldest item and starts
+the session with it. A busy session keeps the item until its turn ends, as without the setting.
 
 `require_no_other_active_session` (`services/active_session.py`) rejects a second one with a clear
 error, in the same short transaction that creates or reopens the session. A unique constraint in the
@@ -63,12 +88,38 @@ command fails with the reason. It never falls back to the folder of the project,
 change the files of others. Changing to another branch inside the worktree is fine: the database keeps
 the first one, and the interface asks Git for the current one.
 
+A new conversation begins from the base again, so its Changes tab does not show the pull request
+and the changes of the last one. When the user clicks New conversation, the worktree moves as soon as
+the provider process of the closed conversation has ended, unless another conversation already
+began. Otherwise the first message of the next conversation moves it. Closing conversations to
+delete an agent or to change the folder of a project never moves it. Before it moves, Agentango
+fetches the remote of the base: the one its local branch follows, or the only remote with a branch
+of the same name. It takes that remote
+branch when the local one is behind it, and what Git already has when there is no connection. Then it
+moves the worktree to the first branch of the agent, created again on that commit, with the hooks off.
+It does nothing when something would be lost: changes that are not committed, commits of the current
+branch that are not in the base yet, or commits that are only in the first branch of the agent. So a
+conversation that is new only to have room in its context keeps working on its unmerged branch.
+It does nothing either when the codebase is a folder that the base no longer has.
+When something would be lost, the event `workspace.changed` records the branch that stayed (`branch`)
+and why (`keptReason`), in `Agent.kept_branch` and `Agent.kept_reason`, and the Environments tab
+says it until the worktree leaves that branch: then `workspace.changed` clears it, so it does not
+come back with the branch. A later move records it with a null
+`keptReason`, and the interface reads the worktree again when the event arrives.
+Reopening an earlier conversation never moves the worktree. The branch where the last conversation
+ended stays.
+
 Git only brings what is committed. Agentango copies the ignored files listed in `.worktreeinclude`, the
 same file that Claude Code uses, or `.env` and `.env.*` without it. It only copies files that the
 branch of the agent ignores too, or the agent could commit a secret.
 
 If the codebase is a folder inside a repository, the worktree has the whole repository and the agent
 works in that same folder. Without a repository, or without commits, agents work in the project folder.
+
+Only one agent that is not archived works in a folder without its own worktree, counting every
+project: at the same time, two would overwrite each other's files. `require_own_folder` in
+`services/workspace.py` rejects creating or moving a second one, and when agents from before this
+rule share a folder, only the first one created can open a conversation there.
 
 A worktree can have work that is nowhere else, so archiving an agent or deleting a project keeps it.
 Deleting an agent removes it only if the user asks for it, and never with changes that are not
@@ -92,12 +143,16 @@ change runtime state. In one transaction it:
    usage of each turn.
 
 `project_sequence` never repeats within a project, so a client can always ask for what comes after
-the last one it saw. Deleting an agent deletes its events, so there can be gaps.
+the last one it saw. Deleting an agent deletes its events, so there can be gaps. Its knowledge events
+stay, without the agent: the knowledge belongs to the project.
 
 The events of the coordination between agents belong to no conversation, so they have no session and
 no `session_sequence`. `services/coordination.py` creates them, and
 `services/coordination_projection.py` applies them and has the rules of [the
-protocol](coordination.md).
+protocol](coordination.md). The [knowledge](coordination.md#knowledge) has its own,
+`services/knowledge.py` and `services/knowledge_projection.py`, and its events are the only ones
+that can have no agent: the ones of the user. A constraint in the database requires an agent for every
+other event.
 
 `runtime/service.py` gives each agent what it has waiting ([delivery](coordination.md#delivery)): after
 the user allows or sends an item, at the end of a turn and when the backend starts. `deliver` marks the
@@ -113,8 +168,8 @@ its remotes, `origin` first, and only accepts `github.com` with a plain owner an
 inside a transaction, and stops waiting after 20 seconds.
 
 - **Issues**: `reserve_issue` (`services/github_sync.py`) asks GitHub before a
-  [claim](coordination.md#claims). The agents do it with `claim_issue`, the user from the Handoff tab.
-- **Pull request and checks**: the Environments tab asks for them when it opens and every minute while
+  [claim](coordination.md#claims). The agents do it with `claim_issue`. The interface does not show claims.
+- **Pull request and checks**: the Changes tab asks for them when it opens and every minute while
   it is open, through `github/refresh/`. The pull request of a branch is the open one, or else the last
   one. Its checks are the check runs and the commit statuses of its last commit.
 - **Promotions**: see [Promotions](#promotions). Opening the pull request of a promotion is the
@@ -155,9 +210,7 @@ Django keeps the graph. YAML is how it is versioned with Git: the user copies it
 with that file loaded, and it is saved only if the user opened the tab and pressed Save. When the file
 differs from the saved version, the editor says so and loads it on request. Any other YAML file can be
 imported from the disk. Agentango never writes to the codebase. The format is in
-[environments.md](environments.md). The `Branch flow:` line of `.claude/workflow.md`, as
-[dotclaude](https://github.com/CarlosLugones/dotclaude) writes it, is offered as one more starting
-point. Neither file is needed.
+[environments.md](environments.md). The file is not needed.
 
 ## Promotions
 
@@ -166,7 +219,7 @@ one codebase, through a pull request from the branch of the source into the bran
 `services/promotions.py` does it, and Agentango never merges, pushes or deploys: someone merges the
 pull request on GitHub.
 
-- **Review**: the Environments tab of an agent asks GitHub, for each transition, what the source has
+- **Review**: the Promotions tab of an agent asks GitHub, for each transition, what the source has
   that the target does not (`compare`), the checks of the last commit of the source and the open pull
   request between them. It does so when the tab opens, every minute while it is open and on Refresh.
 - **Request**: the user, from that tab, or the agent, with the `request_promotion` tool. It belongs to
@@ -201,13 +254,18 @@ failures and cancellation.
 - **Claude Code** runs through Anthropic's official Python Agent SDK, with one client per session.
   It keeps Claude Code's own system prompt, as `claude` in a terminal: Agentango asks the SDK for
   the `claude_code` preset, because without one the SDK sends an empty prompt that replaces it.
-  What Agentango tells the agent, such as the BrainBro collection of the project, is appended at
-  the end.
+  What Agentango tells the agent, how to [work with the other agents](coordination.md#activity)
+  and the BrainBro collection of the project, is appended at the end.
+  Each message of Claude Code can have up to 64 MB: the 1 MB that the SDK allows by default is less
+  than the result of reading a large image, and going over it ends the turn.
 - **Codex** runs through its App Server, with JSON-RPC over stdio.
 
-The images that the user sends with a message (`services/attachments.py`) are saved before the
-provider gets the message, and the message records which ones it has. Claude Code receives them as
-image blocks in the message, and Codex as `localImage` inputs with the path of each file.
+The files that the user sends with a message (`services/attachments.py`) are saved before the
+provider gets the message, and the message records which ones it has. Claude Code receives images as
+image blocks in the message, and Codex as `localImage` inputs with the path of each file. PDFs and
+text files reach both as a note at the end of the text with the path of each file, and the agent
+reads them with its own tools. Claude Code opens with the attachments folder of the project as an
+extra directory (`add_dirs`), so it can read them without asking; Codex can read any path.
 
 Both get the tools of the [coordination protocol](coordination.md#tools) when they open.
 
@@ -223,6 +281,12 @@ Agentango. When the backend starts, `runtime/environment.py` removes its virtual
 other that is active, its settings (`DJANGO_SETTINGS_MODULE` and the variables in the README) and the
 variables of `make`. Otherwise an agent that installs the packages of its project could install them
 in the virtual environment of Agentango.
+
+Agentango finds the commands that it runs itself, `git`, `gh`, `claude` and `codex`, with
+`find_executable` in `runtime/environment.py`, which looks only in the absolute folders of the
+`PATH`. Those commands run inside the folders of the projects, where a relative folder such as
+`.venv/bin` would let a repository replace them with a program of its own. The agents still get the
+whole `PATH`.
 
 Provider processes end with the backend, after a failure or when the agent is idle, but the providers keep the conversations on disk and
 `Session.provider_session_id` points to them. An instruction for a session without a process
@@ -272,7 +336,8 @@ loads the latest events of a project. Claude Code asks its SDK with `get_context
 session goes back to `waiting_for_input`, and waits 5 seconds at most. Codex sends
 `thread/tokenUsage/updated` before it ends the turn. A reading that fails, or that the provider does not
 give, is recorded with `null` fields, and the turn ends as usual. Focus and the inspector show it next
-to the agent, and warn from 80%.
+to the agent, as a ring that fills with the percentage: yellow from 50%, red from 80%, where they also
+warn.
 
 Stopping an agent interrupts its turn and the session goes back to `waiting_for_input`. Codex leaves the
 command of that turn running, so its process closes too and the next message opens it again. Cancelling
@@ -285,7 +350,8 @@ Agentango still has the text.
 
 When a provider asks for permission, the request becomes an `approval.requested` event and the
 provider waits until the user answers. `ask` is the default mode. `auto_review` uses the
-provider's own review mode and keeps its sandbox.
+provider's own review mode and keeps its sandbox. In `ask`, Claude Code searches and reads the web
+(`WebSearch` and `WebFetch`) without asking, because it only reads.
 
 `choose_preferences` takes the changes of an open conversation. Claude Code changes the approvals in
 the middle of a turn, and Codex with the next one, because its protocol only takes them when a turn
@@ -346,7 +412,8 @@ chooses whether it uses it and in which collection (`ProjectMemory`). `services/
 decides what a project gets, and `runtime/service.py` gives it to the provider of each new
 conversation. Both providers add it as the MCP server `brainbro` at `/api/v1/brainbro/mcp/` of the
 backend (`mcp/brainbro_proxy.py`), with the token of their connection to Agentango, and tell the
-agent its collection: Claude Code as its system prompt and Codex as `developerInstructions`. The
+agent its collection: Claude Code as its system prompt and Codex as `developerInstructions`, after
+the `developer_instructions` of the user's Codex configuration. The
 proxy sends each request on to BrainBro with the token of BrainBro, so the providers never hold it,
 and it checks every time that BrainBro is still connected and the project still uses it.
 
@@ -393,11 +460,60 @@ and these positions to a `SharedWorker`, `api/eventStream.worker.ts`, which keep
   project that no tab follows stays in the stream until it opens again, because a deleted project
   does not affect the stream.
 
-Without `SharedWorker`, or when the worker cannot load, each tab opens its own stream in the same way. In development, `dev/closeWithBackend.ts` makes the proxy of
+Without `SharedWorker`, or when the worker cannot load, each tab opens its own stream in the same way.
+The desktop app always does: it has a single window, and WebKit can enter a loop there, asking macOS
+hundreds of times per second to keep the process of the worker active. `make energy`
+(`scripts/energy.py`) shows the processor that each process of the app uses, and says when that loop
+happens. A hidden window keeps running (`backgroundThrottling` in `tauri.conf.json`): macOS would
+pause its page after a few minutes, and with it the notifications. Endless animations that the browser
+has to paint, such as the eyes of a working agent, move in `steps()`: a smooth one paints every frame
+of the screen. In development, `dev/closeWithBackend.ts` makes the proxy of
 Vite close the stream when the backend stops. Otherwise the browser would not notice.
 
 In the backend, `services/event_stream.py` looks for new events with a short query per project,
-outside a transaction. They never mix, and a busy project does not hold back the others.
+outside a transaction. They never mix, and a busy project does not hold back the others. Saving
+events wakes every stream once they are committed (`services/new_events.py`), so they leave in a
+few milliseconds. A stream also looks every half second, for what was written without waking it.
+
+The interface does not wait for the backend to show what the user did. It shows it as done, and
+tells two failures apart (`runtime/sending.ts`): when the backend refuses the request (4xx), the
+change is taken back; when the connection fails or the backend fails itself (5xx), it can have been
+done, so the interface asks the backend again (`bootstrap/`, a few times) and shows what it has.
+It never takes back on a guess. A take back changes only what that action changed, and only while
+nothing else changed it since, so it never undoes a later one.
+
+- A message shows at once as sent, also the first one of a conversation while its session starts,
+  and the `message.created` event with the same `commandId` replaces it. After 30 seconds without
+  it, it says "Not confirmed yet": the message can still arrive, and then it replaces it all the
+  same. If the backend refuses it, it goes back to the composer. Otherwise it stays as "Not
+  confirmed yet", so the user does not send it twice.
+- An approval or a question goes away as soon as it is answered. The backend writes
+  `approval.resolved` and `question.resolved` before it replies, so the event only confirms it. If
+  the backend refuses the answer, the card comes back with what was written. If the result is not
+  known, it comes back only if the backend says that it still waits; while the backend does not
+  answer, it stays hidden. With several approvals, *Approve all* answers each one that is on screen.
+- Stop shows the agent as stopping, and New conversation closes the conversation, at once. Their
+  events confirm them. The provider takes a moment to close a conversation, and the backend starts
+  no other one until then, so the first message of the next conversation shows at once and its
+  request waits for that event (`runtime/closings.ts`). Every 30 seconds without it, the interface
+  asks the backend, and keeps waiting while the conversation is still open, for at most 5 minutes.
+- Changes to the model, effort and approvals go one at a time. After a lost answer the interface
+  reads what the backend saved before the next change runs, so a refusal of that one goes back to
+  what is really saved. While the backend does not say, a refusal takes nothing back.
+- Sending to another agent or drawing a lasting relationship closes its dialog at once. A refusal
+  opens it again with what was written, unless another one is open.
+- Renaming, archiving and deleting an agent, starting a new conversation per task, pausing or deleting a lasting relationship, acting on an item and deleting
+  a project show at once. An agent or a project comes back only if the backend still has it.
+- Creating a project or an agent waits for the backend, because what comes next needs its ids.
+
+To see where an action spends its time, start the backend with `AGENTANGO_TIMING=1`. It logs how long
+each request that changes something took, and for each event sent to the stream, how long it took to
+be written (`written`, including the wait for the SQLite write lock) and to be sent after that
+(`sent`). The events then carry `sentAt`, and the interface reports to `POST /api/v1/timing/` when
+it received each one (`received`) and painted it (`shown`), so the log covers the whole way. It logs
+kinds, routes, ids and durations, never the content. The desktop app starts the
+backend through the login shell, so an `export AGENTANGO_TIMING=1` in the shell profile reaches it, and
+its log is `~/.agentango/desktop.log`.
 
 An agent needs attention when its session waits for an approval or an answer, failed or lost its
 connection. Inbox lists all of them. The item of a stopped session is derived from the session status, not
@@ -417,10 +533,12 @@ agent in the same conversation. They apply from the next message, except the app
 Code, which change at once. Codex takes them with each turn. Claude Code cannot change the effort of
 an open process, so another one resumes the conversation.
 
-Images can be chosen, pasted or dropped in the composer and in the first instruction of a new agent,
-which share `conversation/ImageAttachments.tsx` and the limits of `conversation/attachments.ts`. A
-message can be only images. If the agent is created but its first session is rejected, the reason is
-shown and the instruction and its images wait in the composer of the agent, to be sent again.
+Images, PDFs and text files can be chosen, pasted or dropped in the composer and in the first
+instruction of a new agent, which share `conversation/FileAttachments.tsx` and the rules of
+`conversation/attachments.ts`. A file that is not an image is read before it is added, because
+browsers often give code and logs no type. Images show as previews, other files by name and size. A
+message can be only files. If the agent is created but its first session is rejected, the reason is
+shown and the instruction and its files wait in the composer of the agent, to be sent again.
 
 `runtime/model_catalog.py` asks each installed provider for its models, starting it without sending
 any message, and remembers them for an hour or until its version changes. The interface only offers
@@ -445,13 +563,48 @@ files of the repository are text, and each code block has a button that copies i
 The number on Inbox counts the items of every project, whichever one is selected. With sounds on,
 `notifications/useAttentionSound.ts` plays one when an approval, a question, an
 error, a blocker or something that an agent wants to send enters Inbox. Work ready for review is silent.
+In the desktop app, `notifications/useDesktopNotifications.ts` shows the same items as notifications
+of macOS while the window is not in front.
 
-`coordination/items.ts` keeps what the agents send and the issues that they claim, from the bootstrap and
+`notifications/preferences.ts` decides which items alert: the user turns each kind on or off in Settings
+(approvals and questions together, blockers, handoffs, errors), chooses one of the sounds made in
+`notifications/sound.ts`, and can turn on do not disturb for a while or until turning it off. An item
+that arrives while its kind is off or do not disturb is on never alerts later, not even when it ends.
+
+Settings (`settings/SettingsDialog.tsx`) lists its pages on the side, in groups: *General* and
+*Notifications* under App, *GitHub*, *Claude Code*, *Codex* and *BrainBro* under Integrations. The
+pages of GitHub and the providers say whether each one is installed and signed in, and which command
+to run when it is not: they read `settings/github/` and `providers/` when they open and with Check
+again. Agentango never signs in for them. Other parts of the interface can open Settings on a given
+page, as Edit project does with BrainBro.
+
+*General* also has the approvals that new agents start with, *Ask every time* until the user changes them.
+They fill New agent and the agents of a template that was saved without approvals, unless the default
+model of the provider has no automatic review.
+
+`coordination/items.ts` keeps what the agents send, from the bootstrap and
 the stream. It is shown in the Handoff tab, in Inbox while it waits for the user, and as arrows on the
 canvas while it is open. A dependency is only a drawing, and so are the arrows that older versions stored.
 
 The browser stores the canvas layout, the order of the projects, the relationships that are only drawings, the open
-view, the theme and the sound preference. Nothing else.
+view, the theme, the notification preferences, the approvals that new agents start with, whether agents snap to the grid and whether the tour was
+seen. Nothing else.
+
+`canvas/arrange.ts` has the grid of the canvas and what aligns and distributes the agents that are
+selected. XYFlow snaps what is dragged, and a selection moves as one. Dragging the header of a project
+moves it in whole steps of the grid.
+
+`tour/Tour.tsx` is a short tour of the interface: it lights up one element at a time, marked with a
+`data-tour` attribute, from left to right, with a sentence on what it is for (`tour/steps.ts`). It
+opens on the canvas the first time the interface loads, after the setup for new users, and Getting
+started starts it again. That item lives in the menu of the button at the top right
+(`settings/AppMenu.tsx`), with Settings and About (`about/AboutDialog.tsx`, the version from
+`package.json` and the address the app runs at). Finishing or skipping it stores `agentango.tour.seen`. A step whose element is not on
+screen, like New before the first project, is skipped.
+
+`knowledge/KnowledgeDialog.tsx` shows the [knowledge](coordination.md#knowledge) of a project, from
+*Knowledge* in its menu: the user searches it, filters it by kind, and adds, edits and deletes entries.
+It loads again with every knowledge event, so what the agents write appears while it is open.
 
 `projects/ProjectDialog.tsx` creates and edits projects. The folder of a project only changes when
 none of its conversations is open, because the providers keep each conversation with the folder where
@@ -467,12 +620,20 @@ process inside one.
 
 ## Security
 
+The security policy, and how to report a vulnerability, are in [SECURITY.md](../SECURITY.md).
+
 - The API has no login, so it listens only on loopback.
 - Requests with an `Origin` header must come from an allowed local origin, and every change needs
   a CSRF token. Other websites open in the same browser cannot use it.
 - The tools of the agents are the exception: `/api/v1/mcp/` needs the token of an open conversation, and
   rejects every request with an `Origin`.
 - Text from agents and providers is data. It never grants permissions.
+- The interface runs only its own scripts. The installed app serves it with a Content Security Policy
+  (`config/frontend.py`) without inline scripts, `eval` or other origins, so text that an agent, an
+  issue or a pull request writes cannot run as code even if it reached the page as HTML. Images may
+  come from any `https` address, like the ones in Markdown. The loading page of the desktop app has
+  its own policy in `tauri.conf.json`. Neither page may have inline scripts or styles: they go in
+  files, such as `frontend/public/theme.js`.
 - GitHub is used with the login of `gh`, which can allow more than reading. Agentango only sends `GET`
   requests to the repository of the folder, and one `POST`: the pull request of a promotion between two
   branches of the active environments, after the approval of the user when it needs one. It never
@@ -480,14 +641,14 @@ process inside one.
 
 ## Known limits
 
-- Agents without their own worktree share the folder of their codebase, and an agent cannot change from
-  one to the other.
+- An agent cannot change between its own worktree and the folder of its codebase. Only one agent
+  works in that folder, so a folder that cannot have worktrees has one agent at a time.
 - The worktrees of archived agents and of deleted projects are removed by hand.
 - Worktrees separate the files, not what runs: agents with the same `.env` use the same ports and the
   same databases. Submodules are not downloaded.
 - GitHub means `github.com`. GitHub Enterprise, other hosts and pull requests from forks are not shown.
-- A change of a pull request or its checks, and the merge of a promotion, are recorded only while an
-  Environments tab is open.
+- A change of a pull request or its checks, and the merge of a promotion, are recorded only while the
+  Changes or Promotions tab of an agent is open.
 - The review of a promotion does not show migrations, breaking changes or the handoffs it includes.
 - Provider processes end with the backend. A turn that was interrupted does not continue on its own:
   it waits for a message.

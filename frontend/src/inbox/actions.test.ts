@@ -18,10 +18,12 @@ describe('Inbox actions', () => {
       fixtureItem,
       { ...fixtureItem, id: 'review', kind: 'review' },
       { ...fixtureItem, id: 'stuck', kind: 'blocker', recipientId: null },
+      { ...fixtureItem, id: 'waits', kind: 'blocker', recipientId: null, requestedBy: 'system', chainId: 'chain-1' },
       { ...fixtureItem, id: 'sent', status: 'pending' },
     ]);
     expect(items.map(({ id, kind, title }) => [id, kind, title])).toEqual([
       ['stuck', 'blocker', 'Campaign engineer is blocked'],
+      ['waits', 'blocker', 'Campaign engineer waits for work that may not come'],
       ['item-1', 'handoff', 'Campaign engineer wants to hand off its work to Independent reviewer'],
       ['review', 'handoff', 'Campaign engineer wants Independent reviewer to review its work'],
       ['ready', 'review', 'Campaign engineer asks for your review'],
@@ -35,7 +37,7 @@ describe('Inbox actions', () => {
       id: 'promotion-promotion-1',
       kind: 'approval',
       title: `${agent.data.name} wants to promote staging to main`,
-      summary: 'Review what it moves in the Environments tab, and approve it to open its pull request.',
+      summary: 'Review what it moves in the Promotions tab, and approve it to open its pull request.',
     })]);
     expect(getInboxItems([agent], [], [{ ...promotion, requestedBy: 'user', summary: 'Ready.' }])[0]).toMatchObject({ title: 'Promote staging to main', summary: 'Ready.' });
     expect(getInboxItems([agent], [], [{ ...promotion, status: 'opened' }])).toEqual([]);

@@ -9,7 +9,7 @@ A release publishes a tag and a GitHub Release. It installs nothing: each user u
 2. Choose the next version. Create `release/x.y.z` from the latest `develop` and merge the latest
    `main` into it. A hotfix branches as `hotfix/x.y.z` from `main`.
 3. Set the version in `frontend/package.json` and `frontend/package-lock.json` and commit it as
-   `chore: release x.y.z`.
+   `chore: release x.y.z`. The desktop app reads it from there.
 4. Open a pull request to `main` titled `Release x.y.z`. Its first line lists every issue it
    brings for the first time, on one line: `Ref #123 #456`. Then add the sections below. Only
    `## Release notes` gets published.

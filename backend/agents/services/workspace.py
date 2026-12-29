@@ -13,21 +13,34 @@ from pathlib import Path
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils import timezone
 from django.utils.text import slugify
 
-from agents.models import Agent, Repository, WorkspaceMode
+from agents.models import Agent, AgentStatus, Repository, Session, WorkspaceMode
+from agents.models.session import TERMINAL_RUNTIME_STATUSES
 
+from .event_writer import EventInput, append_events
 from .git import GitError, run_git
 
 logger = logging.getLogger(__name__)
 
 # A large repository takes a while to check out.
 CHECKOUT_TIMEOUT_SECONDS = 300
+# A new conversation waits for it, so a slow remote only costs it a fresher base.
+FETCH_TIMEOUT_SECONDS = 20
 
 BRANCH_PREFIX = "agentango"
 # The same file that Claude Code reads: the ignored files that a new worktree needs.
 INCLUDE_FILE = ".worktreeinclude"
-WORKSPACE_FIELDS = ["workspace_mode", "workspace_path", "branch", "base_branch", "base_commit"]
+WORKSPACE_FIELDS = [
+    "workspace_mode",
+    "workspace_path",
+    "branch",
+    "base_branch",
+    "base_commit",
+    "kept_branch",
+    "kept_reason",
+]
 
 # Two agents can create their worktrees in the same repository at once.
 _locks = defaultdict(threading.Lock)
@@ -100,6 +113,45 @@ def describe_repository(repository):
     }
 
 
+def require_own_folder(agent_id, repository, created_before=None):
+    """Reject an agent in the folder of a codebase where another agent already works: at the same
+    time, they would overwrite each other's files. With `created_before`, only the agents created
+    earlier count, so the first one keeps the folder."""
+    if repository is None or not repository.local_path:
+        return
+    try:
+        folder = resolve_codebase(repository.local_path)
+    except ValueError:
+        return
+    # In every project: two projects can have the same folder.
+    others = (
+        Agent.objects.filter(workspace_mode=WorkspaceMode.FOLDER, repository__isnull=False)
+        .exclude(status=AgentStatus.ARCHIVED)
+        .exclude(id=agent_id)
+        .select_related("repository")
+        .order_by("created_at", "id")
+    )
+    if created_before is not None:
+        others = others.filter(created_at__lt=created_before)
+    for other in others:
+        try:
+            same = resolve_codebase(other.repository.local_path) == folder
+        except ValueError:
+            continue
+        if same:
+            who = (
+                other.name
+                if other.project_id == repository.project_id
+                else "An agent of another project"
+            )
+            raise ValidationError(
+                {
+                    "workspace_mode": f"{who} already works in this folder. Give this agent its "
+                    "own branch and folder, or archive the other one."
+                }
+            )
+
+
 def require_worktree_support(repository, base_branch):
     """Reject an agent whose worktree could not be created, before it exists."""
     if repository is None:
@@ -111,10 +163,11 @@ def require_worktree_support(repository, base_branch):
         raise _creation_error(error) from error
 
 
-def open_workspace(agent):
+def open_workspace(agent, new_conversation=False):
     """Return the folder where the agent works. The first time, create its worktree.
 
-    It never falls back to the folder of the project: the agent would change the files of others."""
+    A new conversation begins from the base again, when nothing would be lost. It never falls back
+    to the folder of the project: the agent would change the files of others."""
     if not agent.repository or not agent.repository.local_path:
         reason = f"{agent.provider} requires a local codebase location."
         raise ValidationError({"repository": reason})
@@ -123,6 +176,7 @@ def open_workspace(agent):
     except ValueError as error:
         raise ValidationError({"repository": str(error)}) from error
     if agent.workspace_mode != WorkspaceMode.WORKTREE:
+        require_own_folder(agent.id, agent.repository, created_before=agent.created_at)
         return folder
     try:
         checkout = _checkout_of(agent.repository)
@@ -134,8 +188,184 @@ def open_workspace(agent):
         if not agent.workspace_path:
             _create_worktree(agent, checkout)
         else:
-            _require_own_worktree(agent, checkout)
+            own = _require_own_worktree(agent, checkout)
+            if new_conversation:
+                _begin_from_base(agent, checkout, own)
     return Path(agent.workspace_path)
+
+
+def begin_from_base_after_close(agent):
+    """Move the worktree to its base once the user closed a conversation, as the next one would.
+
+    So the interface stops showing the branch of the last one. Never while another conversation is
+    open: its provider works in the folder."""
+    if agent.workspace_mode != WorkspaceMode.WORKTREE:
+        return
+    try:
+        checkout = _checkout_of(agent.repository)
+    except GitError:
+        return
+    with _lock_of(checkout):
+        agent.refresh_from_db(fields=WORKSPACE_FIELDS)
+        open_sessions = Session.objects.filter(agent_id=agent.id).exclude(
+            status__in=TERMINAL_RUNTIME_STATUSES
+        )
+        # A new conversation that started first already moved it, in `open_workspace`.
+        if not agent.workspace_path or open_sessions.exists():
+            return
+        try:
+            own = _require_own_worktree(agent, checkout)
+        except ValidationError:
+            # Its folder is gone: the interface already says so.
+            return
+        _begin_from_base(agent, checkout, own)
+
+
+def _begin_from_base(agent, checkout, own):
+    """Move the worktree to the own branch of the agent, on its base as it is now.
+
+    Only when nothing would be lost: a conversation can also be new to keep working on a branch
+    that is not merged yet, with room in its context. Then it records why, for the user."""
+    try:
+        current, changes = _status(own.root)
+        if not agent.branch:
+            return
+        where = f"branch {current}" if current else "its commit"
+        kept = f"This conversation keeps {where}"
+        base = agent.base_branch or "the base"
+        if changes:
+            _record_kept(agent, current, f"{kept} because it has uncommitted changes.")
+            return
+        commit = _fresh_base(checkout, agent.base_branch)
+        # Commits that are not in the base yet, in the branch where the last conversation ended.
+        if _count_commits(own.root, "HEAD", commit):
+            reason = f"{kept} because it has commits that are not in {base} yet."
+            _record_kept(agent, current, reason)
+            return
+        if current != agent.branch and _own_commits(agent, checkout, commit):
+            reason = f"{kept} because branch {agent.branch} has commits that are not in {base}."
+            _record_kept(agent, current, reason)
+            return
+        # The folder of the agent would not exist in a base that moved or deleted it.
+        _require_subfolder(checkout, commit, "the base")
+        moved = current != agent.branch or _commit_of(own, "HEAD") != commit
+        if moved:
+            run_git(
+                own.root,
+                *("-c", "core.hooksPath=/dev/null", "switch", "--quiet", "--no-track"),
+                *("--force-create", agent.branch, commit),
+                timeout=CHECKOUT_TIMEOUT_SECONDS,
+            )
+    except GitError:
+        # The conversation can still begin where the last one ended.
+        logger.warning("Could not move agent %s to its base", agent.id, exc_info=True)
+        return
+    Agent.objects.filter(id=agent.id, project_id=agent.project_id).update(base_commit=commit)
+    agent.base_commit = commit
+    _record_kept(agent, agent.branch, "", moved)
+
+
+def _record_kept(agent, branch, reason, moved=False):
+    """Say why the worktree stayed where it was, or that it did not, with `workspace.changed`.
+
+    Only when something changed, so the interface asks Git again."""
+    branch = branch or ""
+    stored = (branch, reason) if reason else ("", "")
+    if not moved and (agent.kept_branch, agent.kept_reason) == stored:
+        return
+    append_events(
+        project_id=agent.project_id,
+        agent_id=agent.id,
+        session_id=None,
+        events=[
+            EventInput(
+                type="workspace.changed",
+                occurred_at=timezone.now(),
+                payload={"branch": branch or None, "keptReason": reason or None},
+            )
+        ],
+    )
+    agent.kept_branch, agent.kept_reason = (branch, reason) if reason else ("", "")
+
+
+def _own_commits(agent, checkout, commit):
+    """Whether the first branch of the agent has commits that are only there."""
+    if agent.branch not in _local_branches(checkout):
+        return False
+    # Like in `_kept_branches`, its copy in a remote does not count.
+    others = (
+        f"--exclude={agent.branch}",
+        "--branches",
+        f"--exclude=*/{agent.branch}",
+        "--remotes",
+        "--tags",
+    )
+    return bool(_count_commits(checkout.root, f"refs/heads/{agent.branch}", commit, *others))
+
+
+def _fresh_base(checkout, base_branch):
+    """The commit of the base, after asking its remote. Without a connection, the one Git has."""
+    commit = _base(checkout, base_branch)[0]
+    if not base_branch:
+        return commit
+    upstream = _upstream_of(checkout, base_branch)
+    remote = _remote_of(checkout, base_branch, upstream)
+    if remote:
+        try:
+            run_git(
+                checkout.root,
+                *("-c", "core.hooksPath=/dev/null", "fetch", "--quiet", "--no-tags", remote),
+                timeout=FETCH_TIMEOUT_SECONDS,
+            )
+        except GitError:
+            logger.info("Could not fetch %s, so the base is the one Git has", remote, exc_info=True)
+        commit = _base(checkout, base_branch)[0]
+    if upstream:
+        try:
+            newer = _commit_of(checkout, upstream)
+        except GitError:
+            return commit
+        # A local base that is behind its remote, as when it is not the branch of the user.
+        if not _count_commits(checkout.root, commit, newer):
+            return newer
+    return commit
+
+
+def _upstream_of(checkout, branch):
+    """The remote branch that a local branch follows, or an empty string.
+
+    Without one, the branch with the same name in the only remote that has it."""
+    upstream = run_git(
+        checkout.root, "for-each-ref", "--format=%(upstream)", f"refs/heads/{branch}"
+    ).strip()
+    if upstream or branch not in _local_branches(checkout):
+        return upstream
+    same = [
+        f"refs/remotes/{remote}/{branch}"
+        for remote in run_git(checkout.root, "remote").split()
+        if _has_reference(checkout, f"refs/remotes/{remote}/{branch}")
+    ]
+    return same[0] if len(same) == 1 else ""
+
+
+def _has_reference(checkout, reference):
+    try:
+        _commit_of(checkout, reference)
+    except GitError:
+        return False
+    return True
+
+
+def _remote_of(checkout, branch, upstream):
+    """The remote to ask for the base: the one its local branch follows, or the one in its name."""
+    remotes = run_git(checkout.root, "remote").split()
+    if upstream.startswith("refs/remotes/"):
+        name = upstream.removeprefix("refs/remotes/")
+    elif branch in _local_branches(checkout):
+        return None
+    else:
+        name = branch
+    return next((remote for remote in remotes if name.startswith(f"{remote}/")), None)
 
 
 def workspace_status(agent):
@@ -147,6 +377,7 @@ def workspace_status(agent):
         "uncommittedChanges": None,
         "problem": None,
         "canRestore": False,
+        "kept": None,
     }
     # Its worktree is created with its first task.
     if not agent.working_folder:
@@ -165,7 +396,43 @@ def workspace_status(agent):
         return {**result, "problem": " ".join(error.messages)}
     except GitError as error:
         return {**result, "problem": f"Git cannot read this folder. {error}"}
-    return {**result, "branch": branch, "uncommittedChanges": changes}
+    if agent.kept_reason and (branch or "") != agent.kept_branch:
+        # It left the branch where it stayed, so the reason no longer applies, not even if it
+        # comes back.
+        _record_kept(agent, branch, "")
+    kept = agent.kept_reason or None
+    return {**result, "branch": branch, "uncommittedChanges": changes, "kept": kept}
+
+
+def touched_files(agent, limit):
+    """The branch where the agent works, as Git says, and up to `limit` files that it changed since
+    its worktree began, committed or not. Without a folder that Git can read, the saved branch and
+    no files: the other agents only need a hint, never an error."""
+    folder = agent.working_folder
+    if not folder or not os.path.isdir(folder):
+        return agent.branch or None, []
+    try:
+        if agent.workspace_mode == WorkspaceMode.WORKTREE:
+            _require_own_worktree(agent, _checkout_of(agent.repository))
+        elif not _is_repository(folder):
+            return agent.branch or None, []
+        branch, _ = _status(folder)
+        # Names as they are, not quoted.
+        plain = ("-c", "core.quotePath=false")
+        output = run_git(folder, *plain, "status", "--porcelain=v1", "--untracked-files=normal")
+        files = [_changed_path(line) for line in output.splitlines() if line]
+        if agent.base_commit:
+            committed = run_git(folder, *plain, "diff", "--name-only", agent.base_commit, "HEAD")
+            files += committed.splitlines()
+    except (GitError, ValidationError):
+        return agent.branch or None, []
+    return branch, list(dict.fromkeys(files))[:limit]
+
+
+def _changed_path(line):
+    path = line[3:]
+    # A renamed file says where it came from and where it went.
+    return path.split(" -> ")[-1]
 
 
 def restore_worktree(agent):
@@ -239,7 +506,7 @@ def remove_worktree(agent):
                 logger.warning("Could not remove the branch %s", agent.branch, exc_info=True)
         # If the agent is not deleted after all, its next task creates another worktree.
         Agent.objects.filter(id=agent.id, project_id=agent.project_id).update(
-            workspace_path="", branch="", base_commit=""
+            workspace_path="", branch="", base_commit="", kept_branch="", kept_reason=""
         )
 
 

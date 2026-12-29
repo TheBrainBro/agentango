@@ -17,6 +17,8 @@ Read before changing code:
 
 ```sh
 make start          # the installed app on 127.0.0.1:8765, with its data in ~/.agentango
+make desktop        # the macOS desktop app, installed in /Applications (needs Rust)
+make energy         # the processor that the open desktop app uses, by process
 make install        # frontend packages and backend/.venv
 make migrate        # create or update the development database
 make dev            # API on 127.0.0.1:8000 and frontend on 127.0.0.1:5173
@@ -26,6 +28,7 @@ make format         # format the backend with ruff
 
 One backend test: `cd backend && .venv/bin/python manage.py test agents.tests.test_runtime`.
 One frontend test: `cd frontend && npx vitest run src/runtime/session.test.ts`.
+Desktop app tests: `cd desktop/src-tauri && cargo test`.
 
 ## Layout
 
@@ -41,6 +44,7 @@ frontend/src/api/           HTTP client, API types and event stream
 frontend/src/runtime/       runtime contract and the projection of events into agents
 frontend/src/coordination/  what the agents send to each other and the issues they claim
 frontend/src/canvas/, focus/, inbox/, inspector/, onboarding/, settings/   the views
+desktop/                    the Tauri desktop app: starts the backend, window, menu bar icon
 docs/                       product context, architecture and API
 ```
 
@@ -67,8 +71,9 @@ docs/                       product context, architecture and API
 - Preserve unrelated changes. Use isolated work branches or worktrees where appropriate.
 - Look for an existing GitHub issue before proposing a new one, and do not duplicate the roadmap.
 - Do not modify the maintainer's earlier `ai-orchestration` repository.
-- The open source license is not decided. Do not add one, and do not copy third-party or BrainBro
-  source without verifying its license and the maintainer's intent.
+- The license is Apache-2.0. Do not copy third-party or BrainBro source (AGPL-3.0, incompatible)
+  without verifying its license and the maintainer's intent. Provider logos follow
+  [docs/branding.md](docs/branding.md), and security reports [SECURITY.md](SECURITY.md).
 - Verify lint, tests and build, and say which ones you ran. Clearly distinguish simulated behavior
   from real integrations.
 

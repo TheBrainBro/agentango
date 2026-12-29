@@ -6,6 +6,23 @@ from pathlib import Path
 from django.conf import settings
 from django.http import Http404, HttpResponse
 
+# Scripts only from the app itself, never inline: text that an agent, an issue or a pull request
+# writes can never run as code. Images may come from any https address, as the ones in Markdown do.
+# The desktop app reaches its notifications through `ipc:`.
+CONTENT_SECURITY_POLICY = "; ".join(
+    (
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob: https:",
+        "font-src 'self' data:",
+        "connect-src 'self' ipc: http://ipc.localhost",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    )
+)
 NOT_BUILT = "The interface of Agentango is not built. Stop it and run `make start` again.\n"
 
 
@@ -33,4 +50,6 @@ def frontend(request, path):
 def _file(path):
     # Read whole: the files of the build are small, and a streamed file would block the server.
     content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-    return HttpResponse(path.read_bytes(), content_type=content_type)
+    response = HttpResponse(path.read_bytes(), content_type=content_type)
+    response["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
+    return response
