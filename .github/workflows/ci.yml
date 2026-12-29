@@ -49,7 +49,37 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # macOS runners are scarce: a job can wait in the queue until GitHub cancels it. Only pull
+  # requests that can change the desktop app wait for one.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      desktop: ${{ steps.diff.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          desktop=true
+          if [ "$EVENT" = pull_request ]; then
+            changed=$(git diff --name-only "$BASE...$HEAD")
+            # The app reads its version from frontend/package.json.
+            if ! grep -qE '^(desktop/|frontend/package\.json$|\.github/workflows/ci\.yml$)' <<< "$changed"; then
+              desktop=false
+            fi
+          fi
+          echo "desktop=$desktop" >> "$GITHUB_OUTPUT"
+
   desktop:
+    needs: changes
+    # A skipped job passes the required check. If `changes` fails, check the app anyway.
+    if: always() && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')
     runs-on: macos-latest
     defaults:
       run:
