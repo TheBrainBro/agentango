@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { IslandState } from '../desktop/island';
-import type { IslandBridge } from './bridge';
+import type { IslandBridge, IslandShape } from './bridge';
 import { Island } from './Island';
 
 const state: IslandState = {
@@ -17,74 +17,82 @@ const state: IslandState = {
   }],
 };
 
-function fakeBridge(first: IslandState | null = state) {
-  const handlers: { state?: (state: IslandState) => void; collapse?: () => void } = {};
+const shape = (mode: IslandShape['mode']): IslandShape => ({ mode, bar: 32, gap: 185 });
+
+function fakeBridge(first: IslandState | null, firstShape: IslandShape) {
+  const handlers: { state?: (state: IslandState) => void; shape?: (shape: IslandShape) => void } = {};
   const bridge: IslandBridge = {
-    ready: vi.fn(() => Promise.resolve(first)),
+    ready: vi.fn(() => Promise.resolve({ state: first, shape: firstShape })),
     onState: (handler) => { handlers.state = handler; return () => undefined; },
-    onCollapse: (handler) => { handlers.collapse = handler; return () => undefined; },
+    onShape: (handler) => { handlers.shape = handler; return () => undefined; },
     resize: vi.fn(),
     open: vi.fn(),
   };
   return { bridge, handlers };
 }
 
-async function setup(first?: IslandState | null) {
-  const fake = fakeBridge(first);
-  render(<Island bridge={fake.bridge} />);
+async function setup(first: IslandState | null = state, firstShape = shape('open')) {
+  const fake = fakeBridge(first, firstShape);
+  const view = render(<Island bridge={fake.bridge} />);
   await act(async () => { await Promise.resolve(); });
-  return fake;
+  return { ...fake, view };
 }
 
 describe('Island', () => {
-  it('shows how many agents work and need the user', async () => {
-    await setup();
-    expect(screen.getByText('1 working')).toBeInTheDocument();
-    expect(screen.getByText('1 needs you')).toBeInTheDocument();
+  it('follows the mode that the app gives it', async () => {
+    const { view, handlers } = await setup(state, shape('rest'));
+    const island = view.container.querySelector('.island')!;
+    expect(island).toHaveClass('is-rest');
+
+    act(() => handlers.shape?.(shape('wings')));
+    expect(island).toHaveClass('is-wings');
+    act(() => handlers.shape?.(shape('open')));
+    expect(island).toHaveClass('is-open');
   });
 
-  it('opens into the agents, and closes when the user clicks elsewhere', async () => {
-    const { bridge, handlers } = await setup();
-    expect(bridge.resize).toHaveBeenLastCalledWith(false, expect.any(Number));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Open Agentango Island' }));
-    expect(bridge.resize).toHaveBeenLastCalledWith(true, expect.any(Number));
-    expect(screen.getByRole('region', { name: 'Agentango' })).toBeInTheDocument();
-    expect(screen.getByText('Approval required')).toBeInTheDocument();
-    expect(screen.getByText('Implement the feature')).toBeInTheDocument();
-
-    act(() => handlers.collapse?.());
-    expect(screen.queryByText('Approval required')).toBeNull();
-    expect(bridge.resize).toHaveBeenLastCalledWith(false, expect.any(Number));
+  it('draws around the notch', async () => {
+    const { view } = await setup(state, { mode: 'open', bar: 38, gap: 200 });
+    const island = view.container.querySelector<HTMLElement>('.island')!;
+    expect(island.style.getPropertyValue('--bar')).toBe('38px');
+    expect(island.style.getPropertyValue('--gap')).toBe('200px');
   });
 
-  it('opens the chosen agent, or the app, in the main window', async () => {
+  it('tells the app how tall it is when open', async () => {
     const { bridge } = await setup();
-    fireEvent.click(screen.getByRole('button', { name: 'Open Agentango Island' }));
+    expect(bridge.resize).toHaveBeenCalledWith(expect.any(Number));
+  });
+
+  it('shows only the counts that are not zero', async () => {
+    const { handlers } = await setup();
+    expect(screen.getByText('1 working · 1 needs you')).toBeInTheDocument();
+    expect(screen.getByLabelText('1 needs you')).toBeInTheDocument();
+
+    act(() => handlers.state?.({ ...state, working: 3, needYou: 0 }));
+    expect(screen.getByText('3 working')).toBeInTheDocument();
+    expect(screen.queryByText(/need you|needs you/)).toBeNull();
+    expect(screen.getByLabelText('3 working')).toBeInTheDocument();
+  });
+
+  it('says when no agent works or needs the user, without zeros', async () => {
+    await setup({ working: 0, needYou: 0, projects: [] });
+    expect(screen.getByText('No agent works or needs you now.')).toBeInTheDocument();
+    expect(screen.queryByText(/^0/)).toBeNull();
+  });
+
+  it('lists the agents and opens the chosen one, or the app, in the main window', async () => {
+    const { bridge } = await setup();
+    expect(screen.getByRole('region', { name: 'Agentango' })).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: /DevOps/ }));
     expect(bridge.open).toHaveBeenLastCalledWith({ agentId: 'devops', actionId: 'a1' });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Open Agentango Island' }));
     fireEvent.click(screen.getByRole('button', { name: /Backend/ }));
     expect(bridge.open).toHaveBeenLastCalledWith({ agentId: 'backend', actionId: null });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Open Agentango Island' }));
     fireEvent.click(screen.getByRole('button', { name: 'Open Agentango' }));
     expect(bridge.open).toHaveBeenLastCalledWith(null);
   });
 
-  it('follows the state that the main window sends', async () => {
-    const { handlers } = await setup(null);
-    expect(screen.getByText('0 working')).toBeInTheDocument();
-
-    act(() => handlers.state?.({ ...state, working: 3, needYou: 0 }));
-    expect(screen.getByText('3 working')).toBeInTheDocument();
-    expect(screen.getByText('0 need you')).toBeInTheDocument();
-  });
-
-  it('says when no agent works or needs the user', async () => {
-    await setup({ working: 0, needYou: 0, projects: [] });
-    fireEvent.click(screen.getByRole('button', { name: 'Open Agentango Island' }));
-    expect(screen.getByText('No agent works or needs you now.')).toBeInTheDocument();
+  it('keeps the list out of reach while closed', async () => {
+    const { view } = await setup(state, shape('wings'));
+    expect(view.container.querySelector('.island-panel')).toHaveAttribute('inert');
   });
 });
