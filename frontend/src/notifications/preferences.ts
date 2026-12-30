@@ -11,6 +11,8 @@ export type Tone = 'chime' | 'bell' | 'pop' | 'pulse' | 'tango';
 export type NotificationPreferences = {
   sound: boolean;
   desktop: boolean;
+  /** Agentango Island, the floating view of the agents in the desktop app. */
+  island: boolean;
   tone: Tone;
   events: Record<AlertGroup, boolean>;
   /** Do not disturb: off, until a time in milliseconds, or until the user turns it off. */
@@ -44,6 +46,7 @@ const groupOf: Partial<Record<InboxItem['kind'], AlertGroup>> = {
 export const defaultPreferences: NotificationPreferences = {
   sound: false,
   desktop: true,
+  island: false,
   tone: 'chime',
   events: { decisions: true, blockers: true, handoffs: true, errors: true },
   quiet: null,
@@ -79,6 +82,7 @@ function normalize(value: unknown, now: number): NotificationPreferences {
   const preferences: NotificationPreferences = {
     sound: typeof value.sound === 'boolean' ? value.sound : defaultPreferences.sound,
     desktop: typeof value.desktop === 'boolean' ? value.desktop : defaultPreferences.desktop,
+    island: typeof value.island === 'boolean' ? value.island : defaultPreferences.island,
     tone: tones.some((tone) => tone.id === value.tone) ? (value.tone as Tone) : defaultPreferences.tone,
     events: Object.fromEntries(
       alertGroups.map(({ id }) => [id, typeof events[id] === 'boolean' ? events[id] : defaultPreferences.events[id]]),

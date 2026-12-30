@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/remote-schema.json",
   "identifier": "interface",
-  "description": "The interface, served by the local backend, may only send notifications, open web and email links in the default browser, and keep the menu bar icon up to date with who needs the user.",
+  "description": "The interface, served by the local backend, may only send notifications, open web and email links in the default browser, keep the menu bar icon up to date with who needs the user, and turn Agentango Island on, off and up to date.",
   "windows": ["main"],
   "remote": {
     "urls": ["http://127.0.0.1:8765"]
@@ -9,6 +9,7 @@
   "permissions": [
     "notification:default",
     "allow-set-attention",
+    "allow-set-island",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     {

@@ -17,10 +17,11 @@ export type MenuBarAgent = {
 
 export type MenuBarProject = { name: string; agents: MenuBarAgent[] };
 
-/** What choosing an agent in the menu sends back to the interface. */
-export type MenuBarChoice = { agentId: string; actionId: string };
+/** What choosing an agent in the menu or in the island sends back to the interface. Without an item,
+ * it opens the conversation of the agent. */
+export type MenuBarChoice = { agentId: string; actionId: string | null };
 
-const reasons: Record<AgentAction['kind'], string> = {
+export const reasons: Record<AgentAction['kind'], string> = {
   error: 'Stopped with an error',
   blocker: 'Blocked',
   approval: 'Approval required',

@@ -64,6 +64,11 @@ export function NotificationsPage({ preferences, onChange }: NotificationsPagePr
             <Switch id="desktop-notifications" checked={preferences.desktop} onChange={(desktop) => onChange({ ...preferences, desktop })} />
           </SettingRow>
         )}
+        {inDesktopApp() && (
+          <SettingRow label="Show island" description="Move the cursor to the notch to see who works and who needs you." htmlFor="agentango-island">
+            <Switch id="agentango-island" checked={preferences.island} onChange={(island) => onChange({ ...preferences, island })} />
+          </SettingRow>
+        )}
       </SettingsGroup>
 
       <SettingsGroup title="Alert me about" description="Work ready for review never alerts.">

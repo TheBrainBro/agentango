@@ -37,6 +37,9 @@ def frontend(request, path):
         if path.startswith("assets/"):
             # Vite puts a hash of their content in their names.
             response["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif file.suffix == ".html":
+            # Pages such as `island.html` name the assets of the current build.
+            response["Cache-Control"] = "no-cache"
         return response
     # Any other address opens the app, which has a single page.
     index = root / "index.html"

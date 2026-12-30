@@ -121,6 +121,10 @@ app is built on your Mac and is not signed, which macOS allows for apps that wer
   the backend was started in a terminal.
 - The number next to the menu bar icon says how many agents wait for you, and its menu lists
   them by project. Choose one to open what it waits for.
+- Agentango Island lives in the notch: turn it on in Settings, Notifications, *Show island*. Move
+  the cursor to the notch to see who works and who needs you, and choose an agent to open it. While
+  an agent needs you, the notch shows how many. Without a notch, a small tab at the top center of
+  the screen takes its place.
 - macOS shows a notification when an agent needs your approval, is blocked or stops with an
   error, and the window is not in front. The app asks for permission the first time it opens; to
   change it later, use System Settings, Notifications. To turn them off in Agentango only, use

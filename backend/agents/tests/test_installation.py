@@ -275,6 +275,7 @@ class FrontendTests(SimpleTestCase):
         self.root = Path(folder.name, "dist")
         (self.root / "assets").mkdir(parents=True)
         (self.root / "index.html").write_text("<html>app</html>")
+        (self.root / "island.html").write_text("<html>island</html>")
         (self.root / "assets" / "index-1a2b.js").write_text("console.log('app')")
         (self.root / "favicon.png").write_bytes(b"png")
         Path(folder.name, "secret.txt").write_text("secret")
@@ -294,6 +295,12 @@ class FrontendTests(SimpleTestCase):
                 self.assertEqual(self.content(response), b"<html>app</html>")
                 self.assertEqual(response["Cache-Control"], "no-cache")
 
+    def test_other_pages_are_not_kept_from_an_old_build(self):
+        response = self.client.get("/island.html")
+
+        self.assertEqual(self.content(response), b"<html>island</html>")
+        self.assertEqual(response["Cache-Control"], "no-cache")
+
     def test_the_app_runs_only_its_own_scripts(self):
         for address in ("/", "/assets/index-1a2b.js"):
             with self.subTest(address):
@@ -308,7 +315,7 @@ class FrontendTests(SimpleTestCase):
 
     def test_the_pages_have_no_inline_scripts_or_styles(self):
         # The Content Security Policy of the app and of the desktop app would block them.
-        for page in ("frontend/index.html", "desktop/loading/index.html"):
+        for page in ("frontend/index.html", "frontend/island.html", "desktop/loading/index.html"):
             with self.subTest(page):
                 html = (BACKEND.parent / page).read_text()
 
