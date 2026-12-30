@@ -65,7 +65,7 @@ export function NotificationsPage({ preferences, onChange }: NotificationsPagePr
           </SettingRow>
         )}
         {inDesktopApp() && (
-          <SettingRow label="Show Agentango Island" description="A small view of the agents at the top of the screen, over other apps." htmlFor="agentango-island">
+          <SettingRow label="Show island" description="A small view of the agents at the top of the screen, over other apps." htmlFor="agentango-island">
             <Switch id="agentango-island" checked={preferences.island} onChange={(island) => onChange({ ...preferences, island })} />
           </SettingRow>
         )}

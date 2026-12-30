@@ -573,8 +573,8 @@ Inbox does, in its project. `desktop/menuBar.ts` sends the list to the app (`set
 when it changes, and the app answers a choice with the `open-agent` event. Do not disturb and the
 notification preferences do not hide the count. When the backend stops, the app empties the list.
 
-Agentango Island is off until the user turns it on in Settings, Notifications (*Show Agentango
-Island*, stored with the notification preferences). While it is on, `desktop/island.ts` sends its
+Agentango Island is off until the user turns it on in Settings, Notifications (*Show island*,
+stored with the notification preferences). While it is on, `desktop/island.ts` sends its
 state to the app (`set_island`) only when it changes: how many agents work and need the user, and
 those agents by project, the ones that need the user first. Idle agents stay out. Turning it off
 sends nothing, and the app closes the window. The island is a macOS panel (`tauri-nspanel`) that does

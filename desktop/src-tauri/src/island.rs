@@ -170,7 +170,6 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
                 .stationary()
                 .ignores_cycle(),
         )
-        .no_activate(true)
         .hides_on_deactivate(false)
         .has_shadow(true)
         .corner_radius(frame.radius)
@@ -181,6 +180,8 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
                 .skip_taskbar(true)
         })
         .build()?;
+    // Hiding the app, with Command-H, leaves the island on screen.
+    panel.as_panel().setCanHide(false);
     panel.show();
     Ok(())
 }
@@ -224,6 +225,15 @@ mod tests {
         assert_eq!((open.x, open.width, open.height), (576.0, 360.0, 212.4));
         assert_eq!(frame(AREA, true, 2000.0).height, 480.0);
         assert_eq!(frame(AREA, true, 0.0).height, 40.0);
+    }
+
+    /// `no_activate` makes the app prohibited while the panel is created, and macOS then hides the
+    /// app: the main window went away, and the island with it.
+    #[test]
+    fn creating_the_island_does_not_hide_the_app() {
+        let code = include_str!("island.rs");
+        let builder = &code[code.find("PanelBuilder::<").unwrap()..code.find(".build()?").unwrap()];
+        assert!(!builder.contains(".no_activate("));
     }
 
     #[test]
