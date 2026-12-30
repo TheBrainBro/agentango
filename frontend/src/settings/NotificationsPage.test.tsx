@@ -79,6 +79,16 @@ describe('Notification settings', () => {
   it('offers the desktop switch only in the desktop app', () => {
     setup();
     expect(screen.queryByRole('switch', { name: /Desktop notifications/ })).toBeNull();
+    expect(screen.queryByRole('switch', { name: /Agentango Island/ })).toBeNull();
+  });
+
+  it('turns Agentango Island on in the desktop app', () => {
+    vi.mocked(inDesktopApp).mockReturnValue(true);
+    const onChange = setup();
+    expect(screen.getByRole('switch', { name: /Agentango Island/ })).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(screen.getByRole('switch', { name: /Agentango Island/ }));
+
+    expect(onChange).toHaveBeenCalledWith({ ...defaultPreferences, island: true });
   });
 
   it('turns desktop notifications off in the desktop app', () => {
