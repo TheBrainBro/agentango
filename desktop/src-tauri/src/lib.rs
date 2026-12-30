@@ -17,6 +17,7 @@
 mod attention;
 mod backend;
 mod island;
+mod notch;
 
 use std::path::PathBuf;
 use std::process::Child;
@@ -103,9 +104,6 @@ pub fn run() {
                 api.prevent_close();
                 let _ = window.hide();
             }
-            WindowEvent::Focused(false) if window.label() == island::LABEL => {
-                island::lost_focus(window.app_handle());
-            }
             _ => {}
         })
         .build(tauri::generate_context!())
@@ -182,15 +180,16 @@ fn set_island(app: AppHandle, state: Option<serde_json::Value>) {
     island::set(&app, state);
 }
 
-/// The page of the island loads and asks for the state.
+/// The page of the island loads and asks for the state and its shape around the notch.
 #[tauri::command]
-fn island_ready(app: AppHandle) -> Option<serde_json::Value> {
+fn island_ready(app: AppHandle) -> serde_json::Value {
     island::ready(&app)
 }
 
+/// The page of the island says how tall it is when open.
 #[tauri::command]
-fn island_resize(app: AppHandle, expanded: bool, height: f64) {
-    island::resize(&app, expanded, height);
+fn island_resize(app: AppHandle, height: f64) {
+    island::content(&app, height);
 }
 
 #[tauri::command]

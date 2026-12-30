@@ -4,14 +4,21 @@ import { listen } from '@tauri-apps/api/event';
 import type { IslandState } from '../desktop/island';
 import type { MenuBarChoice } from '../desktop/menuBar';
 
+/** At rest it only covers the notch; with wings, an agent needs the user; open, the cursor is on it. */
+export type IslandMode = 'rest' | 'wings' | 'open';
+
+/** How the island sits around the notch: its height, and the width in the middle that the notch, or
+ * the tab in its place, covers. */
+export type IslandShape = { mode: IslandMode; bar: number; gap: number };
+
 /** What the island asks of the desktop app, apart so the tests can replace it. */
 export type IslandBridge = {
-  /** The last state that the main window sent, if it sent one. */
-  ready: () => Promise<IslandState | null>;
+  /** The last state that the main window sent, and the current shape. */
+  ready: () => Promise<{ state: IslandState | null; shape: IslandShape | null }>;
   onState: (handler: (state: IslandState) => void) => () => void;
-  /** The user clicked elsewhere. */
-  onCollapse: (handler: () => void) => () => void;
-  resize: (expanded: boolean, height: number) => void;
+  onShape: (handler: (shape: IslandShape) => void) => () => void;
+  /** How tall the island is when open. */
+  resize: (height: number) => void;
   /** Shows the main window, on the chosen agent if there is one. */
   open: (choice: MenuBarChoice | null) => void;
 };
@@ -22,9 +29,9 @@ function subscribe<T>(event: string, handler: (payload: T) => void): () => void 
 }
 
 export const desktopBridge: IslandBridge = {
-  ready: () => invoke<IslandState | null>('island_ready'),
+  ready: () => invoke('island_ready'),
   onState: (handler) => subscribe('island-state', handler),
-  onCollapse: (handler) => subscribe('island-collapse', () => handler()),
-  resize: (expanded, height) => { void invoke('island_resize', { expanded, height }).catch(() => undefined); },
+  onShape: (handler) => subscribe('island-shape', handler),
+  resize: (height) => { void invoke('island_resize', { height }).catch(() => undefined); },
   open: (choice) => { void invoke('island_open', { choice }).catch(() => undefined); },
 };

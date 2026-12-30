@@ -1,5 +1,8 @@
-//! Agentango Island: a small panel at the top center of the main display, over other apps, with how
-//! many agents work and need the user. It opens into the list of those agents.
+//! Agentango Island lives in the notch. At rest it has the size of the notch, black on black, and
+//! shows nothing. When an agent needs the user, it grows two small wings at the sides of the notch.
+//! When the cursor reaches it, it opens downwards into the list of the agents that work or need the
+//! user, and it closes when the cursor leaves. On a screen without a notch, the same happens with a
+//! small tab at the top center of the screen with the menu bar.
 //!
 //! It is a macOS panel that does not activate the app: clicking it leaves the user in the app they
 //! were in. Its page (`island.html`) comes from the backend, like the interface, and never talks to
@@ -7,33 +10,39 @@
 //! that state, which the main window sends only while the island is on, the panel does not exist.
 
 use std::sync::Mutex;
+use std::thread;
+use std::time::Duration;
 
-use serde_json::Value;
-use tauri::{
-    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Position, Size, WebviewUrl,
-};
+use serde::Serialize;
+use serde_json::{json, Value};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl};
 use tauri_nspanel::{
     tauri_panel, CollectionBehavior, ManagerExt, PanelBuilder, PanelLevel, StyleMask,
 };
 
 use crate::attention::Choice;
+use crate::notch;
 
 pub const LABEL: &str = "island";
 
-const COLLAPSED: (f64, f64) = (280.0, 40.0);
-const EXPANDED_WIDTH: f64 = 360.0;
-const MAX_HEIGHT: f64 = 480.0;
-/// Below the menu bar.
-const MARGIN: f64 = 8.0;
-const COLLAPSED_RADIUS: f64 = 20.0;
-const EXPANDED_RADIUS: f64 = 18.0;
-/// The color of the page, so the panel never flashes white while it loads.
-const BACKGROUND: (u8, u8, u8) = (0x0d, 0x0a, 0x12);
+/// The tab that stands for the notch on a screen without one.
+const TAB_WIDTH: f64 = 190.0;
+/// Each wing, at the sides of the notch, while an agent needs the user.
+const WING: f64 = 52.0;
+const OPEN_WIDTH: f64 = 380.0;
+const MAX_HEIGHT: f64 = 520.0;
+const RADIUS: f64 = 10.0;
+const WINGS_RADIUS: f64 = 14.0;
+const OPEN_RADIUS: f64 = 22.0;
+/// The cursor may leave for a moment, for example along the edge, without closing it.
+const CLOSE_AFTER: Duration = Duration::from_millis(250);
+/// Black like the notch, so the panel never flashes while it loads.
+const BACKGROUND: (u8, u8, u8) = (0, 0, 0);
 
 tauri_panel! {
     panel!(IslandPanel {
         config: {
-            // It takes clicks without activating the app, and knows when the user clicks elsewhere.
+            // It takes clicks without activating the app.
             can_become_key_window: true,
             can_become_main_window: false,
             is_floating_panel: true
@@ -41,20 +50,43 @@ tauri_panel! {
     })
 }
 
-/// The last state that the main window sent, for the page when it loads.
 #[derive(Default)]
 pub struct Island {
+    /// The last state that the main window sent, for the page when it loads.
     state: Mutex<Option<Value>>,
     /// It could not open: it does not try again until the user turns it off and on.
     failed: Mutex<bool>,
+    view: Mutex<View>,
 }
 
-/// The work area of a display, in logical points: the screen without the menu bar and the Dock.
+#[derive(Default)]
+struct View {
+    open: bool,
+    /// The height of everything the page shows when open.
+    content: f64,
+    /// Each entry and exit of the cursor, so a late close does not undo a new entry.
+    hovers: u64,
+}
+
+/// Where the island goes, in AppKit coordinates: points, from the bottom left of the main screen.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Area {
-    pub x: f64,
-    pub y: f64,
+pub struct Layout {
+    pub left: f64,
     pub width: f64,
+    /// The top edge of the screen.
+    pub top: f64,
+    /// The width of the notch, if the screen has one.
+    pub notch: Option<f64>,
+    /// The height of the notch, or of the menu bar.
+    pub bar: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    Rest,
+    Wings,
+    Open,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -66,33 +98,52 @@ pub struct Frame {
     pub radius: f64,
 }
 
-/// Where the island goes: centered, just below the menu bar. Open, it is as tall as its list, up to
-/// a limit after which the list scrolls.
-pub fn frame(area: Area, expanded: bool, content_height: f64) -> Frame {
-    let (width, height, radius) = if expanded {
-        let height = content_height.clamp(COLLAPSED.1, MAX_HEIGHT);
-        (EXPANDED_WIDTH, height, EXPANDED_RADIUS)
-    } else {
-        (COLLAPSED.0, COLLAPSED.1, COLLAPSED_RADIUS)
+impl Layout {
+    /// The notch, or the tab in its place.
+    fn gap(&self) -> f64 {
+        self.notch.unwrap_or(TAB_WIDTH)
+    }
+}
+
+/// The panel hangs from the top edge, centered on the notch.
+pub fn frame(layout: Layout, mode: Mode, content: f64) -> Frame {
+    let gap = layout.gap();
+    let (width, height, radius) = match mode {
+        Mode::Rest => (gap, layout.bar, RADIUS),
+        Mode::Wings => (gap + 2.0 * WING, layout.bar, WINGS_RADIUS),
+        Mode::Open => (
+            OPEN_WIDTH.max(gap + 2.0 * WING),
+            content.clamp(layout.bar, MAX_HEIGHT),
+            OPEN_RADIUS,
+        ),
     };
     Frame {
-        x: (area.x + (area.width - width) / 2.0).round(),
-        y: area.y + MARGIN,
+        x: (layout.left + (layout.width - width) / 2.0).round(),
+        y: layout.top - height,
         width,
         height,
         radius,
     }
 }
 
-fn main_display(app: &AppHandle) -> Option<Area> {
-    let monitor = app.primary_monitor().ok()??;
-    let scale = monitor.scale_factor();
-    let work = monitor.work_area();
-    Some(Area {
-        x: f64::from(work.position.x) / scale,
-        y: f64::from(work.position.y) / scale,
-        width: f64::from(work.size.width) / scale,
-    })
+/// Open while the cursor is on it; at rest, with wings while an agent needs the user.
+fn mode(open: bool, state: Option<&Value>) -> Mode {
+    let waiting = state
+        .and_then(|state| state.get("needYou"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    if open {
+        Mode::Open
+    } else if waiting > 0 {
+        Mode::Wings
+    } else {
+        Mode::Rest
+    }
+}
+
+/// What the page needs to draw itself around the notch.
+fn shape(layout: Layout, mode: Mode) -> Value {
+    json!({ "mode": mode, "bar": layout.bar, "gap": layout.gap() })
 }
 
 /// The main window turns the island on with its state, updates it, or turns it off with nothing.
@@ -115,6 +166,8 @@ pub fn set(app: &AppHandle, state: Option<Value>) {
                 return;
             }
             let _ = handle.emit_to(LABEL, "island-state", state);
+            // Wings come and go with the agents that need the user.
+            place(&handle);
         }
         None => {
             *handle.state::<Island>().failed.lock().unwrap() = false;
@@ -123,46 +176,97 @@ pub fn set(app: &AppHandle, state: Option<Value>) {
     });
 }
 
-pub fn ready(app: &AppHandle) -> Option<Value> {
-    app.state::<Island>().state.lock().unwrap().clone()
+/// The page loads and asks for the state and its shape.
+pub fn ready(app: &AppHandle) -> Value {
+    let island = app.state::<Island>();
+    let state = island.state.lock().unwrap().clone();
+    let open = island.view.lock().unwrap().open;
+    let mode = mode(open, state.as_ref());
+    let shape = MainThreadMarker::new()
+        .and_then(notch::layout)
+        .map(|layout| shape(layout, mode));
+    json!({ "state": state, "shape": shape })
 }
 
-pub fn resize(app: &AppHandle, expanded: bool, content_height: f64) {
+/// The page says how tall it is when open.
+pub fn content(app: &AppHandle, height: f64) {
+    let island = app.state::<Island>();
+    let mut view = island.view.lock().unwrap();
+    if (view.content - height).abs() < 0.5 {
+        return;
+    }
+    view.content = height;
+    let open = view.open;
+    drop(view);
+    if open {
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || place(&handle));
+    }
+}
+
+/// The cursor enters or leaves the panel. Leaving closes it after a moment, unless it came back.
+pub fn hover(app: &AppHandle, inside: bool) {
+    let island = app.state::<Island>();
+    let hovers = {
+        let mut view = island.view.lock().unwrap();
+        view.hovers += 1;
+        view.hovers
+    };
+    if inside {
+        show_open(app, true);
+        return;
+    }
     let handle = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        let (Some(area), Some(window)) = (main_display(&handle), handle.get_webview_window(LABEL))
-        else {
-            return;
-        };
-        let frame = frame(area, expanded, content_height);
-        let _ = window.set_size(Size::Logical(LogicalSize::new(frame.width, frame.height)));
-        let _ = window.set_position(Position::Logical(LogicalPosition::new(frame.x, frame.y)));
-        if let Ok(panel) = handle.get_webview_panel(LABEL) {
-            panel.set_corner_radius(frame.radius);
+    thread::spawn(move || {
+        thread::sleep(CLOSE_AFTER);
+        if handle.state::<Island>().view.lock().unwrap().hovers == hovers {
+            show_open(&handle, false);
         }
     });
 }
 
+fn show_open(app: &AppHandle, open: bool) {
+    {
+        let island = app.state::<Island>();
+        let mut view = island.view.lock().unwrap();
+        if view.open == open {
+            return;
+        }
+        view.open = open;
+    }
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || place(&handle));
+}
+
+/// Moves the panel to the frame of its mode, with the animation of macOS, and tells the page.
+fn place(app: &AppHandle) {
+    let (Some(mtm), Ok(panel)) = (MainThreadMarker::new(), app.get_webview_panel(LABEL)) else {
+        return;
+    };
+    let Some(layout) = notch::layout(mtm) else {
+        return;
+    };
+    let island = app.state::<Island>();
+    let (open, content) = {
+        let view = island.view.lock().unwrap();
+        (view.open, view.content)
+    };
+    let mode = mode(open, island.state.lock().unwrap().as_ref());
+    notch::apply(panel.as_panel(), frame(layout, mode, content), true);
+    let _ = app.emit_to(LABEL, "island-shape", shape(layout, mode));
+}
+
 /// Shows the main window and, when the user chose an agent, opens it there.
 pub fn open(app: &AppHandle, choice: Option<Choice>) {
+    show_open(app, false);
     crate::show(app);
     if let Some(choice) = choice {
         let _ = app.emit_to("main", "open-agent", choice);
     }
 }
 
-/// The user clicked outside the island: it closes its list.
-pub fn lost_focus(app: &AppHandle) {
-    let _ = app.emit_to(LABEL, "island-collapse", ());
-}
-
 fn create(app: &AppHandle) -> tauri::Result<()> {
-    let area = main_display(app).unwrap_or(Area {
-        x: 0.0,
-        y: 25.0,
-        width: 1440.0,
-    });
-    let frame = frame(area, false, 0.0);
+    let mtm = MainThreadMarker::new().ok_or(tauri::Error::FailedToReceiveMessage)?;
     let url = format!("{}/island.html", crate::backend::url())
         .parse()
         .map_err(|_| tauri::Error::InvalidWebviewUrl("island.html"))?;
@@ -170,9 +274,8 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
     let panel = PanelBuilder::<_, IslandPanel>::new(app, LABEL)
         .url(WebviewUrl::External(url))
         .title("Agentango Island")
-        .size(Size::Logical(LogicalSize::new(frame.width, frame.height)))
-        .position(Position::Logical(LogicalPosition::new(frame.x, frame.y)))
-        .level(PanelLevel::Floating)
+        // Over the menu bar, where the notch is.
+        .level(PanelLevel::Status)
         // The window is created without its frame: AppKit refuses to remove the title bar of a live
         // window, and the plugin then closes it. Clicks on the panel never activate the app.
         .add_style_mask(StyleMask::empty().nonactivating_panel())
@@ -184,8 +287,9 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
                 .ignores_cycle(),
         )
         .hides_on_deactivate(false)
-        .has_shadow(true)
-        .corner_radius(frame.radius)
+        .has_shadow(false)
+        // Clear outside its rounded corners.
+        .transparent(true)
         .with_window(move |window| {
             window
                 .decorations(false)
@@ -194,13 +298,24 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
                 .resizable(false)
         })
         .build()?;
+    let native = panel.as_panel();
     // Hiding the app, with Command-H, leaves the island on screen.
-    panel.as_panel().setCanHide(false);
+    native.setCanHide(false);
+    if let Some(layout) = notch::layout(mtm) {
+        let state = app.state::<Island>().state.lock().unwrap().clone();
+        notch::apply(
+            native,
+            frame(layout, mode(false, state.as_ref()), 0.0),
+            false,
+        );
+    }
+    notch::track(app, native, mtm);
     panel.show();
     Ok(())
 }
 
 fn close(app: &AppHandle) {
+    *app.state::<Island>().view.lock().unwrap() = View::default();
     // The plugin keeps its panels until told: otherwise turning the island on again would find the
     // old one, without a window.
     app.remove_webview_panel(LABEL);
@@ -213,32 +328,68 @@ fn close(app: &AppHandle) {
 mod tests {
     use super::*;
 
-    const AREA: Area = Area {
-        x: 0.0,
-        y: 33.0,
+    /// A MacBook Pro 14": a notch 185 points wide and 32 tall.
+    const NOTCHED: Layout = Layout {
+        left: 0.0,
         width: 1512.0,
+        top: 982.0,
+        notch: Some(185.0),
+        bar: 32.0,
     };
 
     #[test]
-    fn the_island_is_centered_below_the_menu_bar() {
+    fn at_rest_it_covers_the_notch_exactly() {
         assert_eq!(
-            frame(AREA, false, 0.0),
+            frame(NOTCHED, Mode::Rest, 0.0),
             Frame {
-                x: 616.0,
-                y: 41.0,
-                width: 280.0,
-                height: 40.0,
-                radius: 20.0
+                x: 664.0,
+                y: 950.0,
+                width: 185.0,
+                height: 32.0,
+                radius: 10.0
             }
         );
     }
 
     #[test]
-    fn open_it_is_as_tall_as_its_list_up_to_a_limit() {
-        let open = frame(AREA, true, 212.4);
-        assert_eq!((open.x, open.width, open.height), (576.0, 360.0, 212.4));
-        assert_eq!(frame(AREA, true, 2000.0).height, 480.0);
-        assert_eq!(frame(AREA, true, 0.0).height, 40.0);
+    fn wings_grow_at_both_sides_of_the_notch() {
+        let wings = frame(NOTCHED, Mode::Wings, 0.0);
+        assert_eq!((wings.x, wings.width, wings.height), (612.0, 289.0, 32.0));
+    }
+
+    #[test]
+    fn open_it_hangs_from_the_top_as_tall_as_its_list_up_to_a_limit() {
+        let open = frame(NOTCHED, Mode::Open, 212.0);
+        assert_eq!((open.x, open.width, open.height), (566.0, 380.0, 212.0));
+        assert_eq!(open.y + open.height, NOTCHED.top);
+        assert_eq!(frame(NOTCHED, Mode::Open, 2000.0).height, 520.0);
+        assert_eq!(frame(NOTCHED, Mode::Open, 0.0).height, 32.0);
+    }
+
+    #[test]
+    fn without_a_notch_a_tab_takes_its_place() {
+        let screen = Layout {
+            left: -1920.0,
+            width: 1920.0,
+            top: 1080.0,
+            notch: None,
+            bar: 24.0,
+        };
+        let rest = frame(screen, Mode::Rest, 0.0);
+        assert_eq!(
+            (rest.x, rest.y, rest.width, rest.height),
+            (-1055.0, 1056.0, 190.0, 24.0)
+        );
+    }
+
+    #[test]
+    fn it_opens_with_the_cursor_and_shows_wings_while_an_agent_needs_the_user() {
+        let waiting = json!({ "needYou": 2 });
+        let quiet = json!({ "needYou": 0, "working": 3 });
+        assert_eq!(mode(true, Some(&quiet)), Mode::Open);
+        assert_eq!(mode(false, Some(&waiting)), Mode::Wings);
+        assert_eq!(mode(false, Some(&quiet)), Mode::Rest);
+        assert_eq!(mode(false, None), Mode::Rest);
     }
 
     /// `no_activate` makes the app prohibited while the panel is created, and macOS then hides the
@@ -252,15 +403,5 @@ mod tests {
         // Replacing the style mask of the live window fails and closes it.
         assert!(!builder.contains(".style_mask("));
         assert!(builder.contains(".decorations(false)"));
-    }
-
-    #[test]
-    fn it_follows_a_display_that_does_not_start_at_zero() {
-        let area = Area {
-            x: 1512.0,
-            y: 25.0,
-            width: 1920.0,
-        };
-        assert_eq!(frame(area, false, 0.0).x, 2332.0);
     }
 }

@@ -1,68 +1,79 @@
 import { LayoutGrid } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { AgentFace } from '../agents/AgentFace';
 import { ProviderLogo } from '../agents/ProviderLogo';
 import head from '../brand/head.webp';
 import type { IslandState } from '../desktop/island';
-import type { IslandBridge } from './bridge';
+import type { IslandBridge, IslandShape } from './bridge';
 
 const empty: IslandState = { working: 0, needYou: 0, projects: [] };
+/** Until the app says where the notch is. */
+const noShape: IslandShape = { mode: 'rest', bar: 32, gap: 185 };
 
-/** Agentango Island: a pill with how many agents work and need the user, which opens into the list of
- * those agents. Choosing one opens it in the main window. */
+/** Agentango Island, around the notch. The app decides its mode and size: at rest it shows nothing,
+ * with wings it says how many agents need the user, and open it lists the agents that work or need
+ * the user. Choosing one opens it in the main window. */
 export function Island({ bridge }: { bridge: IslandBridge }) {
   const [state, setState] = useState<IslandState>(empty);
-  const [expanded, setExpanded] = useState(false);
+  const [shape, setShape] = useState<IslandShape>(noShape);
   const content = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
-    const stopState = bridge.onState((next) => setState(next));
-    const stopCollapse = bridge.onCollapse(() => setExpanded(false));
-    void bridge.ready().then((first) => { if (active && first) setState(first); }).catch(() => undefined);
+    const stopState = bridge.onState(setState);
+    const stopShape = bridge.onShape(setShape);
+    void bridge.ready().then((first) => {
+      if (!active) return;
+      if (first.state) setState(first.state);
+      if (first.shape) setShape(first.shape);
+    }).catch(() => undefined);
     return () => {
       active = false;
       stopState();
-      stopCollapse();
+      stopShape();
     };
   }, [bridge]);
 
-  // The window takes the size of what it shows, also when the list changes while open.
+  // The app opens the island to the height of everything it shows, also when the list changes.
   useLayoutEffect(() => {
     const element = content.current;
     if (!element) return;
-    const report = () => bridge.resize(expanded, Math.ceil(element.scrollHeight));
+    const report = () => bridge.resize(Math.ceil(element.getBoundingClientRect().height));
     report();
-    if (!expanded || typeof ResizeObserver === 'undefined') return;
+    if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(report);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [bridge, expanded]);
+  }, [bridge]);
 
-  const agents = state.projects.reduce((total, project) => total + project.agents.length, 0);
-  const open = (choice: Parameters<IslandBridge['open']>[0]) => {
-    setExpanded(false);
-    bridge.open(choice);
-  };
+  const summary = [
+    state.working > 0 && `${state.working} working`,
+    state.needYou > 0 && `${state.needYou} ${state.needYou === 1 ? 'needs' : 'need'} you`,
+  ].filter(Boolean).join(' · ');
+  const style = { '--bar': `${shape.bar}px`, '--gap': `${shape.gap}px` } as CSSProperties;
+  const open = shape.mode === 'open';
 
   return (
-    <div ref={content} className={`island ${expanded ? 'is-expanded' : 'is-collapsed'}${state.needYou > 0 ? ' needs-you' : ''}`}>
-      <button type="button" className="island-pill" aria-expanded={expanded} aria-label={expanded ? 'Close Agentango Island' : 'Open Agentango Island'} onClick={() => setExpanded((current) => !current)}>
-        <img src={head} width={21} height={16} alt="" />
-        <span className="island-count is-working"><i />{state.working} working</span>
-        <span className="island-count is-waiting"><i />{state.needYou} {state.needYou === 1 ? 'needs' : 'need'} you</span>
-      </button>
-      {expanded && (
-        <div className="island-panel">
-          {agents === 0 && <p className="island-empty">No agent works or needs you now.</p>}
+    <div className={`island is-${shape.mode}`} style={style}>
+      <div ref={content} className="island-content">
+        <div className="island-bar" aria-hidden={shape.mode === 'rest'}>
+          <span className="island-wing is-left"><img src={head} width={21} height={16} alt="Agentango" /></span>
+          <span className="island-notch" />
+          <span className="island-wing is-right">
+            {state.needYou > 0 && <span className="island-count is-waiting" aria-label={`${state.needYou} ${state.needYou === 1 ? 'needs' : 'need'} you`}><i />{state.needYou}</span>}
+            {state.needYou === 0 && state.working > 0 && <span className="island-count is-working" aria-label={`${state.working} working`}><i />{state.working}</span>}
+          </span>
+        </div>
+        <div className="island-panel" aria-hidden={!open} inert={!open}>
+          {summary ? <p className="island-summary">{summary}</p> : <p className="island-empty">No agent works or needs you now.</p>}
           {state.projects.map((project) => (
             <section key={project.name} aria-label={project.name}>
               <h2>{project.name}</h2>
               <ul>
                 {project.agents.map((agent) => (
                   <li key={agent.agentId}>
-                    <button type="button" className="island-agent" onClick={() => open({ agentId: agent.agentId, actionId: agent.actionId })}>
+                    <button type="button" className="island-agent" onClick={() => bridge.open({ agentId: agent.agentId, actionId: agent.actionId })}>
                       <AgentFace seed={agent.agentId} status={agent.status} />
                       <span className="island-agent-text">
                         <strong>{agent.name}</strong>
@@ -75,9 +86,9 @@ export function Island({ bridge }: { bridge: IslandBridge }) {
               </ul>
             </section>
           ))}
-          <button type="button" className="island-open" onClick={() => open(null)}><LayoutGrid size={15} />Open Agentango</button>
+          <button type="button" className="island-open" onClick={() => bridge.open(null)}><LayoutGrid size={15} />Open Agentango</button>
         </div>
-      )}
+      </div>
     </div>
   );
 }
