@@ -65,15 +65,15 @@ describe('Island', () => {
     expect(bridge.resize).toHaveBeenCalledWith(32);
   });
 
-  it('shows only the counts that are not zero', async () => {
+  it('shows the counts only in the bar, and only those that are not zero', async () => {
     const { handlers } = await setup();
-    expect(screen.getByText('1 working · 1 needs you')).toBeInTheDocument();
     expect(screen.getByLabelText('1 needs you')).toBeInTheDocument();
+    expect(screen.getByLabelText('1 working')).toHaveClass('is-extra');
+    expect(screen.queryByText(/working/)).toBeNull();
 
     act(() => handlers.state?.({ ...state, working: 3, needYou: 0 }));
-    expect(screen.getByText('3 working')).toBeInTheDocument();
-    expect(screen.queryByText(/need you|needs you/)).toBeNull();
-    expect(screen.getByLabelText('3 working')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/need you|needs you/)).toBeNull();
+    expect(screen.getByLabelText('3 working')).not.toHaveClass('is-extra');
   });
 
   it('says when no agent works or needs the user, without zeros', async () => {
