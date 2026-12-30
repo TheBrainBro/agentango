@@ -42,8 +42,9 @@ on links to other sites and opens them in the default browser (`frontend/src/des
 and the sign-in with BrainBro opens there too. Other requests for a new window (`window.open`, the
 context menu) also open in the default browser when they are `http`, `https` or `mailto`; the
 webview ignores any other. Only the interface at that address may call the app, and only to send
-notifications, to open `http`, `https` and `mailto` addresses and to update the menu bar icon
-(`desktop/src-tauri/capabilities/`). The commands of the app are listed in `build.rs`, so even its
+notifications, to open `http`, `https` and `mailto` addresses, to update the menu bar icon and to
+turn the island on, off and up to date (`desktop/src-tauri/capabilities/`). The island may only ask
+for its state, size itself and open the main window. The commands of the app are listed in `build.rs`, so even its
 own page needs a capability to call one.
 
 Agents never inherit `AGENTANGO_DATA_DIR` or `AGENTANGO_PORT`, so an agent that runs `make dev` in
@@ -571,6 +572,21 @@ menu lists them by project, each once with its most urgent item, and choosing on
 Inbox does, in its project. `desktop/menuBar.ts` sends the list to the app (`set_attention`) only
 when it changes, and the app answers a choice with the `open-agent` event. Do not disturb and the
 notification preferences do not hide the count. When the backend stops, the app empties the list.
+
+Agentango Island is off until the user turns it on in Settings, Notifications (*Show Agentango
+Island*, stored with the notification preferences). While it is on, `desktop/island.ts` sends its
+state to the app (`set_island`) only when it changes: how many agents work and need the user, and
+those agents by project, the ones that need the user first. Idle agents stay out. Turning it off
+sends nothing, and the app closes the window. The island is a macOS panel (`tauri-nspanel`) that does
+not activate the app, on every desktop, centered just below the menu bar of the main display
+(`desktop/src-tauri/src/island.rs`). Its page, `island.html` with `src/island/`, comes from the
+backend as its own small bundle and never talks to the backend: it asks the app for the last state
+(`island_ready`), follows `island-state`, tells the app its size (`island_resize`) and opens the
+main window on an agent (`island_open`), as the menu bar does. An agent without an item opens its
+conversation. Clicking elsewhere closes its list. When the backend stops, the app closes it, and the
+interface opens it again when it loads. Nothing in it moves while nothing changes: the faces are
+still, and only opening plays an animation. Notch placement, other displays, fullscreen apps and
+answering from the island are #231.
 
 `notifications/preferences.ts` decides which items alert: the user turns each kind on or off in Settings
 (approvals and questions together, blockers, handoffs, errors), chooses one of the sounds made in

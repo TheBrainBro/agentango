@@ -49,6 +49,7 @@ import {
 import { CoordinationDialog } from './coordination/CoordinationDialog';
 import { keepBackspaceFromGoingBack } from './keyboard/backspace';
 import { openLinksInBrowser } from './desktop/links';
+import { useIsland } from './desktop/island';
 import { useMenuBar } from './desktop/menuBar';
 import { inDesktopApp } from './notifications/desktop';
 import { applyItemEvent, involves, cycleState, itemEdges, itemsOfRelationship, mergeItem, parseArtifacts, relationshipEdges, showItemAction, takeBackItemAction } from './coordination/items';
@@ -405,9 +406,18 @@ function App() {
       // The agent may belong to a project that the list does not show now.
       const agentProject = nodes.find((node) => node.id === agentId)?.data.project;
       if (agentProject) setProject((current) => current === ALL_PROJECTS || current === agentProject ? current : agentProject);
-      openInboxItem(agentId, actionId);
+      if (actionId) {
+        openInboxItem(agentId, actionId);
+        return;
+      }
+      // From the island, an agent that works: its conversation.
+      setSelected(agentId);
+      setSelectedAction(null);
+      setView('Focus');
+      setInspectorOpen(false);
     },
   });
+  useIsland(notifications.island, nodes, inboxItems, projects, localLoaded);
 
   const addAgent = (draft: AgentDraft) => {
     const bootstrap = localBootstraps.find((item) => item.project.name === draft.project);

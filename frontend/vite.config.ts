@@ -10,6 +10,12 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(packageJson.version),
   },
+  build: {
+    rolldownOptions: {
+      // Agentango Island, in the desktop app, loads only its own small page.
+      input: { main: 'index.html', island: 'island.html' },
+    },
+  },
   server: {
     host: '127.0.0.1',
     // The backend only accepts this origin, so fail instead of moving to another port.

@@ -11,10 +11,12 @@
 //! webview would otherwise ignore them.
 //!
 //! The menu bar icon shows how many agents need the user, and its menu lists them. The interface
-//! sends that list when it changes (`set_attention`).
+//! sends that list when it changes (`set_attention`). While the user has it on, Agentango Island
+//! shows the agents at the top of the screen (`island`).
 
 mod attention;
 mod backend;
+mod island;
 
 use std::path::PathBuf;
 use std::process::Child;
@@ -76,9 +78,19 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_nspanel::init())
         .manage(Backend::default())
         .manage(MenuBar::default())
-        .invoke_handler(tauri::generate_handler![retry, page_shown, set_attention])
+        .manage(island::Island::default())
+        .invoke_handler(tauri::generate_handler![
+            retry,
+            page_shown,
+            set_attention,
+            set_island,
+            island_ready,
+            island_resize,
+            island_open
+        ])
         .setup(|app| {
             let window = create_main_window(app.handle())?;
             *app.state::<Backend>().home.lock().unwrap() = window.url().ok();
@@ -86,11 +98,15 @@ pub fn run() {
             start_in_background(app.handle().clone());
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
                 api.prevent_close();
                 let _ = window.hide();
             }
+            WindowEvent::Focused(false) if window.label() == island::LABEL => {
+                island::lost_focus(window.app_handle());
+            }
+            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("Agentango could not open its window");
@@ -159,6 +175,29 @@ fn menu_bar_menu(app: &AppHandle, entries: &[Entry]) -> tauri::Result<Menu<tauri
     Ok(menu)
 }
 
+/// The main window turns Agentango Island on with its state, keeps it up to date, and turns it off
+/// with nothing.
+#[tauri::command]
+fn set_island(app: AppHandle, state: Option<serde_json::Value>) {
+    island::set(&app, state);
+}
+
+/// The page of the island loads and asks for the state.
+#[tauri::command]
+fn island_ready(app: AppHandle) -> Option<serde_json::Value> {
+    island::ready(&app)
+}
+
+#[tauri::command]
+fn island_resize(app: AppHandle, expanded: bool, height: f64) {
+    island::resize(&app, expanded, height);
+}
+
+#[tauri::command]
+fn island_open(app: AppHandle, choice: Option<Choice>) {
+    island::open(&app, choice);
+}
+
 /// The interface sends who needs the user each time it changes.
 #[tauri::command]
 fn set_attention(app: AppHandle, projects: Attention) {
@@ -210,7 +249,7 @@ fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window("main")
 }
 
-fn show(app: &AppHandle) {
+pub(crate) fn show(app: &AppHandle) {
     if let Some(window) = main_window(app) {
         let _ = window.unminimize();
         let _ = window.show();
@@ -414,8 +453,9 @@ fn problem(app: &AppHandle, problem: &Problem) {
 
 /// Opens the page of the app with the problem in its fragment, which the page reads when it loads.
 fn show_problem(app: &AppHandle, window: &WebviewWindow, problem: &Problem) {
-    // Without the interface, nothing keeps the list up to date.
+    // Without the interface, nothing keeps the list or the island up to date.
     show_attention(app, &Attention::default());
+    island::set(app, None);
     let Some(home) = app.state::<Backend>().home.lock().unwrap().clone() else {
         return;
     };

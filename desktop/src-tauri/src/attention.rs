@@ -22,12 +22,13 @@ pub struct Agent {
     pub reason: String,
 }
 
-/// What choosing an agent sends back to the interface.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+/// What choosing an agent sends back to the interface. Without an item, the island opens the
+/// conversation of the agent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Choice {
     pub agent_id: String,
-    pub action_id: String,
+    pub action_id: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -56,7 +57,7 @@ pub fn entries(projects: &Attention) -> (Vec<Entry>, Vec<Choice>) {
             });
             choices.push(Choice {
                 agent_id: agent.agent_id.clone(),
-                action_id: agent.action_id.clone(),
+                action_id: Some(agent.action_id.clone()),
             });
         }
     }
@@ -133,7 +134,7 @@ mod tests {
             choices[2],
             Choice {
                 agent_id: "c".into(),
-                action_id: "action-c".into()
+                action_id: Some("action-c".into())
             }
         );
     }
@@ -161,7 +162,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(Choice {
                 agent_id: "a".into(),
-                action_id: "x".into()
+                action_id: Some("x".into())
             })
             .unwrap(),
             serde_json::json!({"agentId": "a", "actionId": "x"})

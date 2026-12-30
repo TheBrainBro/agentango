@@ -1,0 +1,65 @@
+/* Agentango Island. The window has the size and the rounded corners of the island, so the page
+   fills it. It is dark on any wallpaper and in both themes. Nothing moves while nothing changes:
+   it stays on screen all day. */
+
+* { box-sizing: border-box; }
+
+html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #0d0a12; }
+
+body {
+  color: #f4f1f8;
+  font: 13px/1.35 'Inter Variable', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+button { display: flex; align-items: center; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+button:focus-visible { outline: 2px solid #ff9424; outline-offset: -2px; }
+
+.island { display: flex; flex-direction: column; }
+
+.island-pill { gap: 14px; justify-content: center; width: 100%; height: 40px; flex: none; padding: 0 16px; border-radius: 20px; font-weight: 550; }
+.island-pill img { margin-right: auto; }
+.island-count { display: inline-flex; align-items: center; gap: 6px; color: #cfc8da; font-variant-numeric: tabular-nums; }
+.island-count i, .island-agent > i { width: 8px; height: 8px; flex: none; border-radius: 50%; }
+.is-working > i, i.is-working { background: #2fb886; }
+.is-waiting > i, i.is-waiting { background: #ff9d42; }
+.island:not(.needs-you) .island-count.is-waiting { color: #8d849a; }
+.island:not(.needs-you) .island-count.is-waiting i { background: #5d5568; }
+.island.is-collapsed .island-pill:hover { background: #1a1522; }
+
+.island-panel { display: flex; flex-direction: column; gap: 4px; padding: 4px 10px 10px; border-top: 1px solid #241d2e; }
+.island-empty { margin: 14px 6px 8px; color: #8d849a; }
+
+.island-panel section { padding-top: 6px; }
+.island-panel h2 { margin: 4px 6px; color: #8d849a; font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+.island-panel ul { margin: 0; padding: 0; list-style: none; }
+
+.island-agent { gap: 10px; width: 100%; padding: 6px; border-radius: 10px; text-align: left; }
+.island-agent:hover { background: #1a1522; }
+.island-agent-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.island-agent-text strong { font-weight: 600; }
+.island-agent-text small { display: flex; align-items: center; gap: 5px; overflow: hidden; color: #a59cb2; font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+.island-agent .provider-logo { width: 12px; height: 12px; flex: none; }
+
+.island-open { gap: 8px; justify-content: center; margin-top: 6px; padding: 9px; border-top: 1px solid #241d2e; border-radius: 0 0 10px 10px; color: #ff9424; font-weight: 550; }
+.island-open:hover { background: #1a1522; }
+
+/* The same robot as on the canvas, still: its eyes do not move here. */
+.agent-face { display: block; width: 30px; height: 30px; flex: none; overflow: visible; }
+.agent-face .face-signal { fill: #9990a4; }
+.agent-face.is-working .face-signal { fill: #2fb886; }
+.agent-face.is-blocked .face-signal { fill: #ff9d42; }
+.agent-face .face-eyes { fill: #f7f5fa; }
+.agent-face .face-pupil { fill: #10061f; }
+.agent-face .face-mouth { fill: none; stroke: #10061f; stroke-width: 1.6; stroke-linecap: round; opacity: .55; }
+
+/* Opening plays once. */
+@media (prefers-reduced-motion: no-preference) {
+  .island-panel { animation: island-open 180ms cubic-bezier(.2, .8, .2, 1); }
+}
+
+@keyframes island-open {
+  from { opacity: 0; transform: translateY(-6px); }
+}
