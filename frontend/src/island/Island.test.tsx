@@ -17,7 +17,7 @@ const state: IslandState = {
   }],
 };
 
-const shape = (mode: IslandShape['mode']): IslandShape => ({ mode, bar: 32, gap: 185 });
+const shape = (mode: IslandShape['mode']): IslandShape => ({ mode, bar: 32, gap: 185, width: 380, height: 212, radius: 22, openWidth: 380 });
 
 function fakeBridge(first: IslandState | null, firstShape: IslandShape) {
   const handlers: { state?: (state: IslandState) => void; shape?: (shape: IslandShape) => void } = {};
@@ -51,15 +51,18 @@ describe('Island', () => {
   });
 
   it('draws around the notch', async () => {
-    const { view } = await setup(state, { mode: 'open', bar: 38, gap: 200 });
+    const { view } = await setup(state, { mode: 'open', bar: 38, gap: 200, width: 400, height: 260, radius: 22, openWidth: 400 });
     const island = view.container.querySelector<HTMLElement>('.island')!;
     expect(island.style.getPropertyValue('--bar')).toBe('38px');
     expect(island.style.getPropertyValue('--gap')).toBe('200px');
+    expect(island.style.getPropertyValue('--width')).toBe('400px');
+    expect(island.style.getPropertyValue('--height')).toBe('260px');
+    expect(island.style.getPropertyValue('--radius')).toBe('22px');
   });
 
-  it('tells the app how tall it is when open', async () => {
+  it('tells the app how tall it is when open, with the notch row', async () => {
     const { bridge } = await setup();
-    expect(bridge.resize).toHaveBeenCalledWith(expect.any(Number));
+    expect(bridge.resize).toHaveBeenCalledWith(32);
   });
 
   it('shows only the counts that are not zero', async () => {
