@@ -1,13 +1,16 @@
 {
   "$schema": "../gen/schemas/remote-schema.json",
   "identifier": "interface",
-  "description": "The interface, served by the local backend, may only send notifications and open web and email links in the default browser.",
+  "description": "The interface, served by the local backend, may only send notifications, open web and email links in the default browser, and keep the menu bar icon up to date with who needs the user.",
   "windows": ["main"],
   "remote": {
     "urls": ["http://127.0.0.1:8765"]
   },
   "permissions": [
     "notification:default",
+    "allow-set-attention",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
     {
       "identifier": "opener:allow-open-url",
       "allow": [{ "url": "http://*" }, { "url": "https://*" }, { "url": "mailto:*" }]

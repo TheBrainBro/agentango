@@ -1,3 +1,8 @@
 fn main() {
-    tauri_build::build()
+    // With a manifest, every page needs a capability to call these commands: without one, Tauri lets
+    // any local page call them.
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
+        tauri_build::AppManifest::new().commands(&["retry", "page_shown", "set_attention"]),
+    ))
+    .expect("the desktop app could not be built");
 }

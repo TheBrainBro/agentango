@@ -119,6 +119,8 @@ app is built on your Mac and is not signed, which macOS allows for apps that wer
 - Closing the window keeps Agentango and the agents working. Open it again from the menu bar icon
   or the Dock. **Quit Agentango** in the menu bar icon stops the agents, as `Ctrl+C` does, unless
   the backend was started in a terminal.
+- The number next to the menu bar icon says how many agents wait for you, and its menu lists
+  them by project. Choose one to open what it waits for.
 - macOS shows a notification when an agent needs your approval, is blocked or stops with an
   error, and the window is not in front. The app asks for permission the first time it opens; to
   change it later, use System Settings, Notifications. To turn them off in Agentango only, use

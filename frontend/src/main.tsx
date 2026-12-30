@@ -49,6 +49,7 @@ import {
 import { CoordinationDialog } from './coordination/CoordinationDialog';
 import { keepBackspaceFromGoingBack } from './keyboard/backspace';
 import { openLinksInBrowser } from './desktop/links';
+import { useMenuBar } from './desktop/menuBar';
 import { inDesktopApp } from './notifications/desktop';
 import { applyItemEvent, involves, cycleState, itemEdges, itemsOfRelationship, mergeItem, parseArtifacts, relationshipEdges, showItemAction, takeBackItemAction } from './coordination/items';
 import { useWaiting, waitingFor } from './coordination/waiting';
@@ -379,6 +380,34 @@ function App() {
     setSelectedAction(null);
     setInspectorOpen(true);
   };
+
+  const openInboxItem = (agentId: string, actionId: string) => {
+    setSelected(agentId);
+    if (items.some((item) => item.id === actionId)) {
+      setSelectedAction(null);
+      dispatchInspector({ type: 'set-tab', agentId, tab: 'Handoff' });
+      setInspectorOpen(true);
+      return;
+    }
+    if (promotions.some((promotion) => promotionActionId(promotion) === actionId)) {
+      setSelectedAction(null);
+      dispatchInspector({ type: 'set-tab', agentId, tab: 'Promotions' });
+      setInspectorOpen(true);
+      return;
+    }
+    setSelectedAction(actionId);
+    setView('Focus');
+    setInspectorOpen(false);
+  };
+  useMenuBar(inboxItems, projects, {
+    loaded: localLoaded,
+    onOpen: ({ agentId, actionId }) => {
+      // The agent may belong to a project that the list does not show now.
+      const agentProject = nodes.find((node) => node.id === agentId)?.data.project;
+      if (agentProject) setProject((current) => current === ALL_PROJECTS || current === agentProject ? current : agentProject);
+      openInboxItem(agentId, actionId);
+    },
+  });
 
   const addAgent = (draft: AgentDraft) => {
     const bootstrap = localBootstraps.find((item) => item.project.name === draft.project);
@@ -1252,24 +1281,7 @@ function App() {
             coordination={items}
             promotions={promotions}
             projectName={project === ALL_PROJECTS ? null : projectLabels.get(project) ?? project}
-            onOpenItem={(agentId, actionId) => {
-              setSelected(agentId);
-              if (items.some((item) => item.id === actionId)) {
-                setSelectedAction(null);
-                dispatchInspector({ type: 'set-tab', agentId, tab: 'Handoff' });
-                setInspectorOpen(true);
-                return;
-              }
-              if (promotions.some((promotion) => promotionActionId(promotion) === actionId)) {
-                setSelectedAction(null);
-                dispatchInspector({ type: 'set-tab', agentId, tab: 'Promotions' });
-                setInspectorOpen(true);
-                return;
-              }
-              setSelectedAction(actionId);
-              setView('Focus');
-              setInspectorOpen(false);
-            }}
+            onOpenItem={openInboxItem}
             onOpenCanvas={() => setView('Canvas')}
             onShowAllProjects={() => setProject(ALL_PROJECTS)}
           />

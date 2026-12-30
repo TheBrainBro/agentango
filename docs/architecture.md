@@ -42,8 +42,9 @@ on links to other sites and opens them in the default browser (`frontend/src/des
 and the sign-in with BrainBro opens there too. Other requests for a new window (`window.open`, the
 context menu) also open in the default browser when they are `http`, `https` or `mailto`; the
 webview ignores any other. Only the interface at that address may call the app, and only to send
-notifications and to open `http`, `https` and `mailto` addresses
-(`desktop/src-tauri/capabilities/`).
+notifications, to open `http`, `https` and `mailto` addresses and to update the menu bar icon
+(`desktop/src-tauri/capabilities/`). The commands of the app are listed in `build.rs`, so even its
+own page needs a capability to call one.
 
 Agents never inherit `AGENTANGO_DATA_DIR` or `AGENTANGO_PORT`, so an agent that runs `make dev` in
 a worktree of Agentango uses its own database.
@@ -565,6 +566,11 @@ The number on Inbox counts the items of every project, whichever one is selected
 error, a blocker or something that an agent wants to send enters Inbox. Work ready for review is silent.
 In the desktop app, `notifications/useDesktopNotifications.ts` shows the same items as notifications
 of macOS while the window is not in front.
+The menu bar icon shows how many agents have something in Inbox, and nothing when none has. Its
+menu lists them by project, each once with its most urgent item, and choosing one opens that item as
+Inbox does, in its project. `desktop/menuBar.ts` sends the list to the app (`set_attention`) only
+when it changes, and the app answers a choice with the `open-agent` event. Do not disturb and the
+notification preferences do not hide the count. When the backend stops, the app empties the list.
 
 `notifications/preferences.ts` decides which items alert: the user turns each kind on or off in Settings
 (approvals and questions together, blockers, handoffs, errors), chooses one of the sounds made in

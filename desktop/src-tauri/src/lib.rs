@@ -9,7 +9,11 @@
 //!
 //! Links that ask for a new window, such as `target="_blank"`, open in the default browser: the
 //! webview would otherwise ignore them.
+//!
+//! The menu bar icon shows how many agents need the user, and its menu lists them. The interface
+//! sends that list when it changes (`set_attention`).
 
+mod attention;
 mod backend;
 
 use std::path::PathBuf;
@@ -18,12 +22,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::thread;
 
+use attention::{Attention, Choice, Entry};
 use backend::{Port, Start};
 use tauri::image::Image;
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Manager, RunEvent, Url, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{
+    AppHandle, Emitter, Manager, RunEvent, Url, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -36,6 +43,12 @@ struct Backend {
     quitting: AtomicBool,
     /// The page of the app, shown while the backend starts and when it has a problem.
     home: Mutex<Option<Url>>,
+}
+
+/// What each agent of the menu bar menu opens, by the position in its id.
+#[derive(Default)]
+struct MenuBar {
+    choices: Mutex<Vec<Choice>>,
 }
 
 /// What the page of the app shows when the backend cannot start or stops.
@@ -64,7 +77,8 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Backend::default())
-        .invoke_handler(tauri::generate_handler![retry, page_shown])
+        .manage(MenuBar::default())
+        .invoke_handler(tauri::generate_handler![retry, page_shown, set_attention])
         .setup(|app| {
             let window = create_main_window(app.handle())?;
             *app.state::<Backend>().home.lock().unwrap() = window.url().ok();
@@ -89,22 +103,79 @@ pub fn run() {
     });
 }
 
+const MENU_BAR_ICON: &str = "agentango";
+
 fn menu_bar_icon(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open Agentango", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Agentango", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &quit])?;
-    TrayIconBuilder::with_id("agentango")
+    TrayIconBuilder::with_id(MENU_BAR_ICON)
         // The monochrome head of the brand kit: macOS tints it for light and dark menu bars.
         .icon_templated(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
         .tooltip("Agentango")
-        .menu(&menu)
+        .menu(&menu_bar_menu(app, &[])?)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => show(app),
             "quit" => app.exit(0),
-            _ => {}
+            id => {
+                let state = app.state::<MenuBar>();
+                let choice = attention::position(id)
+                    .and_then(|position| state.choices.lock().unwrap().get(position).cloned());
+                if let Some(choice) = choice {
+                    show(app);
+                    let _ = app.emit_to("main", "open-agent", choice);
+                }
+            }
         })
         .build(app)?;
     Ok(())
+}
+
+/// The agents that need the user, by project, then the items that are always there.
+fn menu_bar_menu(app: &AppHandle, entries: &[Entry]) -> tauri::Result<Menu<tauri::Wry>> {
+    let menu = Menu::new(app)?;
+    for entry in entries {
+        match entry {
+            Entry::Project(name) => menu.append(&MenuItem::new(app, name, false, None::<&str>)?)?,
+            Entry::Agent { id, label } => {
+                menu.append(&MenuItem::with_id(app, id, label, true, None::<&str>)?)?
+            }
+        }
+    }
+    if !entries.is_empty() {
+        menu.append(&PredefinedMenuItem::separator(app)?)?;
+    }
+    menu.append(&MenuItem::with_id(
+        app,
+        "open",
+        "Open Agentango",
+        true,
+        None::<&str>,
+    )?)?;
+    menu.append(&MenuItem::with_id(
+        app,
+        "quit",
+        "Quit Agentango",
+        true,
+        None::<&str>,
+    )?)?;
+    Ok(menu)
+}
+
+/// The interface sends who needs the user each time it changes.
+#[tauri::command]
+fn set_attention(app: AppHandle, projects: Attention) {
+    show_attention(&app, &projects);
+}
+
+fn show_attention(app: &AppHandle, projects: &Attention) {
+    let Some(icon) = app.tray_by_id(MENU_BAR_ICON) else {
+        return;
+    };
+    let (entries, choices) = attention::entries(projects);
+    let Ok(menu) = menu_bar_menu(app, &entries) else {
+        return;
+    };
+    *app.state::<MenuBar>().choices.lock().unwrap() = choices;
+    let _ = icon.set_menu(Some(menu));
+    let _ = icon.set_title(attention::title(projects));
 }
 
 /// The window of `tauri.conf.json`, created here to hand links that ask for a new window to the
@@ -343,6 +414,8 @@ fn problem(app: &AppHandle, problem: &Problem) {
 
 /// Opens the page of the app with the problem in its fragment, which the page reads when it loads.
 fn show_problem(app: &AppHandle, window: &WebviewWindow, problem: &Problem) {
+    // Without the interface, nothing keeps the list up to date.
+    show_attention(app, &Attention::default());
     let Some(home) = app.state::<Backend>().home.lock().unwrap().clone() else {
         return;
     };
