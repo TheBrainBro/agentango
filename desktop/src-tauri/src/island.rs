@@ -4,6 +4,9 @@
 //! user, and it closes when the cursor leaves. On a screen without a notch, the same happens with a
 //! small tab at the top center of the screen with the menu bar.
 //!
+//! The page draws the island and animates it evenly from the center: the panel grows at once to
+//! hold it before and after a change, and shrinks to it when the animation ends.
+//!
 //! It is a macOS panel that does not activate the app: clicking it leaves the user in the app they
 //! were in. Its page (`island.html`) comes from the backend, like the interface, and never talks to
 //! the backend: the main window sends its state here (`set_island`), and this forwards it. Without
@@ -36,8 +39,8 @@ const WINGS_RADIUS: f64 = 14.0;
 const OPEN_RADIUS: f64 = 22.0;
 /// The cursor may leave for a moment, for example along the edge, without closing it.
 const CLOSE_AFTER: Duration = Duration::from_millis(250);
-/// Black like the notch, so the panel never flashes while it loads.
-const BACKGROUND: (u8, u8, u8) = (0, 0, 0);
+/// How long the page takes to grow or shrink the island: the panel shrinks after it.
+const ANIMATION: Duration = Duration::from_millis(280);
 
 tauri_panel! {
     panel!(IslandPanel {
@@ -66,6 +69,10 @@ struct View {
     content: f64,
     /// Each entry and exit of the cursor, so a late close does not undo a new entry.
     hovers: u64,
+    /// The frame of the panel, which can be larger than the island while it shrinks.
+    window: Option<Frame>,
+    /// Each new frame, so a late shrink does not undo a newer one.
+    places: u64,
 }
 
 /// Where the island goes, in AppKit coordinates: points, from the bottom left of the main screen.
@@ -141,9 +148,36 @@ fn mode(open: bool, state: Option<&Value>) -> Mode {
     }
 }
 
-/// What the page needs to draw itself around the notch.
-fn shape(layout: Layout, mode: Mode) -> Value {
-    json!({ "mode": mode, "bar": layout.bar, "gap": layout.gap() })
+/// What the page needs to draw the island around the notch: its size and corners, inside a panel
+/// that can be larger while it shrinks.
+fn shape(layout: Layout, mode: Mode, island: Frame) -> Value {
+    json!({
+        "mode": mode,
+        "bar": layout.bar,
+        "gap": layout.gap(),
+        "width": island.width,
+        "height": island.height,
+        "radius": island.radius,
+        "openWidth": frame(layout, Mode::Open, 0.0).width,
+    })
+}
+
+/// The panel holds the island before and after a change, so the page can animate between them: both
+/// hang from the top, centered.
+pub fn cover(before: Frame, after: Frame) -> Frame {
+    let wider = if before.width > after.width {
+        before
+    } else {
+        after
+    };
+    let height = before.height.max(after.height);
+    Frame {
+        x: wider.x,
+        y: after.y + after.height - height,
+        width: wider.width,
+        height,
+        radius: after.radius,
+    }
 }
 
 /// The main window turns the island on with its state, updates it, or turns it off with nothing.
@@ -180,11 +214,14 @@ pub fn set(app: &AppHandle, state: Option<Value>) {
 pub fn ready(app: &AppHandle) -> Value {
     let island = app.state::<Island>();
     let state = island.state.lock().unwrap().clone();
-    let open = island.view.lock().unwrap().open;
+    let (open, content) = {
+        let view = island.view.lock().unwrap();
+        (view.open, view.content)
+    };
     let mode = mode(open, state.as_ref());
     let shape = MainThreadMarker::new()
         .and_then(notch::layout)
-        .map(|layout| shape(layout, mode));
+        .map(|layout| shape(layout, mode, frame(layout, mode, content)));
     json!({ "state": state, "shape": shape })
 }
 
@@ -238,7 +275,8 @@ fn show_open(app: &AppHandle, open: bool) {
     let _ = app.run_on_main_thread(move || place(&handle));
 }
 
-/// Moves the panel to the frame of its mode, with the animation of macOS, and tells the page.
+/// Gives the island the frame of its mode. The panel grows at once to hold the island before and
+/// after, the page animates the island, evenly from the center, and then the panel shrinks to it.
 fn place(app: &AppHandle) {
     let (Some(mtm), Ok(panel)) = (MainThreadMarker::new(), app.get_webview_panel(LABEL)) else {
         return;
@@ -247,13 +285,40 @@ fn place(app: &AppHandle) {
         return;
     };
     let island = app.state::<Island>();
-    let (open, content) = {
+    let mode = {
         let view = island.view.lock().unwrap();
-        (view.open, view.content)
+        mode(view.open, island.state.lock().unwrap().as_ref())
     };
-    let mode = mode(open, island.state.lock().unwrap().as_ref());
-    notch::apply(panel.as_panel(), frame(layout, mode, content), true);
-    let _ = app.emit_to(LABEL, "island-shape", shape(layout, mode));
+    let (target, window, places) = {
+        let mut view = island.view.lock().unwrap();
+        let target = frame(layout, mode, view.content);
+        let window = view.window.map_or(target, |before| cover(before, target));
+        view.window = Some(window);
+        view.places += 1;
+        (target, window, view.places)
+    };
+    notch::apply(panel.as_panel(), window);
+    let _ = app.emit_to(LABEL, "island-shape", shape(layout, mode, target));
+    if window == target {
+        return;
+    }
+    let handle = app.clone();
+    thread::spawn(move || {
+        thread::sleep(ANIMATION);
+        let main = handle.clone();
+        let _ = handle.run_on_main_thread(move || {
+            let island = main.state::<Island>();
+            let mut view = island.view.lock().unwrap();
+            if view.places != places {
+                return;
+            }
+            view.window = Some(target);
+            drop(view);
+            if let Ok(panel) = main.get_webview_panel(LABEL) {
+                notch::apply(panel.as_panel(), target);
+            }
+        });
+    });
 }
 
 /// Shows the main window and, when the user chose an agent, opens it there.
@@ -270,7 +335,6 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
     let url = format!("{}/island.html", crate::backend::url())
         .parse()
         .map_err(|_| tauri::Error::InvalidWebviewUrl("island.html"))?;
-    let (red, green, blue) = BACKGROUND;
     let panel = PanelBuilder::<_, IslandPanel>::new(app, LABEL)
         .url(WebviewUrl::External(url))
         .title("Agentango Island")
@@ -288,13 +352,13 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
         )
         .hides_on_deactivate(false)
         .has_shadow(false)
-        // Clear outside its rounded corners.
+        // Clear around the island, which the page draws and animates.
         .transparent(true)
-        .with_window(move |window| {
+        .with_window(|window| {
             window
                 .decorations(false)
                 .focused(false)
-                .background_color(tauri::window::Color(red, green, blue, 255))
+                .transparent(true)
                 .resizable(false)
         })
         .build()?;
@@ -302,12 +366,14 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
     // Hiding the app, with Command-H, leaves the island on screen.
     native.setCanHide(false);
     if let Some(layout) = notch::layout(mtm) {
-        let state = app.state::<Island>().state.lock().unwrap().clone();
-        notch::apply(
-            native,
-            frame(layout, mode(false, state.as_ref()), 0.0),
-            false,
+        let island = app.state::<Island>();
+        let rest = frame(
+            layout,
+            mode(false, island.state.lock().unwrap().as_ref()),
+            0.0,
         );
+        island.view.lock().unwrap().window = Some(rest);
+        notch::apply(native, rest);
     }
     notch::track(app, native, mtm);
     panel.show();
@@ -380,6 +446,27 @@ mod tests {
             (rest.x, rest.y, rest.width, rest.height),
             (-1055.0, 1056.0, 190.0, 24.0)
         );
+    }
+
+    #[test]
+    fn while_it_changes_the_panel_holds_the_island_before_and_after() {
+        let rest = frame(NOTCHED, Mode::Rest, 0.0);
+        let open = frame(NOTCHED, Mode::Open, 212.0);
+        assert_eq!(cover(rest, open), open);
+        assert_eq!(
+            cover(open, rest),
+            Frame {
+                radius: rest.radius,
+                ..open
+            }
+        );
+        let wings = frame(NOTCHED, Mode::Wings, 0.0);
+        let both = cover(wings, rest);
+        assert_eq!(
+            (both.x, both.width, both.height),
+            (wings.x, wings.width, wings.height)
+        );
+        assert_eq!(both.y + both.height, NOTCHED.top);
     }
 
     #[test]

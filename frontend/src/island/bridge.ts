@@ -7,9 +7,19 @@ import type { MenuBarChoice } from '../desktop/menuBar';
 /** At rest it only covers the notch; with wings, an agent needs the user; open, the cursor is on it. */
 export type IslandMode = 'rest' | 'wings' | 'open';
 
-/** How the island sits around the notch: its height, and the width in the middle that the notch, or
- * the tab in its place, covers. */
-export type IslandShape = { mode: IslandMode; bar: number; gap: number };
+/** How the island sits around the notch: the height of the notch, the width in the middle that the
+ * notch, or the tab in its place, covers, and the size and corners the island animates to. The
+ * panel can be larger while it shrinks. */
+export type IslandShape = {
+  mode: IslandMode;
+  bar: number;
+  gap: number;
+  width: number;
+  height: number;
+  radius: number;
+  /** Open, the list has this width: it never reflows while the island grows. */
+  openWidth: number;
+};
 
 /** What the island asks of the desktop app, apart so the tests can replace it. */
 export type IslandBridge = {

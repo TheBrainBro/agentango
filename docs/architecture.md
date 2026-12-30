@@ -581,8 +581,9 @@ nothing, and the app closes the window. The island lives in the notch of the scr
 (`desktop/src-tauri/src/island.rs`, with the AppKit side in `notch.rs`): at rest it has exactly the
 size of the notch, black on black, and shows nothing. While an agent needs the user, it grows two
 small wings at the sides of the notch, with the Agentango head and how many wait. When the cursor
-reaches it, it opens downwards into the list, with the animation of macOS, and closes a moment after
-the cursor leaves. A tracking area tells the app, whichever app is in front, so nothing polls. On a
+reaches it, it opens downwards into the list and closes a moment after the cursor leaves. The page
+draws the island and animates it evenly from the center of the notch: the clear panel grows at once
+to hold the island before and after a change, and shrinks to it when the animation ends. A tracking area tells the app, whichever app is in front, so nothing polls. On a
 Mac without a notch, a small tab at the top center of the screen with the menu bar takes its place.
 Only its lower corners are round. It is a macOS panel (`tauri-nspanel`) over the menu bar, that does
 not activate the app, on every desktop. Its page, `island.html` with `src/island/`, comes from the

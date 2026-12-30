@@ -1,4 +1,4 @@
-//! The AppKit side of Agentango Island: where the notch is, moving and rounding the panel, and
+//! The AppKit side of Agentango Island: where the notch is, moving the panel, and
 //! knowing when the cursor enters or leaves it, also while the user works in another app.
 
 use std::cell::RefCell;
@@ -6,7 +6,6 @@ use std::sync::OnceLock;
 
 use tauri::AppHandle;
 use tauri_nspanel::objc2::rc::Retained;
-use tauri_nspanel::objc2::runtime::AnyObject;
 use tauri_nspanel::objc2::{
     define_class, msg_send, AllocAnyThread, MainThreadMarker, MainThreadOnly,
 };
@@ -57,33 +56,13 @@ fn visible_top(screen: &NSScreen) -> f64 {
     visible.origin.y + visible.size.height
 }
 
-/// Moves the panel, which grows and shrinks from the top, and rounds its lower corners.
-pub fn apply(panel: &NSPanel, frame: Frame, animate: bool) {
+/// Moves the panel at once: the page animates the island inside it.
+pub fn apply(panel: &NSPanel, frame: Frame) {
     let rect = NSRect::new(
         NSPoint::new(frame.x, frame.y),
         NSSize::new(frame.width, frame.height),
     );
-    panel.setFrame_display_animate(rect, true, animate);
-    round(panel, frame.radius);
-}
-
-/// Only the lower corners: the upper edge touches the top of the screen.
-fn round(panel: &NSPanel, radius: f64) {
-    let Some(view) = panel.contentView() else {
-        return;
-    };
-    view.setWantsLayer(true);
-    // CALayer corners: 1 and 2 are the lower ones in AppKit's coordinates, 4 and 8 in a flipped
-    // view.
-    let lower: usize = if view.isFlipped() { 4 | 8 } else { 1 | 2 };
-    unsafe {
-        let layer: Option<Retained<AnyObject>> = msg_send![&*view, layer];
-        if let Some(layer) = layer {
-            let _: () = msg_send![&*layer, setCornerRadius: radius];
-            let _: () = msg_send![&*layer, setMasksToBounds: true];
-            let _: () = msg_send![&*layer, setMaskedCorners: lower];
-        }
-    }
+    panel.setFrame_display(rect, true);
 }
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
