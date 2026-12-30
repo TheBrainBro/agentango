@@ -45,6 +45,8 @@ tauri_panel! {
 #[derive(Default)]
 pub struct Island {
     state: Mutex<Option<Value>>,
+    /// It could not open: it does not try again until the user turns it off and on.
+    failed: Mutex<bool>,
 }
 
 /// The work area of a display, in logical points: the screen without the menu bar and the Dock.
@@ -100,15 +102,24 @@ pub fn set(app: &AppHandle, state: Option<Value>) {
     let _ = app.run_on_main_thread(move || match state {
         Some(state) => {
             if handle.get_webview_window(LABEL).is_none() {
+                let island = handle.state::<Island>();
+                if *island.failed.lock().unwrap() {
+                    return;
+                }
                 if let Err(error) = create(&handle) {
                     eprintln!("Agentango Island could not open: {error}");
+                    *island.failed.lock().unwrap() = true;
+                    close(&handle);
                 }
                 // The page asks for the state when it loads.
                 return;
             }
             let _ = handle.emit_to(LABEL, "island-state", state);
         }
-        None => close(&handle),
+        None => {
+            *handle.state::<Island>().failed.lock().unwrap() = false;
+            close(&handle)
+        }
     });
 }
 
@@ -162,7 +173,9 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
         .size(Size::Logical(LogicalSize::new(frame.width, frame.height)))
         .position(Position::Logical(LogicalPosition::new(frame.x, frame.y)))
         .level(PanelLevel::Floating)
-        .style_mask(StyleMask::empty().borderless().nonactivating_panel())
+        // The window is created without its frame: AppKit refuses to remove the title bar of a live
+        // window, and the plugin then closes it. Clicks on the panel never activate the app.
+        .add_style_mask(StyleMask::empty().nonactivating_panel())
         // On every desktop, without moving with them, and out of the window cycle.
         .collection_behavior(
             CollectionBehavior::new()
@@ -175,9 +188,10 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
         .corner_radius(frame.radius)
         .with_window(move |window| {
             window
+                .decorations(false)
+                .focused(false)
                 .background_color(tauri::window::Color(red, green, blue, 255))
                 .resizable(false)
-                .skip_taskbar(true)
         })
         .build()?;
     // Hiding the app, with Command-H, leaves the island on screen.
@@ -228,12 +242,16 @@ mod tests {
     }
 
     /// `no_activate` makes the app prohibited while the panel is created, and macOS then hides the
-    /// app: the main window went away, and the island with it.
+    /// app: the main window went away, and the island with it. Removing the title bar of the live
+    /// window made AppKit refuse it, and the plugin closed the island each time it opened.
     #[test]
-    fn creating_the_island_does_not_hide_the_app() {
+    fn creating_the_island_does_not_hide_the_app_or_fail() {
         let code = include_str!("island.rs");
         let builder = &code[code.find("PanelBuilder::<").unwrap()..code.find(".build()?").unwrap()];
         assert!(!builder.contains(".no_activate("));
+        // Replacing the style mask of the live window fails and closes it.
+        assert!(!builder.contains(".style_mask("));
+        assert!(builder.contains(".decorations(false)"));
     }
 
     #[test]
