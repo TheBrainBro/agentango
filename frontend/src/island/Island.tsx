@@ -48,10 +48,6 @@ export function Island({ bridge }: { bridge: IslandBridge }) {
     return () => observer.disconnect();
   }, [bridge, bar]);
 
-  const summary = [
-    state.working > 0 && `${state.working} working`,
-    state.needYou > 0 && `${state.needYou} ${state.needYou === 1 ? 'needs' : 'need'} you`,
-  ].filter(Boolean).join(' · ');
   const style = {
     '--bar': `${shape.bar}px`,
     '--gap': `${shape.gap}px`,
@@ -70,11 +66,11 @@ export function Island({ bridge }: { bridge: IslandBridge }) {
           <span className="island-notch" />
           <span className="island-wing is-right">
             {state.needYou > 0 && <span className="island-count is-waiting" aria-label={`${state.needYou} ${state.needYou === 1 ? 'needs' : 'need'} you`}><i />{state.needYou}</span>}
-            {state.needYou === 0 && state.working > 0 && <span className="island-count is-working" aria-label={`${state.working} working`}><i />{state.working}</span>}
+            {state.working > 0 && <span className={`island-count is-working${state.needYou > 0 ? ' is-extra' : ''}`} aria-label={`${state.working} working`}><i />{state.working}</span>}
           </span>
         </div>
         <div ref={content} className="island-panel" aria-hidden={!open} inert={!open}>
-          {summary ? <p className="island-summary">{summary}</p> : <p className="island-empty">No agent works or needs you now.</p>}
+          {state.projects.length === 0 && <p className="island-empty">No agent works or needs you now.</p>}
           {state.projects.map((project) => (
             <section key={project.name} aria-label={project.name}>
               <h2>{project.name}</h2>
