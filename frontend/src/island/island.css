@@ -54,21 +54,21 @@ button:focus-visible { outline: 2px solid #ff9424; outline-offset: -2px; }
 
 .island-count.is-extra { display: none; }
 .island.is-open .island-count.is-extra { display: inline-flex; }
-.island-empty { margin: 6px 6px 4px; color: #a59cb2; font-size: 12px; font-weight: 550; }
+.island-empty { margin: 6px 6px 4px; color: #a1a0a3; font-size: 12px; font-weight: 550; }
 
 .island-panel section { padding-top: 6px; }
-.island-panel h2 { margin: 4px 6px; color: #8d849a; font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+.island-panel h2 { margin: 4px 6px; color: #89888b; font-size: 11px; font-weight: 600; letter-spacing: .02em; }
 .island-panel ul { margin: 0; padding: 0; list-style: none; }
 
 .island-agent { gap: 10px; width: 100%; padding: 6px; border-radius: 12px; text-align: left; }
-.island-agent:hover { background: #17131d; }
+.island-agent:hover { background: #0f0f11; }
 .island-agent-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .island-agent-text strong { font-weight: 600; }
-.island-agent-text small { display: flex; align-items: center; gap: 5px; overflow: hidden; color: #a59cb2; font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+.island-agent-text small { display: flex; align-items: center; gap: 5px; overflow: hidden; color: #a1a0a3; font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
 .island-agent .provider-logo { width: 12px; height: 12px; flex: none; }
 
-.island-open { gap: 8px; justify-content: center; margin-top: 6px; padding: 9px; border-top: 1px solid #1d1824; border-radius: 0 0 14px 14px; color: #ff9424; font-weight: 550; }
-.island-open:hover { background: #17131d; }
+.island-open { gap: 8px; justify-content: center; margin-top: 6px; padding: 9px; border-top: 1px solid #141316; border-radius: 0 0 14px 14px; color: #ff9424; font-weight: 550; }
+.island-open:hover { background: #0f0f11; }
 
 /* The same robot as on the canvas, still: its eyes do not move here. */
 .agent-face { display: block; width: 30px; height: 30px; flex: none; overflow: visible; }

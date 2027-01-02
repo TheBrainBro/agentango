@@ -235,13 +235,13 @@ export function AgentCanvas({
     >
       <Background
         variant={BackgroundVariant.Dots}
-        bgColor={theme === 'dark' ? '#130c1f' : '#faf8fc'}
+        bgColor={theme === 'dark' ? '#0b0b0d' : '#faf8fc'}
         gap={GRID}
         // Puts the dots on the grid. Without it, they are in the middle of its cells.
         offset={GRID / 2}
         size={0.75}
         color={
-          theme === 'dark' ? 'rgba(171, 156, 194, 0.16)' : 'rgba(110, 96, 132, 0.22)'
+          theme === 'dark' ? 'rgba(164, 163, 167, 0.16)' : 'rgba(110, 96, 132, 0.22)'
         }
       />
       <Controls position="bottom-right" showInteractive={false}>
@@ -253,11 +253,11 @@ export function AgentCanvas({
         zoomable
         nodeStrokeWidth={2}
         nodeColor={(node) => {
-          if (node.type === 'projectGroup') return theme === 'dark' ? '#30243f' : '#ebe5f2';
+          if (node.type === 'projectGroup') return theme === 'dark' ? '#1e1e20' : '#ebe5f2';
           return node.data.provider === 'Claude Code' ? '#d97757' : '#9a63dc';
         }}
         maskColor={
-          theme === 'dark' ? 'rgba(19, 12, 31, 0.76)' : 'rgba(250, 248, 252, 0.72)'
+          theme === 'dark' ? 'rgba(10, 9, 12, 0.76)' : 'rgba(250, 248, 252, 0.72)'
         }
       />
       {children}
