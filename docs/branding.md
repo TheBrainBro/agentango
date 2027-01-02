@@ -14,7 +14,8 @@ In the interface:
 - Use the logo, the mascot (only in empty places), the Inter typeface and the colors of the brand
   kit, without exaggeration.
 - Tango orange is only for the main action, the selection and the focus. Violet is decoration, and
-  the neutral colors have a slight violet tint. Green and red stay for Working and Blocked.
+  the neutral colors have a slight violet tint. In the dark theme the neutrals are near-black, like
+  an IDE, with a barely visible tint. Green and red stay for Working and Blocked.
 - Never recolor or deform the logo, and never show the head smaller than 32px.
 - Do not rename the product without the maintainer's approval.
 
