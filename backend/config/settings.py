@@ -43,6 +43,10 @@ AGENTANGO_PROJECT_ICONS_DIR = os.path.abspath(
         os.environ.get("AGENTANGO_PROJECT_ICONS_DIR") or "~/.agentango/project-icons"
     )
 )
+# The speech recognition engine and model of dictation, shared by every worktree.
+AGENTANGO_DICTATION_DIR = os.path.abspath(
+    os.path.expanduser(os.environ.get("AGENTANGO_DICTATION_DIR") or "~/.agentango/dictation")
+)
 CSRF_TRUSTED_ORIGINS = sorted(AGENTANGO_ALLOWED_ORIGINS)
 ROOT_URLCONF = "config.urls"
 INSTALLED_APPS = [

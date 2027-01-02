@@ -309,7 +309,7 @@ class FrontendTests(SimpleTestCase):
                     for rule in self.client.get(address)["Content-Security-Policy"].split("; ")
                 )
 
-                self.assertEqual(policy["script-src"], "'self'")
+                self.assertEqual(policy["script-src"], "'self' 'wasm-unsafe-eval'")
                 self.assertEqual(policy["object-src"], "'none'")
                 self.assertEqual(policy["frame-ancestors"], "'none'")
 

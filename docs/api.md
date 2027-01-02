@@ -33,6 +33,8 @@ Paths after `projects/{id}/` only return data of that project.
 | `GET settings/brainbro/sign-in/callback/` | Not for the interface: where BrainBro sends the browser back, with `code` and `state`. It connects BrainBro and answers with a page that says so, or 400 with why not. A `state` works once, for 10 minutes |
 | `POST settings/brainbro/check/` | Ask BrainBro for its tools with `url` and a personal `token`, or with what is saved: `tools` and `readOnlyTools`. When BrainBro cannot be used, 502 with the code `brainbro_unavailable` and the reason |
 | `GET settings/brainbro/collections/` | The collections of the saved BrainBro: `id`, `name`, `kind` and `parent`. 422 when it is not connected, 502 when it cannot be used or its sign-in ended |
+| `GET, POST dictation/` | The speech model of [dictation](#dictation): `state` (`missing`, `downloading`, `ready` or `failed`), `language`, `received` and `total` bytes, `error`, and `files` once it is `ready`. `POST` downloads it, or does nothing while it downloads or when it is here, and returns the same |
+| `GET dictation/files/{name}/` | A file of the speech model, by the name in `files`. It is cached for good: the name changes with the content |
 | `GET, POST projects/` | List or create projects. With `localPath`, the folder of its code, it also adds the codebase, or creates nothing if the folder does not exist |
 | `GET, PATCH, DELETE projects/{id}/` | Read, change or delete a project. `PATCH` with `localPath` changes its folder, or adds the first one, and fails while one of its conversations is open or an agent that is not archived has a worktree of the current folder. `DELETE` also removes its agents and their history, fails while one of them works, and never touches the folder or the worktrees |
 | `GET, PUT, DELETE projects/{id}/icon/` | The [icon](#project-icons) of the project. `PUT` uploads one as `multipart/form-data` with an `icon` part, `DELETE` goes back to the initials. Both return the project |
@@ -165,6 +167,15 @@ that folder, without asking the network. It goes up to 6 folders deep, skips dep
 Icons are PNG, JPEG, GIF, WebP, ICO or SVG files of up to 1 MB. The type comes from the content. A
 copy is kept in `AGENTANGO_PROJECT_ICONS_DIR`, so it stays when the branch changes, and is deleted
 with the project. An SVG is served with a sandbox policy, so its scripts never run.
+
+### Dictation
+
+The interface recognizes speech itself, with [TinyASR](https://github.com/dkaraush/tinyasr) built for
+WebAssembly, in a worker: the backend never receives audio. It only downloads the engine and the
+English model once, from a commit of TinyASR and a revision of its models that are pinned in
+`agents/services/dictation.py`, checks each file against its sha256, unpacks the models and keeps
+them in `AGENTANGO_DICTATION_DIR`, which every checkout shares. A file only gets its name once it
+matched its checksum. The download runs on its own thread, never in a transaction.
 
 ## Event stream
 
