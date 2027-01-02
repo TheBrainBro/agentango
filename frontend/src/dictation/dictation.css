@@ -1,0 +1,9 @@
+/* The microphone button of the composers, next to the one that attaches files. */
+.dictation-button.is-listening { color: #c62828; }
+html[data-theme='dark'] .dictation-button.is-listening { color: #ff8a80; }
+
+.dictation-spinner { animation: dictation-spin 1s linear infinite; }
+@keyframes dictation-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .dictation-spinner { animation: none; } }
+
+.dictation-dismiss { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }

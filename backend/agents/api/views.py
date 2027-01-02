@@ -114,6 +114,7 @@ from agents.services.coordination import (
     release_issue,
     settle_waiting,
 )
+from agents.services.dictation import asset_path, dictation_status, start_download
 from agents.services.environment_graphs import (
     active_graph,
     graph_yaml,
@@ -268,6 +269,30 @@ class GitHubAccountView(APIView):
 
     def get(self, request):
         return Response(github_account())
+
+
+class DictationView(APIView):
+    """Whether the speech model of dictation is here. POST downloads it, once per machine."""
+
+    def get(self, request):
+        return Response(dictation_status())
+
+    def post(self, request):
+        return Response(start_download())
+
+
+class DictationFileView(APIView):
+    """A file of the speech model. Its name changes with its content."""
+
+    def get(self, request, file_name):
+        path = asset_path(file_name)
+        if path is None:
+            raise Http404("There is no such dictation file.")
+        content_type = "application/wasm" if path.suffix == ".wasm" else "application/octet-stream"
+        response = FileResponse(path.open("rb"), content_type=content_type)
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "private, max-age=31536000, immutable"
+        return response
 
 
 class ProjectFolderSerializer(serializers.Serializer):

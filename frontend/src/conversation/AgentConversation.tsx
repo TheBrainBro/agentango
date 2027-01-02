@@ -178,6 +178,7 @@ export function AgentConversation({
             onDraftChange={onDraftChange}
             onPreferencesChange={onPreferencesChange}
             onSubmit={submit}
+            dictationContext={{ title: agent.data.name, description: [agent.data.projectName, agent.data.repository, agent.data.workspace?.branch].filter(Boolean).join(' ') }}
           />
         </div>
       </div>

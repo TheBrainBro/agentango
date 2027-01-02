@@ -2,6 +2,9 @@ import { ArrowUp } from 'lucide-react';
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 
 import type { ApiCommand, ModelOption } from '../api/contracts';
+import { DictationButton, DictationError, DictationStatusLine } from '../dictation/DictationButton';
+import type { DictationContext } from '../dictation/engineProtocol';
+import { useDictation } from '../dictation/useDictation';
 import { PreferencePicker } from '../preferences/PreferencePicker';
 import type { AgentPreferences } from '../preferences/preferences';
 import { CommandList, commandOptionId } from './CommandList';
@@ -25,15 +28,18 @@ type ComposerProps = {
   onPreferencesChange: (preferences: AgentPreferences) => void;
   /** `attachments` only when there are some. */
   onSubmit: (instruction: string, attachments?: File[]) => void;
+  /** Names that help dictation recognize them: the agent, its project and repository. */
+  dictationContext?: DictationContext;
 };
 
 const NO_ATTACHMENTS: File[] = [];
+const NO_CONTEXT: DictationContext = { title: '', description: '' };
 
 /**
  * Enter sends and Shift+Enter adds a line. With `/`, it offers the commands of the provider.
  * Images, PDFs and text files can be chosen, pasted or dropped, and removed before sending.
  */
-export function Composer({ draft, preferences, models, provider, startsNewSession, answersQuestion, loadCommands, attachments = NO_ATTACHMENTS, onAttachmentsChange, onDraftChange, onPreferencesChange, onSubmit }: ComposerProps) {
+export function Composer({ draft, preferences, models, provider, startsNewSession, answersQuestion, loadCommands, attachments = NO_ATTACHMENTS, onAttachmentsChange, onDraftChange, onPreferencesChange, onSubmit, dictationContext = NO_CONTEXT }: ComposerProps) {
   const inputId = useId();
   const listId = useId();
   // An answer to a question is only text.
@@ -45,6 +51,7 @@ export function Composer({ draft, preferences, models, provider, startsNewSessio
     blocked: answersQuestion ? 'Answer the question of the agent before you send files.' : null,
   });
   const [active, setActive] = useState(0);
+  const dictation = useDictation({ draft, onDraftChange: (value) => changeDraft(value), context: dictationContext });
   // The text for which the user closed the list.
   const [dismissed, setDismissed] = useState<string | null>(null);
   const query = loadCommands ? commandQuery(draft) : null;
@@ -63,6 +70,8 @@ export function Composer({ draft, preferences, models, provider, startsNewSessio
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    // What is still being said would be lost.
+    if (dictation.listening) return;
     const instruction = draft.trim();
     if (!instruction && attachments.length === 0) return;
     if (attachments.length === 0) {
@@ -110,7 +119,7 @@ export function Composer({ draft, preferences, models, provider, startsNewSessio
   };
 
   const submitOnEnter = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (handleListKey(event) || event.key !== 'Enter' || event.shiftKey) return;
+    if (dictation.handleKey(event) || handleListKey(event) || event.key !== 'Enter' || event.shiftKey) return;
     event.preventDefault();
     // Enter also confirms a word in input methods such as Japanese. Safari only says so with the key code.
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -126,6 +135,8 @@ export function Composer({ draft, preferences, models, provider, startsNewSessio
       {listed && <CommandList id={listId} commands={matches} active={selected} notice={notice} onActiveChange={setActive} onPick={pick} />}
       <AttachedFiles files={attachments} onRemove={remove} />
       {rejected && <p className="composer-rejected" role="alert">{rejected}</p>}
+      <DictationError dictation={dictation} />
+      <DictationStatusLine dictation={dictation} />
       <label className="sr-only" htmlFor={inputId}>What should this agent do next?</label>
       <textarea
         id={inputId}
@@ -139,7 +150,8 @@ export function Composer({ draft, preferences, models, provider, startsNewSessio
         aria-activedescendant={matches.length > 0 ? commandOptionId(listId, selected) : undefined}
         onKeyDown={submitOnEnter}
         onPaste={paste}
-        placeholder={placeholder}
+        readOnly={dictation.listening}
+        placeholder={dictation.phase === 'listening' ? 'Listening…' : placeholder}
       />
       <div className="composer-footer">
         <div className="composer-tools">
@@ -150,9 +162,10 @@ export function Composer({ draft, preferences, models, provider, startsNewSessio
             onAttach={attach}
           />
         )}
+        <DictationButton dictation={dictation} />
         <PreferencePicker preferences={preferences} models={models} note="From your next message" approvalsNote={approvalsNote} onChange={onPreferencesChange} />
         </div>
-        <button className="primary composer-send" type="submit" aria-label={submitLabel} title={`${submitLabel} (Enter)`} disabled={!draft.trim() && attachments.length === 0}><ArrowUp size={17} aria-hidden="true" /></button>
+        <button className="primary composer-send" type="submit" aria-label={submitLabel} title={`${submitLabel} (Enter)`} disabled={dictation.listening || (!draft.trim() && attachments.length === 0)}><ArrowUp size={17} aria-hidden="true" /></button>
       </div>
     </form>
   );

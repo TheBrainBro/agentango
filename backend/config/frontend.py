@@ -8,11 +8,12 @@ from django.http import Http404, HttpResponse
 
 # Scripts only from the app itself, never inline: text that an agent, an issue or a pull request
 # writes can never run as code. Images may come from any https address, as the ones in Markdown do.
-# The desktop app reaches its notifications through `ipc:`.
+# The desktop app reaches its notifications through `ipc:`. WebAssembly may compile, for the speech
+# recognition of dictation: it runs no JavaScript.
 CONTENT_SECURITY_POLICY = "; ".join(
     (
         "default-src 'self'",
-        "script-src 'self'",
+        "script-src 'self' 'wasm-unsafe-eval'",
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob: https:",
         "font-src 'self' data:",

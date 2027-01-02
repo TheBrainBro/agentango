@@ -2,6 +2,8 @@ import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { FolderPlus, Sparkles, X } from 'lucide-react';
 import type { ApiProvider, ApprovalMode, RepositoryWorktrees } from '../api/contracts';
 import { ATTACH_TITLE, AttachedFiles, AttachFilesButton, useAttachments } from '../conversation/FileAttachments';
+import { DictationButton, DictationError, DictationStatusLine } from '../dictation/DictationButton';
+import { useDictation } from '../dictation/useDictation';
 import { useEscape } from '../menu/useEscape';
 import { PreferencePicker } from '../preferences/PreferencePicker';
 import { newAgentPreferences } from '../preferences/preferences';
@@ -74,6 +76,12 @@ export function AgentCreationDialog({
   const folderTaken = codebases.length > 0 && sharedWith.length > 0 && !(draft.ownWorktree && worktrees?.available !== false);
   const startsWorking = draft.instruction.trim() !== '' || draft.attachments.length > 0;
 
+  const dictation = useDictation({
+    draft: draft.instruction,
+    onDraftChange: (instruction) => update('instruction', instruction),
+    context: { title: draft.name, description: [draft.project, draft.repository].filter(Boolean).join(' ') },
+  });
+
   const update = <Key extends keyof AgentDraft>(key: Key, value: AgentDraft[Key]) => {
     onChange({ ...draft, [key]: value });
     if (errors[key]) setErrors((current) => ({ ...current, [key]: undefined }));
@@ -81,6 +89,8 @@ export function AgentCreationDialog({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    // What is still being said would be lost.
+    if (dictation.listening) return;
     const nextErrors = validateAgentDraft(draft);
     if (!providerReady) nextErrors.provider = 'Choose a provider that is ready.';
     setErrors(nextErrors);
@@ -103,7 +113,7 @@ export function AgentCreationDialog({
   };
 
   const submitWithKeys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
+    if (dictation.handleKey(event) || event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
     event.preventDefault();
     event.currentTarget.form?.requestSubmit();
   };
@@ -153,14 +163,18 @@ export function AgentCreationDialog({
                 aria-invalid={Boolean(errors.instruction)}
                 aria-describedby={errors.instruction ? 'agent-instruction-error' : 'agent-instruction-effect'}
                 autoFocus
-                placeholder="Review the open issues and propose what to do next"
+                readOnly={dictation.listening}
+                placeholder={dictation.phase === 'listening' ? 'Listening…' : 'Review the open issues and propose what to do next'}
               />
               <div className="composer-tools">
                 <AttachFilesButton title={ATTACH_TITLE} onAttach={files.attach} />
+                <DictationButton dictation={dictation} />
                 <PreferencePicker preferences={draft} models={selectedProvider?.configuration.models ?? []} onChange={({ model, reasoningEffort, approvalMode }) => onChange({ ...draft, model, reasoningEffort, approvalMode })} />
               </div>
             </div>
             {files.rejected && <p className="composer-rejected" role="alert">{files.rejected}</p>}
+            <DictationError dictation={dictation} />
+            <DictationStatusLine dictation={dictation} />
             {errors.instruction ? (
               <span id="agent-instruction-error" className="field-error" role="alert">
                 {errors.instruction}

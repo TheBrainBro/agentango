@@ -157,6 +157,8 @@ export type BrainBroDisconnection = { revoked: boolean };
 /** The tools that BrainBro offers, and the ones that only read and run without asking. */
 export type BrainBroCheck = { tools: string[]; readOnlyTools: string[] };
 /** A collection of BrainBro. `parent` is the id of the collection it is in. */
+/** The offline speech model of dictation. `files` names its files once it is `ready`. */
+export type DictationStatus = { state: 'missing' | 'downloading' | 'ready' | 'failed'; language: string; received: number; total: number; error: string | null; files: { wasm: string; wasmRelaxed: string; model: string; vad: string } | null };
 export type BrainBroCollection = { id: string; name: string; kind: string; parent: string | null };
 /** Whether the agents of a project use BrainBro, and in which collection. `connected` says whether BrainBro is. */
 export type KnowledgeKind = 'decision' | 'finding' | 'convention' | 'pitfall';

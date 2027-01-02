@@ -1,4 +1,4 @@
-import type { ActiveEnvironmentGraph, AgentWaiting, TaskSettings, AgentChanges, BrainBroCheck, BrainBroCollection, BrainBroConnection, BrainBroDisconnection, GitHubAccount, KnowledgeDraft, KnowledgeEntry, KnowledgeKind, ProjectMemory, AgentGitHub, EnvironmentGraphDraft, EnvironmentGraphSuggestion, ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, NewTemplate, AgentGroup, RelationshipChange, Template, ProjectBootstrap, FileDiff, PromotionResult, PromotionReview, ProjectUsage, RepositoryWorktrees, WorktreeRemoval } from './contracts';
+import type { ActiveEnvironmentGraph, AgentWaiting, TaskSettings, AgentChanges, BrainBroCheck, BrainBroCollection, BrainBroConnection, BrainBroDisconnection, DictationStatus, GitHubAccount, KnowledgeDraft, KnowledgeEntry, KnowledgeKind, ProjectMemory, AgentGitHub, EnvironmentGraphDraft, EnvironmentGraphSuggestion, ApiAgent, ApiCommand, ApiConversation, ApiProject, ApiProvider, ApiRepository, ApiSession, ItemResponse, NewItem, NewRelationship, NewTemplate, AgentGroup, RelationshipChange, Template, ProjectBootstrap, FileDiff, PromotionResult, PromotionReview, ProjectUsage, RepositoryWorktrees, WorktreeRemoval } from './contracts';
 import type { AgentPreferences } from '../preferences/preferences';
 import type { RuntimeEvent } from '../runtime/contract';
 import type { AgentWorkspace, WorkspaceMode } from '../types/canvas';
@@ -7,6 +7,8 @@ import type { ItemAction, Relationship } from '../types/coordination';
 const API_BASE = '/api/v1';
 
 /** Where the browser finds an image that the user sent. */
+/** A file of the speech model of dictation. Its name changes with its content. */
+export function dictationFileUrl(fileName: string): string { return `${API_BASE}/dictation/files/${encodeURIComponent(fileName)}/`; }
 export function attachmentUrl(projectId: string, attachmentId: string): string { return `${API_BASE}/projects/${projectId}/attachments/${attachmentId}/`; }
 
 /** Where the browser finds the icon of a project. Its address changes with the icon, so it can be cached. */
@@ -130,6 +132,8 @@ export class AgentangoApi {
   deleteKnowledge(projectId: string, entryId: string): Promise<void> { return this.mutate(`/projects/${projectId}/knowledge/${entryId}/`, undefined, 'DELETE'); }
   projectMemory(projectId: string): Promise<ProjectMemory> { return this.request(`/projects/${projectId}/memory/`); }
   saveProjectMemory(projectId: string, input: { enabled: boolean; collectionId?: string; collectionName?: string }): Promise<ProjectMemory> { return this.mutate(`/projects/${projectId}/memory/`, input, 'PUT'); }
+  dictation(): Promise<DictationStatus> { return this.request('/dictation/'); }
+  downloadDictation(): Promise<DictationStatus> { return this.mutate('/dictation/', undefined); }
   reportTiming(samples: TimingSample[]): Promise<void> { return this.mutate('/timing/', { samples }); }
   streamUrl(cursors: { projectId: string; after: number }[]): string { return `${API_BASE}/events/stream/?${cursors.map(({ projectId, after }) => `after=${projectId}:${after}`).join('&')}`; }
   private async mutate<T>(path: string, body: unknown, method = 'POST'): Promise<T> {
